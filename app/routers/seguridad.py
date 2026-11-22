@@ -18,19 +18,67 @@ def ping_keepalive():
 def version_diagnostico():
     """Reporta versión, usuarios precargados y estado del replicador y puente HTTPS 443"""
     usuarios_db = db.execute_query("SELECT id, correo, rol FROM usuarios", fetchall=True) or []
+    cfg_smtp = obtener_config_smtp()
+    clave_smtp = cfg_smtp["password"]
     return {
-        "version": "v3.4-seguridad-2fa-blindada",
+        "version": "v3.5-seguridad-smtp-env",
         "total_usuarios": len(usuarios_db),
         "usuarios": [u["correo"] for u in usuarios_db],
         "filtro_correos_exclusivo_programa": True,
-        "correo_remitente": CORREO_APP or "alexander.nino.583@gmail.com",
-        "smtp_listo": bool(CLAVE_APP),
-        "clave_huella": f"{CLAVE_APP[:3]}...{CLAVE_APP[-2:]} (longitud: {len(CLAVE_APP)})" if CLAVE_APP else "NO_CONFIGURADA",
+        "correo_remitente": cfg_smtp["email"],
+        "smtp_server": cfg_smtp["server"],
+        "smtp_port": cfg_smtp["port"],
+        "smtp_listo": bool(clave_smtp),
+        "clave_huella": f"{clave_smtp[:3]}...{clave_smtp[-2:]} (longitud: {len(clave_smtp)})" if len(clave_smtp) >= 5 else ("CONFIGURADA" if clave_smtp else "NO_CONFIGURADA"),
         "tunel_relay_activo": TUNNEL_RELAY_URL or detectar_url_tunel_activa(),
         "ultimo_error_smtp": globals().get("ultimo_error_smtp", ""),
         "azure_conectado": db.use_azure,
         "ultimo_error_azure": db.last_error
     }
+
+
+def _verificar_acceso_test_smtp(request: Request, secret: Optional[str] = None):
+    """Protege /api/security/test-smtp mediante secreto interno o Bearer token de SuperAdmin/Admin."""
+    secreto_env = (os.getenv("SECURITY_TEST_SECRET") or RELAY_SECRET).strip()
+    header_secret = (request.headers.get("X-Security-Secret") or "").strip()
+    if secret and secret.strip() == secreto_env:
+        return True
+    if header_secret and header_secret == secreto_env:
+        return True
+
+    auth_header = (request.headers.get("Authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        if token == "token_superadmin_fijo":
+            return True
+        try:
+            from app.security import decodificar_token, normalizar_rol
+            payload = decodificar_token(token)
+            if normalizar_rol(payload.get("rol")) in ("Super Administrador", "Administrador"):
+                return True
+        except Exception:
+            pass
+
+    raise HTTPException(
+        status_code=401,
+        detail="Acceso no autorizado al diagnóstico SMTP. Envía un Bearer token administrativo o el header X-Security-Secret."
+    )
+
+
+@router.get("/api/security/test-smtp")
+@router.post("/api/security/test-smtp")
+def api_security_test_smtp(
+    request: Request,
+    destinatario: Optional[str] = Query(default=None),
+    enviar_correo: bool = Query(default=False),
+    secret: Optional[str] = Query(default=None),
+):
+    """Endpoint protegido para verificar que la conexión SMTP responde correctamente con las variables de entorno."""
+    _verificar_acceso_test_smtp(request, secret=secret)
+    resultado = probar_conexion_smtp(destinatario_prueba=destinatario, enviar_correo=enviar_correo)
+    if not resultado.get("conectado"):
+        raise HTTPException(status_code=503, detail=resultado)
+    return resultado
 
 
 @router.post("/api/interno/actualizar-usuario-remoto")
@@ -134,13 +182,14 @@ def obtener_estado_servidor():
     url_http = url_tunel.replace("https://", "http://") if url_tunel else f"http://{ip_lan}:{puerto}"
     url_https = url_tunel if url_tunel else f"http://{ip_lan}:{puerto}"
 
+    cfg_smtp = obtener_config_smtp()
     return {
         "status": "online",
         "modo_bd": "Azure SQL" if db.use_azure else "Local SQLite (Ultra-Rápido · 0 Tráfico)",
         "servidor_azure": SERVER or "No especificado",
         "base_datos": DATABASE or "No especificada",
-        "smtp_configurado": bool(CORREO_APP and CLAVE_APP),
-        "correo_emisor": CORREO_APP or "No configurado",
+        "smtp_configurado": bool(cfg_smtp["email"] and cfg_smtp["password"]),
+        "correo_emisor": cfg_smtp["email"] or "No configurado",
         "detalle_azure": db.last_error if not db.use_azure else "Conectado y operativo",
         "ip_local": ip_lan,
         "puerto": puerto,

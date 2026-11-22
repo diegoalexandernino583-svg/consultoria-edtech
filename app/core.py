@@ -110,9 +110,39 @@ AZURE_CONN_STR = (
     f"Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
 )
 
-CORREO_APP = os.getenv("EMAIL_APP") or os.getenv("CORREO_APP") or "alexander.nino.583@gmail.com"
+def obtener_config_smtp() -> Dict[str, Any]:
+    """Lee la configuración SMTP desde variables de entorno (sin credenciales quemadas en código)."""
+    server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip()
+    port_raw = (os.getenv("SMTP_PORT") or "587").strip()
+    try:
+        port = int(port_raw)
+    except ValueError:
+        port = 587
+    email = (
+        os.getenv("SMTP_EMAIL")
+        or os.getenv("EMAIL_APP")
+        or os.getenv("CORREO_APP")
+        or "notificaciones.consultoriaedtech@gmail.com"
+    ).strip()
+    password = (
+        os.getenv("SMTP_PASSWORD")
+        or os.getenv("EMAIL_PASS")
+        or os.getenv("CLAVE_APP")
+        or ""
+    ).replace(" ", "").strip()
+    alert_email = (os.getenv("SECURITY_ALERT_EMAIL") or email).strip()
+    return {
+        "server": server,
+        "port": port,
+        "email": email,
+        "password": password,
+        "alert_email": alert_email,
+    }
 
-CLAVE_APP = os.getenv("EMAIL_PASS") or os.getenv("CLAVE_APP") or "vkwxgvkzedwsxvvt"
+
+_cfg_smtp_inicial = obtener_config_smtp()
+CORREO_APP = _cfg_smtp_inicial["email"]
+CLAVE_APP = _cfg_smtp_inicial["password"]
 
 codigos_2fa_activos: Dict[str, Dict[str, Any]] = {}
 
@@ -2572,7 +2602,7 @@ def generar_html_correo_bienvenida(
 </body>
 </html>"""
 
-def generar_html_correo_recuperacion(nombre: str, codigo: str) -> str:
+def generar_html_correo_recuperacion(nombre: str, codigo: str, minutos_expiracion: int = 10) -> str:
     """Genera plantilla de correo corporativa para recuperación de contraseña"""
     return f"""
     <!DOCTYPE html>
@@ -2598,7 +2628,7 @@ def generar_html_correo_recuperacion(nombre: str, codigo: str) -> str:
             </div>
             
             <p style="margin: 0 0 8px 0; font-size: 12px; color: #94a3b8; text-align: center;">
-              🔑 Este código es válido por tiempo limitado y es de un solo uso.
+              🔑 Este código es válido por <strong>{minutos_expiracion} minutos</strong> y es de un solo uso.
             </p>
             <p style="margin: 0; font-size: 12px; color: #94a3b8; text-align: center;">
               Si no solicitaste recuperar tu contraseña, puedes ignorar este mensaje de forma segura.
@@ -2609,6 +2639,41 @@ def generar_html_correo_recuperacion(nombre: str, codigo: str) -> str:
           <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center;">
             <p style="margin: 0; font-size: 11px; color: #94a3b8;">
               Centro de Comando EdTech · Seguridad y Gobernanza de Acceso
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+    """
+
+
+def generar_html_alerta_fuerza_bruta(correo_afectado: str, ip_origen: str, intentos: int, minutos_bloqueo: int = 15) -> str:
+    """Genera correo de alerta de seguridad cuando un usuario/IP supera los 5 intentos fallidos."""
+    fecha_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return f"""
+    <!DOCTYPE html>
+    <html lang="es">
+    <head><meta charset="UTF-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b0f19; margin: 0; padding: 24px; color: #f8fafc;">
+      <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 540px; background-color: #0f172a; border-radius: 16px; border: 1px solid #334155; overflow: hidden;">
+        <tr>
+          <td style="background-color: #7f1d1d; padding: 24px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 18px; font-weight: 800;">Alerta de Seguridad · Protección Anti-Fuerza Bruta</h1>
+            <p style="color: #fecaca; margin: 4px 0 0 0; font-size: 12px;">Consultoría Education Technology</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 28px; color: #e2e8f0; font-size: 13px; line-height: 1.6;">
+            <p style="margin: 0 0 14px 0;">Se ha activado un bloqueo temporal de <strong>{minutos_bloqueo} minutos</strong> tras detectar múltiples intentos fallidos de inicio de sesión.</p>
+            <table width="100%" cellpadding="8" cellspacing="0" style="background-color: #1e293b; border-radius: 10px; border: 1px solid #334155; font-size: 12px;">
+              <tr><td style="color: #94a3b8;"><strong>Correo afectado:</strong></td><td style="color: #f8fafc; font-family: monospace;">{html.escape(correo_afectado)}</td></tr>
+              <tr><td style="color: #94a3b8;"><strong>Dirección IP:</strong></td><td style="color: #f8fafc; font-family: monospace;">{html.escape(ip_origen)}</td></tr>
+              <tr><td style="color: #94a3b8;"><strong>Intentos fallidos:</strong></td><td style="color: #fca5a5; font-weight: 700;">{intentos} consecutivos</td></tr>
+              <tr><td style="color: #94a3b8;"><strong>Fecha y hora:</strong></td><td style="color: #f8fafc;">{fecha_hora}</td></tr>
+            </table>
+            <p style="margin: 16px 0 0 0; color: #94a3b8; font-size: 12px;">
+              El bloqueo aplica únicamente a esta combinación de correo/IP. Los demás usuarios y administradores continúan operando con normalidad.
             </p>
           </td>
         </tr>
@@ -2788,16 +2853,20 @@ def _enviar_via_puente_https(destinatario: str, asunto: str, cuerpo_texto: str, 
 _enviar_por_puente_https = _enviar_via_puente_https
 
 def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo_html: Optional[str] = None, evitar_relay: bool = False, codigo_otp: Optional[str] = None) -> bool:
-    """Envía correo exclusivamente a usuarios registrados dentro del programa mediante Gmail SMTP (465 SSL / 587 STARTTLS) y Puente HTTPS 443"""
+    """Envía correo mediante SMTP (TLS/SSL en puerto 587 o 465 usando variables de entorno) y Puente HTTPS 443."""
     global CORREO_APP, CLAVE_APP, ultimo_error_smtp
-    correo_remitente = (os.getenv("EMAIL_APP") or os.getenv("CORREO_APP") or CORREO_APP or "alexander.nino.583@gmail.com").strip()
-    clave_remitente = (os.getenv("EMAIL_PASS") or os.getenv("CLAVE_APP") or CLAVE_APP or "vkwxgvkzedwsxvvt").replace(" ", "").strip()
+    cfg_smtp = obtener_config_smtp()
+    smtp_server = cfg_smtp["server"]
+    smtp_port = cfg_smtp["port"]
+    correo_remitente = cfg_smtp["email"]
+    clave_remitente = cfg_smtp["password"]
     CORREO_APP = correo_remitente
     CLAVE_APP = clave_remitente
 
     destinatario_limpio = (destinatario or "").strip().lower()
     if not destinatario_limpio or "@" not in destinatario_limpio:
         ultimo_error_smtp = f"Correo inválido: '{destinatario_limpio}'"
+        print(f">> [SMTP-LOG] Destinatario inválido rechazado: '{destinatario_limpio}'", flush=True)
         return False
 
     # Normalizar destinatario físico para alias con @hgmail.com o 'ñ' en Gmail hacia el buzón real alexander.nino.583@gmail.com
@@ -2910,38 +2979,40 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                 ultimo_error_smtp = f"Webhook HTTPS: {e_wh}"
 
         enviado = False
-        print(f">> [SMTP-DEBUG] Iniciando envío SMTP desde {CORREO_APP} hacia {destinatario_smtp} (Asunto: {asunto[:60]})...", flush=True)
-        # Intento 1 y 2: Puerto 465 SSL con reintento automático ante micro-cortes de red
-        for intento_ssl in range(2):
-            try:
-                with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=6) as smtp:
-                    smtp.login(CORREO_APP, CLAVE_APP)
-                    smtp.send_message(msg)
-                    enviado = True
-                    ultimo_error_smtp = ""
-                    print(f">> [SMTP-465] Correo entregado exitosamente a {destinatario_smtp} (intento {intento_ssl + 1})", flush=True)
-                    break
-            except Exception as e_ssl:
-                ultimo_error_smtp = f"SSL 465: {e_ssl}"
-                print(f">> [SMTP-465-WARN] Fallo en puerto 465 (intento {intento_ssl + 1}) para {destinatario_smtp}: {e_ssl}", flush=True)
-                if ("101" in str(e_ssl) or "unreachable" in str(e_ssl).lower()):
-                    break
-                time.sleep(0.3)
+        print(
+            f">> [SMTP-LOG] Iniciando envío SMTP | server={smtp_server} | port={smtp_port} | "
+            f"remitente={CORREO_APP} | destino={destinatario_smtp} | asunto={asunto[:60]}",
+            flush=True
+        )
 
-        if not enviado:
+        # Ordenar modos según SMTP_PORT configurado (587 -> STARTTLS primero; 465 -> SSL primero)
+        modos_smtp = [("STARTTLS", smtp_port), ("SSL", 465)] if smtp_port != 465 else [("SSL", 465), ("STARTTLS", 587)]
+
+        for modo, puerto_actual in modos_smtp:
+            if enviado:
+                break
             try:
-                with smtplib.SMTP('smtp.gmail.com', 587, timeout=6) as smtp:
-                    smtp.ehlo()
-                    smtp.starttls()
-                    smtp.ehlo()
-                    smtp.login(CORREO_APP, CLAVE_APP)
-                    smtp.send_message(msg)
-                    enviado = True
-                    ultimo_error_smtp = ""
-                    print(f">> [SMTP-587] Correo entregado exitosamente a {destinatario_smtp} vía STARTTLS", flush=True)
-            except Exception as e_tls:
-                ultimo_error_smtp = f"STARTTLS 587: {e_tls}"
-                print(f">> [SMTP-587-ERROR] Falló STARTTLS 587 para {destinatario_smtp}: {e_tls}", flush=True)
+                if modo == "SSL":
+                    with smtplib.SMTP_SSL(smtp_server, puerto_actual, timeout=8) as smtp:
+                        smtp.login(CORREO_APP, CLAVE_APP)
+                        smtp.send_message(msg)
+                else:
+                    with smtplib.SMTP(smtp_server, puerto_actual, timeout=8) as smtp:
+                        smtp.ehlo()
+                        smtp.starttls()
+                        smtp.ehlo()
+                        smtp.login(CORREO_APP, CLAVE_APP)
+                        smtp.send_message(msg)
+                enviado = True
+                ultimo_error_smtp = ""
+                print(f">> [SMTP-{modo}-{puerto_actual}] Correo entregado exitosamente a {destinatario_smtp}", flush=True)
+            except smtplib.SMTPAuthenticationError as e_auth:
+                ultimo_error_smtp = f"{modo} {puerto_actual} AuthError: {e_auth}"
+                print(f">> [SMTP-{modo}-{puerto_actual}-AUTH-ERROR] Credenciales rechazadas para {CORREO_APP}: {e_auth}", flush=True)
+                break
+            except Exception as e_smtp:
+                ultimo_error_smtp = f"{modo} {puerto_actual}: {type(e_smtp).__name__}: {e_smtp}"
+                print(f">> [SMTP-{modo}-{puerto_actual}-WARN] Fallo para {destinatario_smtp}: {ultimo_error_smtp}", flush=True)
 
         if not enviado and not evitar_relay:
             try:
@@ -2960,6 +3031,75 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
         ultimo_error_smtp = f"Error general: {e}"
         print(f">> [SMTP] Error general preparando correo para {destinatario_limpio}: {e}")
         return False
+
+
+def probar_conexion_smtp(destinatario_prueba: Optional[str] = None, enviar_correo: bool = False) -> Dict[str, Any]:
+    """Verifica handshake y autenticación SMTP (TLS/SSL) usando variables de entorno."""
+    cfg = obtener_config_smtp()
+    server = cfg["server"]
+    port = cfg["port"]
+    email = cfg["email"]
+    password = cfg["password"]
+    if not email or not password:
+        return {
+            "status": "error",
+            "conectado": False,
+            "smtp_server": server,
+            "smtp_port": port,
+            "smtp_email": email or "NO_CONFIGURADO",
+            "mensaje": "Faltan credenciales SMTP en variables de entorno (SMTP_EMAIL / SMTP_PASSWORD).",
+        }
+
+    modos = [("STARTTLS", port), ("SSL", 465)] if port != 465 else [("SSL", 465), ("STARTTLS", 587)]
+    errores = []
+    for modo, p in modos:
+        try:
+            if modo == "SSL":
+                with smtplib.SMTP_SSL(server, p, timeout=8) as smtp:
+                    smtp.login(email, password)
+                    code, resp = smtp.noop()
+            else:
+                with smtplib.SMTP(server, p, timeout=8) as smtp:
+                    smtp.ehlo()
+                    smtp.starttls()
+                    smtp.ehlo()
+                    smtp.login(email, password)
+                    code, resp = smtp.noop()
+
+            correo_enviado = False
+            if enviar_correo and destinatario_prueba:
+                correo_enviado = enviar_correo_smtp(
+                    destinatario_prueba,
+                    "Prueba de Conexión SMTP · Consultoría EdTech",
+                    f"Conexión SMTP verificada correctamente vía {modo} en {server}:{p}.",
+                    evitar_relay=True,
+                )
+
+            return {
+                "status": "ok",
+                "conectado": True,
+                "tls_mode": modo,
+                "smtp_server": server,
+                "smtp_port": p,
+                "smtp_email": email,
+                "smtp_noop_code": code,
+                "correo_prueba_enviado": correo_enviado,
+                "mensaje": f"Conexión SMTP verificada exitosamente vía {modo} ({server}:{p}).",
+            }
+        except Exception as e_test:
+            err_txt = f"{modo}:{p} -> {type(e_test).__name__}: {e_test}"
+            errores.append(err_txt)
+            print(f">> [SMTP-TEST-WARN] {err_txt}", flush=True)
+
+    return {
+        "status": "error",
+        "conectado": False,
+        "smtp_server": server,
+        "smtp_port": port,
+        "smtp_email": email,
+        "mensaje": "No se pudo establecer conexión SMTP.",
+        "errores": errores,
+    }
 
 cache_ips_bloqueadas = set()
 

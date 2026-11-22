@@ -46,6 +46,25 @@ def _verificar_bloqueo_usuario(correo_limpio: str, client_ip: str):
             _bloqueos_login_usuario_ip.pop(clave, None)
 
 
+def _notificar_alerta_fuerza_bruta_bg(correo_limpio: str, client_ip: str, intentos: int):
+    try:
+        cfg = obtener_config_smtp()
+        destino_alerta = cfg.get("alert_email") or cfg.get("email")
+        if not destino_alerta:
+            return
+        asunto = f"🚨 Alerta de Seguridad: Bloqueo temporal de {correo_limpio} ({intentos} intentos fallidos)"
+        cuerpo_txt = (
+            f"Alerta de Seguridad · Consultoría EdTech\n\n"
+            f"Se bloqueó temporalmente por 15 minutos el acceso para '{correo_limpio}' desde la IP {client_ip} "
+            f"tras {intentos} intentos fallidos consecutivos.\n"
+            f"El resto de usuarios y administradores siguen operando con normalidad."
+        )
+        cuerpo_html = generar_html_alerta_fuerza_bruta(correo_limpio, client_ip, intentos, minutos_bloqueo=15)
+        enviar_correo_smtp(destino_alerta, asunto, cuerpo_txt, cuerpo_html)
+    except Exception as e_alerta:
+        print(f">> [SEGURIDAD-ALERTA-WARN] No se pudo enviar alerta de fuerza bruta: {e_alerta}", flush=True)
+
+
 def _registrar_fallo_usuario(correo_limpio: str, client_ip: str) -> int:
     ahora = time.time()
     clave = _clave_bloqueo(correo_limpio, client_ip)
@@ -61,6 +80,11 @@ def _registrar_fallo_usuario(correo_limpio: str, client_ip: str) -> int:
         intentos_actuales = estado["intentos"]
 
     if intentos_actuales >= MAX_INTENTOS_LOGIN_USUARIO:
+        threading.Thread(
+            target=_notificar_alerta_fuerza_bruta_bg,
+            args=(correo_limpio, client_ip, intentos_actuales),
+            daemon=True,
+        ).start()
         raise HTTPException(
             status_code=429,
             detail=(
@@ -486,11 +510,11 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest):
     correo_canonico = (user.get("correo") or correo_limpio).strip().lower()
     codigo = str(random.randint(100000, 999999))
     ahora = datetime.now()
-    expira = ahora + timedelta(minutes=30)
-    print(f">> [RECUPERACION-LOG] Código de 6 dígitos generado para {correo_limpio} (canónico: {correo_canonico}): {codigo}", flush=True)
-    guardar_codigo_2fa_persistente(correo_limpio, codigo, minutos=30)
+    expira = ahora + timedelta(minutes=10)
+    print(f">> [RECUPERACION-LOG] Código de 6 dígitos generado para {correo_limpio} (canónico: {correo_canonico}, expira 10 min): {codigo}", flush=True)
+    guardar_codigo_2fa_persistente(correo_limpio, codigo, minutos=10)
     if correo_canonico != correo_limpio:
-        guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=30)
+        guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
     
     codigos_recuperacion[correo_limpio] = {
         "codigo": codigo,
@@ -501,15 +525,17 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest):
         "expira": expira
     }
     
+    cfg_smtp = obtener_config_smtp()
+    remitente_smtp = cfg_smtp["email"]
     asunto = f"🔑 [{codigo}] Código de Recuperación de Contraseña · Consultoría EdTech"
     cuerpo_texto = (
         f"Hola {user['nombre']},\n\n"
         f"Hemos recibido una solicitud para restablecer tu contraseña.\n"
         f"Tu código de recuperación de 6 dígitos es: {codigo}\n\n"
-        f"Ingresa este código en la plataforma para definir tu nueva contraseña. Válido por 30 minutos.\n"
-        f"Enviado desde: alexander.nino.583@gmail.com"
+        f"Ingresa este código en la plataforma para definir tu nueva contraseña. Válido por 10 minutos.\n"
+        f"Enviado desde: {remitente_smtp}"
     )
-    cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo)
+    cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=10)
 
     enviado = enviar_correo_smtp(correo_limpio, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
     try:
@@ -525,17 +551,18 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest):
 
     if enviado:
         registrar_movimiento(correo_limpio, "Seguridad", "Solicitar_Recuperacion", "EXITO", f"Código enviado a {correo_limpio}")
-        print(f">> [RECUPERACION-LOG] ÉXITO: Código {codigo} enviado desde alexander.nino.583@gmail.com hacia {correo_limpio}", flush=True)
+        print(f">> [RECUPERACION-LOG] ÉXITO: Código {codigo} enviado desde {remitente_smtp} hacia {correo_limpio}", flush=True)
     else:
         registrar_movimiento(correo_limpio, "Seguridad", "Solicitar_Recuperacion", "PENDIENTE_PUENTE", f"Encolado en Azure SQL ({ultimo_error_smtp})")
         print(f">> [RECUPERACION-LOG] Encolado en puente Azure SQL para {correo_limpio} (Motivo directo: {ultimo_error_smtp})", flush=True)
     
     return {
         "status": "success",
-        "mensaje": f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_limpio}) desde alexander.nino.583@gmail.com.",
+        "mensaje": f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_limpio}) desde {remitente_smtp}. Válido por 10 minutos.",
         "correo": correo_limpio,
-        "remitente": "alexander.nino.583@gmail.com",
-        "correo_enviado": True
+        "remitente": remitente_smtp,
+        "expira_minutos": 10,
+        "correo_enviado": bool(enviado)
     }
 
 
