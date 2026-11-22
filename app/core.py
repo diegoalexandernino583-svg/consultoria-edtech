@@ -122,7 +122,7 @@ def obtener_config_smtp() -> Dict[str, Any]:
         os.getenv("SMTP_EMAIL")
         or os.getenv("EMAIL_APP")
         or os.getenv("CORREO_APP")
-        or "notificaciones.consultoriaedtech@gmail.com"
+        or "alexander.nino.583@gmail.com"
     ).strip()
     password = (
         os.getenv("SMTP_PASSWORD")
@@ -149,7 +149,7 @@ codigos_2fa_activos: Dict[str, Dict[str, Any]] = {}
 codigos_recuperacion: Dict[str, Dict[str, Any]] = {}
 
 
-def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 30):
+def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
     """Guarda el código de recuperación de forma persistente en BD local y Azure SQL."""
     correo_l = (correo or "").strip().lower()
     expira_dt = datetime.now() + timedelta(minutes=minutos)
@@ -1231,8 +1231,21 @@ class DatabaseManager:
         except Exception:
             pass
 
-        # Garantizar la cuenta maestra canónica de Superadministrador (sin duplicados de alias)
+        # Garantizar la cuenta maestra canónica de Superadministrador en SQLite y Azure SQL (sin duplicados de alias)
         try:
+            row_canon = cursor.execute(
+                "SELECT id FROM usuarios WHERE LOWER(TRIM(correo)) = 'alexander.nino.583@gmail.com' LIMIT 1"
+            ).fetchone()
+            if not row_canon:
+                cursor.execute("""
+                    UPDATE usuarios
+                    SET correo = 'alexander.nino.583@gmail.com', rol = 'Super Administrador', organizacion_id = NULL, mentor_id = NULL
+                    WHERE id = (
+                        SELECT id FROM usuarios
+                        WHERE LOWER(TRIM(correo)) IN ('alexander.niño.583@hgmail.com', 'alexander.nino.583@hgmail.com', 'alexander.niño.583@gmail.com')
+                        ORDER BY id ASC LIMIT 1
+                    )
+                """)
             cursor.execute("""
                 DELETE FROM usuarios
                 WHERE LOWER(TRIM(correo)) IN ('alexander.niño.583@hgmail.com', 'alexander.nino.583@hgmail.com', 'alexander.niño.583@gmail.com', 'diegoalexander.nino.583@hotmail.com')
@@ -1909,7 +1922,33 @@ try:
             pass
         db.execute_query("DELETE FROM usuarios WHERE id = ?", (d_row["id"],), commit=True)
 
-    # También eliminar duplicados exactos de alexander.nino.583@gmail.com o diego.alexander.nino.583@hotmail.com si hubiera más de uno
+    if db.use_azure:
+        try:
+            conn_az = db.get_azure_conn()
+            cur_az = conn_az.cursor()
+            cur_az.execute(
+                """IF NOT EXISTS (SELECT 1 FROM usuarios WHERE LOWER(LTRIM(RTRIM(correo))) = 'alexander.nino.583@gmail.com')
+                   UPDATE usuarios
+                   SET correo = 'alexander.nino.583@gmail.com', rol = 'Super Administrador', organizacion_id = NULL, mentor_id = NULL
+                   WHERE id = (
+                       SELECT TOP 1 id FROM usuarios
+                       WHERE LOWER(LTRIM(RTRIM(correo))) IN ('alexander.niño.583@hgmail.com', 'alexander.nino.583@hgmail.com', 'alexander.niño.583@gmail.com')
+                       ORDER BY id ASC
+                   )"""
+            )
+            cur_az.execute(
+                """DELETE FROM usuarios
+                   WHERE LOWER(LTRIM(RTRIM(correo))) IN ('alexander.niño.583@hgmail.com', 'alexander.nino.583@hgmail.com', 'alexander.niño.583@gmail.com')"""
+            )
+            cur_az.execute(
+                """UPDATE usuarios
+                   SET rol = 'Super Administrador', organizacion_id = NULL, mentor_id = NULL
+                   WHERE LOWER(LTRIM(RTRIM(correo))) = 'alexander.nino.583@gmail.com'"""
+            )
+            conn_az.commit()
+            conn_az.close()
+        except Exception as e_az_norm:
+            print(f">> [AZURE-SUPERADMIN-NORM] Aviso: {e_az_norm}")
     for canonical_mail, canonical_rol, canonical_name in [
         ("alexander.nino.583@gmail.com", "Super Administrador", "Diego Alexander Niño Niño"),
         ("diego.alexander.nino.583@hotmail.com", "BODEGA_LEGAL", "Diego Alexander Niño"),
@@ -2809,7 +2848,7 @@ def _enviar_via_puente_https(destinatario: str, asunto: str, cuerpo_texto: str, 
             f"• Correo: {corr_l}\n\n"
             f"Tu código de verificación de 6 dígitos para autorizar el ingreso es:\n\n"
             f"    {cod_final}\n\n"
-            f"Este código es personal, confidencial y válido durante los próximos 30 minutos.\n\n"
+            f"Este código es personal, confidencial y válido durante los próximos 10 minutos.\n\n"
             f"{inst_val} · Consultoría EdTech"
         )
         cuerpo_html = generar_html_correo_2fa(
@@ -2914,7 +2953,7 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
             f"• Correo: {destinatario_limpio}\n\n"
             f"Tu código de verificación de 6 dígitos para autorizar el ingreso es:\n\n"
             f"    {cod_final}\n\n"
-            f"Este código es personal, confidencial y válido durante los próximos 30 minutos.\n\n"
+            f"Este código es personal, confidencial y válido durante los próximos 10 minutos.\n\n"
             f"{inst_val} · Consultoría EdTech"
         )
         cuerpo_html = generar_html_correo_2fa(

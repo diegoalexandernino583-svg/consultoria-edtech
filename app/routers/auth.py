@@ -272,7 +272,7 @@ async def iniciar_login(data: Any = None, request: Request = None):
             "usuario": {
                 "id": uid_super,
                 "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño Niño",
-                "correo": correo_limpio,
+                "correo": "alexander.nino.583@gmail.com",
                 "rol": "Super Administrador",
                 "role": "superadmin",
                 "rol_display": "Super Administrador",
