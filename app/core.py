@@ -5,6 +5,7 @@ import sys
 import csv
 
 import random
+import secrets
 
 import socket
 
@@ -149,13 +150,50 @@ codigos_2fa_activos: Dict[str, Dict[str, Any]] = {}
 codigos_recuperacion: Dict[str, Dict[str, Any]] = {}
 
 
+def generar_codigo_6_digitos() -> str:
+    """Genera un código numérico criptográficamente seguro de 6 dígitos usando secrets."""
+    return f"{secrets.randbelow(900000) + 100000:06d}"
+
+
+def _obtener_alias_correo(correo: str) -> set:
+    correo_l = (correo or "").strip().lower()
+    alias = {correo_l} if correo_l else set()
+    if correo_l in ("alexander.niño.583@hgmail.com", "alexander.nino.583@hgmail.com", "alexander.niño.583@gmail.com", "alexander.nino.583@gmail.com"):
+        alias |= {"alexander.niño.583@hgmail.com", "alexander.nino.583@hgmail.com", "alexander.niño.583@gmail.com", "alexander.nino.583@gmail.com"}
+    elif correo_l in ("diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"):
+        alias |= {"diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"}
+    return alias
+
+
+def invalidar_codigo_2fa_persistente(correo: str):
+    """Invalida cualquier código 2FA / recuperación anterior para el correo y sus alias."""
+    alias = _obtener_alias_correo(correo)
+    for c_eq in alias:
+        codigos_recuperacion.pop(c_eq, None)
+        codigos_2fa_activos.pop(c_eq, None)
+    try:
+        conn = sqlite3.connect(SQLITE_DB, timeout=5)
+        for c_eq in alias:
+            conn.execute("DELETE FROM codigos_2fa_persistentes WHERE correo = ?", (c_eq,))
+            try:
+                conn.execute("UPDATE cola_correos_recuperacion SET expira_ts = 0 WHERE LOWER(TRIM(correo)) = ?", (c_eq,))
+            except Exception:
+                pass
+        conn.commit()
+        conn.close()
+    except Exception as e_inv:
+        print(f">> [2FA-DB] Aviso invalidando códigos previos para {correo}: {e_inv}", flush=True)
+
+
 def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
-    """Guarda el código de recuperación de forma persistente en BD local y Azure SQL."""
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (10 min) en BD local y Azure SQL."""
     correo_l = (correo or "").strip().lower()
     expira_dt = datetime.now() + timedelta(minutes=minutos)
     expira_ts_val = expira_dt.timestamp()
     cod_str = str(codigo).strip()
+    invalidar_codigo_2fa_persistente(correo_l)
     codigos_recuperacion[correo_l] = {"codigo": cod_str, "expira": expira_dt}
+    codigos_2fa_activos[correo_l] = {"codigo": cod_str, "expira": expira_dt}
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         conn.execute("""
@@ -186,18 +224,28 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
         print(f">> [RECUPERACION-DB] Aviso guardando código persistente para {correo_l}: {e_p}", flush=True)
 
 
-def validar_codigo_2fa_persistente(correo: str, codigo: str) -> bool:
-    """Valida el código de recuperación contra la tabla persistente local o Azure SQL."""
+def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True) -> bool:
+    """Valida el código vigente (10 min) contra caché/BD local/Azure SQL y lo invalida si consumir=True."""
     correo_l = (correo or "").strip().lower()
     cod_l = str(codigo or "").strip()
     if not correo_l or not cod_l:
         return False
-    alias_equivalentes = {correo_l}
-    if correo_l in ("alexander.niño.583@hgmail.com", "alexander.nino.583@hgmail.com", "alexander.niño.583@gmail.com", "alexander.nino.583@gmail.com"):
-        alias_equivalentes |= {"alexander.niño.583@hgmail.com", "alexander.nino.583@hgmail.com", "alexander.niño.583@gmail.com", "alexander.nino.583@gmail.com"}
-    elif correo_l in ("diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"):
-        alias_equivalentes |= {"diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"}
+    alias_equivalentes = _obtener_alias_correo(correo_l)
+    ahora_dt = datetime.now()
     ahora_ts = time.time()
+
+    # 1. Validar en caché en memoria (solo el último código activo)
+    for c_eq in alias_equivalentes:
+        for cache_dic in (codigos_2fa_activos, codigos_recuperacion):
+            info = cache_dic.get(c_eq)
+            if isinstance(info, dict) and str(info.get("codigo", "")).strip() == cod_l:
+                exp_dt = info.get("expira")
+                if exp_dt and exp_dt >= ahora_dt:
+                    if consumir:
+                        invalidar_codigo_2fa_persistente(correo_l)
+                    return True
+
+    # 2. Validar en tabla persistente SQLite
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         for c_eq in alias_equivalentes:
@@ -207,19 +255,22 @@ def validar_codigo_2fa_persistente(correo: str, codigo: str) -> bool:
             )
             fila = cur.fetchone()
             if fila and str(fila[0]).strip() == cod_l and float(fila[1]) >= ahora_ts:
-                conn.execute("DELETE FROM codigos_2fa_persistentes WHERE correo = ?", (c_eq,))
-                conn.commit()
                 conn.close()
+                if consumir:
+                    invalidar_codigo_2fa_persistente(correo_l)
                 return True
+        # 3. Revisar únicamente el registro más reciente (no expirado) de la cola sincronizada
         for c_eq in alias_equivalentes:
             cur2 = conn.execute(
-                "SELECT id, codigo, expira_ts FROM cola_correos_recuperacion WHERE LOWER(TRIM(correo)) = ? ORDER BY id DESC LIMIT 5",
+                "SELECT id, codigo, expira_ts FROM cola_correos_recuperacion WHERE LOWER(TRIM(correo)) = ? ORDER BY id DESC LIMIT 1",
                 (c_eq,)
             )
-            for f2 in cur2.fetchall():
-                if str(f2[1]).strip() == cod_l and float(f2[2]) >= ahora_ts:
-                    conn.close()
-                    return True
+            f2 = cur2.fetchone()
+            if f2 and str(f2[1]).strip() == cod_l and float(f2[2]) >= ahora_ts:
+                conn.close()
+                if consumir:
+                    invalidar_codigo_2fa_persistente(correo_l)
+                return True
         conn.close()
     except Exception:
         pass

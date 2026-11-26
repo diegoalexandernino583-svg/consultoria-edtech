@@ -2941,6 +2941,10 @@ html.dark #panel-auth-login,
 body.tema-oscuro #panel-auth-login,
 html.dark #panel-auth-registro,
 body.tema-oscuro #panel-auth-registro,
+html.dark #form-login-step1,
+body.tema-oscuro #form-login-step1,
+html.dark #form-login-step2,
+body.tema-oscuro #form-login-step2,
 html.dark #form-recuperar-paso1,
 body.tema-oscuro #form-recuperar-paso1,
 html.dark #form-recuperar-paso2,
@@ -2949,6 +2953,10 @@ body.tema-oscuro #form-recuperar-paso2 {
   color: #f8fafc !important;
 }
 
+html.dark #panel-auth-login .bg-sky-50,
+body.tema-oscuro #panel-auth-login .bg-sky-50,
+html.dark #panel-auth-login .bg-slate-50,
+body.tema-oscuro #panel-auth-login .bg-slate-50,
 html.dark #panel-auth-recuperar .bg-sky-50,
 body.tema-oscuro #panel-auth-recuperar .bg-sky-50,
 html.dark #panel-auth-recuperar .bg-slate-50,
@@ -2956,6 +2964,13 @@ body.tema-oscuro #panel-auth-recuperar .bg-slate-50 {
   background-color: #111c33 !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
+}
+
+html.dark #panel-auth-login input,
+body.tema-oscuro #panel-auth-login input {
+  background-color: #0b1325 !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
 }
 
 html.dark #modal-editar-usuario > div,

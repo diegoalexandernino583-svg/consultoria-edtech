@@ -2029,6 +2029,29 @@ function validarCoincidenciaPasswordRecuperar() {
 
 let correoEnRecuperacion = '';
 let currentCodigoAuxiliarRecuperar = '';
+const _timersCooldownReenvio = {};
+
+function iniciarCooldownReenvio(btnId, segundos = 60) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  if (_timersCooldownReenvio[btnId]) {
+    clearInterval(_timersCooldownReenvio[btnId]);
+  }
+  let restante = Math.max(1, parseInt(segundos, 10) || 60);
+  btn.disabled = true;
+  btn.textContent = `Reenviar código (${restante}s)`;
+  _timersCooldownReenvio[btnId] = setInterval(() => {
+    restante -= 1;
+    if (restante <= 0) {
+      clearInterval(_timersCooldownReenvio[btnId]);
+      delete _timersCooldownReenvio[btnId];
+      btn.disabled = false;
+      btn.textContent = 'Reenviar código';
+    } else {
+      btn.textContent = `Reenviar código (${restante}s)`;
+    }
+  }, 1000);
+}
 
 async function solicitarCodigoRecuperacion(event) {
   event.preventDefault();
@@ -2039,7 +2062,7 @@ async function solicitarCodigoRecuperacion(event) {
   const btn = document.getElementById('btn-recuperar-solicitar');
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Enviando código militar...</span>`;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Enviando código de seguridad...</span>`;
     refrescarIconos();
   }
 
@@ -2052,8 +2075,8 @@ async function solicitarCodigoRecuperacion(event) {
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al solicitar código');
 
-    correoEnRecuperacion = email;
-    mostrarToast('✓ Código de recuperación enviado a tu correo.', 'exito');
+    correoEnRecuperacion = json.correo || email;
+    mostrarToast(json.mensaje || '✓ Código de recuperación enviado a tu correo.', 'exito');
 
     currentCodigoAuxiliarRecuperar = json.codigo_auxiliar || '';
     const cajaAuxRec = document.getElementById('caja-auxiliar-recuperar');
@@ -2065,7 +2088,8 @@ async function solicitarCodigoRecuperacion(event) {
 
     document.getElementById('form-recuperar-paso1').classList.add('hidden');
     document.getElementById('form-recuperar-paso2').classList.remove('hidden');
-    document.getElementById('lbl-recuperar-email-destino').innerText = email;
+    document.getElementById('lbl-recuperar-email-destino').innerText = correoEnRecuperacion;
+    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60);
     const otpInput = document.getElementById('recuperar-codigo-otp');
     if (otpInput) {
       otpInput.value = '';
@@ -2098,7 +2122,8 @@ async function reenviarCodigoRecuperacion() {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al reenviar código');
-    mostrarToast('✓ Nuevo código de recuperación enviado a tu correo.', 'exito');
+    mostrarToast('✓ Nuevo código de recuperación enviado. El código anterior fue invalidado.', 'exito');
+    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60);
   } catch (err) {
     mostrarToast(err.message, 'error');
   }
@@ -2210,11 +2235,43 @@ async function solicitarCodigo2FA(correo, password) {
 }
 window.solicitarCodigo2FA = solicitarCodigo2FA;
 
+function _finalizarSesionAutenticada(data) {
+  if (!data || !data.usuario) return;
+  currentUser = data.usuario;
+  if (currentUser) {
+    currentUser.rol_normalizado = String(currentUser.rol || 'aprendiz').toLowerCase().trim();
+    if (['diegoalexander.nino.583@hotmail.com', 'diego.alexander.nino.583@hotmail.com'].includes(String(currentUser.correo || '').toLowerCase().trim()) || String(currentUser.rol || '').toLowerCase().includes('bodega')) {
+      estadoBodegaDesbloqueada = true;
+      sessionStorage.setItem('bodega_desbloqueada', 'true');
+    }
+  }
+  localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
+  sessionStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
+  if (typeof aplicarEstilosTemaWeb === 'function') {
+    aplicarEstilosTemaWeb(currentUser.tema_decorativo || 'estandar', currentUser.fondo_personalizado);
+  }
+  const esSuper = currentUser.rol === 'Super Administrador';
+  const orgNombre = esSuper ? 'Gobernanza Global Multi-Tenant' : sanitizarNombreInstitucionUI(currentUser.organizacion?.nombre || currentUser.organizacion_nombre || currentUser.institucion, 'Plataforma EdTech');
+  mostrarToast(`¡Bienvenido(a), ${currentUser.nombre}! (${currentUser.rol} · ${orgNombre})`, 'exito');
+  cancelar2FA();
+  mostrarDashboardPrincipal();
+}
+
+function cancelar2FA() {
+  current2FAEmail = null;
+  const f1 = document.getElementById('form-login-step1');
+  const f2 = document.getElementById('form-login-step2');
+  const otp = document.getElementById('login-codigo-otp');
+  if (f2) f2.classList.add('hidden');
+  if (f1) f1.classList.remove('hidden');
+  if (otp) otp.value = '';
+}
+
 async function iniciarLoginConCredenciales(correo, password) {
   const btnSubmit = document.getElementById('btn-login-submit');
   if (btnSubmit) {
     btnSubmit.disabled = true;
-    btnSubmit.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Iniciando sesión...</span>`;
+    btnSubmit.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Verificando credenciales...</span>`;
     refrescarIconos();
   }
 
@@ -2239,24 +2296,27 @@ async function iniciarLoginConCredenciales(correo, password) {
       throw new Error(data.detail || 'Credenciales incorrectas');
     }
 
+    if (data.requiere_2fa) {
+      current2FAEmail = data.correo || correo.toLowerCase();
+      const f1 = document.getElementById('form-login-step1');
+      const f2 = document.getElementById('form-login-step2');
+      const lbl = document.getElementById('lbl-2fa-email-destino');
+      const otp = document.getElementById('login-codigo-otp');
+      if (f1) f1.classList.add('hidden');
+      if (f2) f2.classList.remove('hidden');
+      if (lbl) lbl.innerText = current2FAEmail;
+      if (otp) {
+        otp.value = '';
+        otp.focus();
+      }
+      iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60);
+      mostrarToast(data.mensaje || 'Código 2FA de 6 dígitos enviado a tu correo.', 'exito');
+      refrescarIconos();
+      return;
+    }
+
     if (data.usuario) {
-      currentUser = data.usuario;
-      if (currentUser) {
-        currentUser.rol_normalizado = String(currentUser.rol || 'aprendiz').toLowerCase().trim();
-        if (['diegoalexander.nino.583@hotmail.com', 'diego.alexander.nino.583@hotmail.com'].includes(String(currentUser.correo || '').toLowerCase().trim()) || String(currentUser.rol || '').toLowerCase().includes('bodega')) {
-          estadoBodegaDesbloqueada = true;
-          sessionStorage.setItem('bodega_desbloqueada', 'true');
-        }
-      }
-      localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
-      sessionStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
-      if (typeof aplicarEstilosTemaWeb === 'function') {
-        aplicarEstilosTemaWeb(currentUser.tema_decorativo || 'estandar', currentUser.fondo_personalizado);
-      }
-      const esSuper = currentUser.rol === 'Super Administrador';
-      const orgNombre = esSuper ? 'Gobernanza Global Multi-Tenant' : sanitizarNombreInstitucionUI(currentUser.organizacion?.nombre || currentUser.organizacion_nombre || currentUser.institucion, 'Plataforma EdTech');
-      mostrarToast(`¡Bienvenido(a), ${currentUser.nombre}! (${currentUser.rol} · ${orgNombre})`, 'exito');
-      mostrarDashboardPrincipal();
+      _finalizarSesionAutenticada(data);
     }
   } catch (err) {
     mostrarToast(err.message, 'error');
@@ -2266,6 +2326,60 @@ async function iniciarLoginConCredenciales(correo, password) {
       btnSubmit.innerHTML = `<span>Iniciar Sesión</span><i data-lucide="arrow-right" class="w-4 h-4"></i>`;
       refrescarIconos();
     }
+  }
+}
+
+async function procesarLoginPaso2(event) {
+  event.preventDefault();
+  const otpInput = document.getElementById('login-codigo-otp');
+  const codigo = otpInput ? otpInput.value.trim() : '';
+  if (!current2FAEmail) return cancelar2FA();
+  if (codigo.length !== 6) {
+    return mostrarToast('Ingresa el código numérico de 6 dígitos enviado a tu correo.', 'advertencia');
+  }
+
+  const btn = document.getElementById('btn-login-2fa-confirmar');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Validando código 2FA...</span>`;
+    refrescarIconos();
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/verificar-2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correo: current2FAEmail, codigo })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Código 2FA inválido o expirado.');
+    _finalizarSesionAutenticada(data);
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4"></i><span>Verificar Código e Ingresar</span>`;
+      refrescarIconos();
+    }
+  }
+}
+
+async function reenviarCodigo2FA() {
+  if (!current2FAEmail) return mostrarToast('No hay una verificación 2FA activa.', 'advertencia');
+  try {
+    mostrarToast('Generando nuevo código 2FA...', 'info');
+    const res = await fetch(`${API_BASE}/api/auth/reenviar-2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correo: current2FAEmail })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'No se pudo reenviar el código.');
+    mostrarToast('✓ Nuevo código 2FA enviado. El código anterior fue invalidado.', 'exito');
+    iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60);
+  } catch (err) {
+    mostrarToast(err.message, 'error');
   }
 }
 

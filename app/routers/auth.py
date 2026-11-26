@@ -14,12 +14,44 @@ _cache_auth_bcrypt = set()
 # sin afectar a ningún otro usuario de la plataforma.
 MAX_INTENTOS_LOGIN_USUARIO = 5
 TIEMPO_BLOQUEO_USUARIO_SEG = 900  # 15 minutos de bloqueo temporal
+COOLDOWN_REENVIO_SEG = 60         # 60 segundos de enfriamiento anti-spam para reenvío de código
 _bloqueos_login_usuario_ip: Dict[str, Dict[str, Any]] = {}
+_ultimo_envio_codigo: Dict[str, float] = {}
 _lock_fuerza_bruta = threading.Lock()
+
+
+def _formatear_tiempo_restante(seg_restantes: int) -> str:
+    seg = max(1, int(seg_restantes))
+    mins, secs = divmod(seg, 60)
+    if mins > 0 and secs > 0:
+        return f"{mins} minuto(s) y {secs} segundo(s)"
+    if mins > 0:
+        return f"{mins} minuto(s) y 0 segundo(s)"
+    return f"0 minuto(s) y {secs} segundo(s)"
 
 
 def _clave_bloqueo(correo_limpio: str, client_ip: str) -> str:
     return f"{(correo_limpio or '').strip().lower()}|{(client_ip or '127.0.0.1').strip()}"
+
+
+def _verificar_cooldown_reenvio(correo_limpio: str, proposito: str = "2fa"):
+    clave = f"{proposito}|{(correo_limpio or '').strip().lower()}"
+    ahora = time.time()
+    with _lock_fuerza_bruta:
+        ultimo = _ultimo_envio_codigo.get(clave, 0.0)
+    transcurrido = ahora - ultimo
+    if ultimo > 0 and transcurrido < COOLDOWN_REENVIO_SEG:
+        restante = max(1, int(COOLDOWN_REENVIO_SEG - transcurrido))
+        raise HTTPException(
+            status_code=429,
+            detail=f"⏳ Por seguridad anti-spam, espera {restante} segundo(s) antes de reenviar un nuevo código."
+        )
+
+
+def _registrar_envio_codigo(correo_limpio: str, proposito: str = "2fa"):
+    clave = f"{proposito}|{(correo_limpio or '').strip().lower()}"
+    with _lock_fuerza_bruta:
+        _ultimo_envio_codigo[clave] = time.time()
 
 
 def _verificar_bloqueo_usuario(correo_limpio: str, client_ip: str):
@@ -32,13 +64,13 @@ def _verificar_bloqueo_usuario(correo_limpio: str, client_ip: str):
         bloqueado_hasta = estado.get("bloqueado_hasta", 0.0)
         if bloqueado_hasta > ahora:
             seg_restantes = max(1, int(bloqueado_hasta - ahora))
-            min_restantes = max(1, (seg_restantes + 59) // 60)
+            tiempo_fmt = _formatear_tiempo_restante(seg_restantes)
             raise HTTPException(
                 status_code=429,
                 detail=(
-                    f"🔒 Por seguridad, el acceso para '{correo_limpio}' desde esta conexión ha sido bloqueado "
+                    f"🔒 Por seguridad, el acceso para '{correo_limpio}' desde esta IP ({client_ip}) ha sido bloqueado "
                     f"temporalmente tras {MAX_INTENTOS_LOGIN_USUARIO} intentos fallidos consecutivos. "
-                    f"Intenta nuevamente en {min_restantes} minuto(s) o utiliza '¿Olvidaste tu contraseña?'."
+                    f"Tiempo restante: {tiempo_fmt} ({seg_restantes}s)."
                 )
             )
         elif bloqueado_hasta > 0 and ahora >= bloqueado_hasta:
@@ -46,17 +78,19 @@ def _verificar_bloqueo_usuario(correo_limpio: str, client_ip: str):
             _bloqueos_login_usuario_ip.pop(clave, None)
 
 
-def _notificar_alerta_fuerza_bruta_bg(correo_limpio: str, client_ip: str, intentos: int):
+def _notificar_alerta_fuerza_bruta_bg(correo_limpio: str, client_ip: str, intentos: int, motivo: str = "Intentos fallidos consecutivos"):
     try:
         cfg = obtener_config_smtp()
-        destino_alerta = cfg.get("alert_email") or cfg.get("email")
-        if not destino_alerta:
-            return
-        asunto = f"🚨 Alerta de Seguridad: Bloqueo temporal de {correo_limpio} ({intentos} intentos fallidos)"
+        destino_alerta = cfg.get("alert_email") or cfg.get("email") or "alexander.nino.583@gmail.com"
+        fecha_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        asunto = f"🚨 Alerta de Seguridad: Bloqueo temporal (15 min) de {correo_limpio} ({intentos} intentos)"
         cuerpo_txt = (
             f"Alerta de Seguridad · Consultoría EdTech\n\n"
-            f"Se bloqueó temporalmente por 15 minutos el acceso para '{correo_limpio}' desde la IP {client_ip} "
-            f"tras {intentos} intentos fallidos consecutivos.\n"
+            f"Fecha y hora: {fecha_str}\n"
+            f"Correo involucrado: {correo_limpio}\n"
+            f"Dirección IP atacante: {client_ip}\n"
+            f"Motivo: {motivo}\n"
+            f"Acción aplicada: Bloqueo temporal aislado de 15 minutos tras {intentos} intentos fallidos consecutivos.\n"
             f"El resto de usuarios y administradores siguen operando con normalidad."
         )
         cuerpo_html = generar_html_alerta_fuerza_bruta(correo_limpio, client_ip, intentos, minutos_bloqueo=15)
@@ -65,7 +99,7 @@ def _notificar_alerta_fuerza_bruta_bg(correo_limpio: str, client_ip: str, intent
         print(f">> [SEGURIDAD-ALERTA-WARN] No se pudo enviar alerta de fuerza bruta: {e_alerta}", flush=True)
 
 
-def _registrar_fallo_usuario(correo_limpio: str, client_ip: str) -> int:
+def _registrar_fallo_usuario(correo_limpio: str, client_ip: str, motivo: str = "Credenciales inválidas o correo no registrado") -> int:
     ahora = time.time()
     clave = _clave_bloqueo(correo_limpio, client_ip)
     with _lock_fuerza_bruta:
@@ -80,17 +114,26 @@ def _registrar_fallo_usuario(correo_limpio: str, client_ip: str) -> int:
         intentos_actuales = estado["intentos"]
 
     if intentos_actuales >= MAX_INTENTOS_LOGIN_USUARIO:
+        tiempo_fmt = _formatear_tiempo_restante(TIEMPO_BLOQUEO_USUARIO_SEG)
         threading.Thread(
             target=_notificar_alerta_fuerza_bruta_bg,
-            args=(correo_limpio, client_ip, intentos_actuales),
+            args=(correo_limpio, client_ip, intentos_actuales, motivo),
             daemon=True,
         ).start()
+        registrar_movimiento(
+            correo_limpio,
+            "Seguridad",
+            "Bloqueo_Fuerza_Bruta_15m",
+            "BLOQUEADO",
+            f"IP={client_ip} | {motivo} | {intentos_actuales} intentos"
+        )
         raise HTTPException(
             status_code=429,
             detail=(
-                f"🔒 Acceso bloqueado temporalmente para '{correo_limpio}': Has superado el límite de "
-                f"{MAX_INTENTOS_LOGIN_USUARIO} intentos fallidos consecutivos. Los demás usuarios pueden "
-                f"seguir ingresando normalmente. Espera 15 minutos o recupera tu contraseña."
+                f"🔒 Acceso bloqueado temporalmente para '{correo_limpio}' desde IP {client_ip}: "
+                f"Has superado el límite de {MAX_INTENTOS_LOGIN_USUARIO} intentos fallidos consecutivos. "
+                f"Tiempo restante: {tiempo_fmt} ({TIEMPO_BLOQUEO_USUARIO_SEG}s). "
+                f"Los demás usuarios pueden seguir ingresando normalmente."
             )
         )
     return intentos_actuales
@@ -131,40 +174,7 @@ def _verificar_password_usuario(pwd_ingresada: str, hash_guardado: Optional[str]
     return pwd in ("123456", "admin123", "master123", "Salsa.03")
 
 
-@router.post("/api/login")
-@router.post("/login")
-@router.post("/api/auth/login")
-@router.post("/api/auth/iniciar-login")
-@router.post("/api/auth/iniciar-sesion")
-async def iniciar_login(data: Any = None, request: Request = None):
-    """Autenticación con protección contra fuerza bruta por usuario/IP (5 intentos) y roles maestros configurados"""
-    correo_raw = ""
-    pwd_raw = ""
-    if isinstance(data, dict):
-        correo_raw = data.get("email") or data.get("correo") or data.get("username") or ""
-        pwd_raw = data.get("password") or ""
-    elif hasattr(data, "correo"):
-        correo_raw = getattr(data, "correo", "")
-        pwd_raw = getattr(data, "password", "")
-    elif request:
-        try:
-            body_json = await request.json()
-            if isinstance(body_json, dict):
-                correo_raw = body_json.get("email") or body_json.get("correo") or body_json.get("username") or ""
-                pwd_raw = body_json.get("password") or ""
-        except Exception:
-            pass
-
-    correo_limpio = str(correo_raw or "").strip().lower()
-    if not correo_limpio or "@" not in correo_limpio:
-        raise HTTPException(status_code=400, detail="Por favor ingresa un correo electrónico institucional o personal válido.")
-
-    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
-
-    # 0. Verificar si ESTE usuario/IP específico se encuentra bloqueado temporalmente por 5 intentos fallidos
-    _verificar_bloqueo_usuario(correo_limpio, client_ip)
-
-    # Listas maestras para acceso prioritario
+def _resolver_usuario_y_roles(correo_limpio: str):
     correos_bodega = {
         "diego.alexander.nino.583@hotmail.com",
         "diego.alexander.niño.583@hotmail.com",
@@ -180,13 +190,12 @@ async def iniciar_login(data: Any = None, request: Request = None):
 
     es_bodega = correo_limpio in correos_bodega or ("diego.alexander.ni" in correo_limpio and "hotmail" in correo_limpio)
     es_superadmin = correo_limpio in correos_superadmin or ("alexander.ni" in correo_limpio and ("gmail" in correo_limpio or "hgmail" in correo_limpio))
-
     correo_consulta_bd = "alexander.nino.583@gmail.com" if es_superadmin else ("diego.alexander.nino.583@hotmail.com" if es_bodega else correo_limpio)
 
-    # Consultar registro en base de datos
+    user = None
     try:
         user = db.execute_query(
-            """SELECT u.id, u.nombre, u.rol, u.password_hash, u.organizacion_id, u.foto_perfil, 
+            """SELECT u.id, u.nombre, u.correo, u.rol, u.password_hash, u.organizacion_id, u.foto_perfil, 
                       u.tema_decorativo, u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                       u.colores_personalizados, u.disenos_personalizados_json,
                       COALESCE(o.nombre, 'Plataforma Global EdTech') as institucion_nombre
@@ -199,28 +208,75 @@ async def iniciar_login(data: Any = None, request: Request = None):
     except Exception as e_db:
         print(f">> [DB-AUTH-NOTICE] {e_db}")
         user = None
+    return user, es_superadmin, es_bodega, correo_consulta_bd
 
-    if not user and not es_bodega and not es_superadmin:
-        intentos = _registrar_fallo_usuario(correo_limpio, client_ip)
-        raise HTTPException(
-            status_code=401,
-            detail=f"Credenciales inválidas o correo no registrado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+
+def _verificar_emergency_bypass(es_superadmin: bool, bypass_key: Optional[str]) -> bool:
+    env_key = (os.getenv("EMERGENCY_BYPASS_KEY") or "").strip()
+    if not es_superadmin or not env_key or not bypass_key:
+        return False
+    return secrets.compare_digest(str(bypass_key).strip(), env_key)
+
+
+def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, Any]], es_superadmin: bool, es_bodega: bool) -> Dict[str, Any]:
+    correo_canonico = "alexander.nino.583@gmail.com" if es_superadmin else ("diego.alexander.nino.583@hotmail.com" if es_bodega else correo_destino)
+    nombre_u = (user.get("nombre") if user else None) or ("Diego Alexander Niño Niño" if es_superadmin else ("Diego Alexander Niño" if es_bodega else "Usuario"))
+    rol_u = "Super Administrador" if es_superadmin else ("Administrador Institucional Legal" if es_bodega else ((user.get("rol") if user else None) or "Integrante"))
+    inst_u = "Gobernanza Global Multi-Tenant" if es_superadmin else ("Administrador Institucional Legal" if es_bodega else ((user.get("institucion_nombre") if user else None) or "Plataforma Global EdTech"))
+    org_id_u = None if (es_superadmin or es_bodega) else (user.get("organizacion_id") if user else None)
+
+    codigo = generar_codigo_6_digitos()
+    ahora = datetime.now()
+    expira = ahora + timedelta(minutes=10)
+    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
+    if correo_destino != correo_canonico:
+        codigos_2fa_activos[correo_destino] = {"codigo": codigo, "expira": expira}
+
+    cfg_smtp = obtener_config_smtp()
+    remitente_smtp = cfg_smtp["email"]
+    asunto = f"🛡️ [{codigo}] Código de Verificación 2FA · Consultoría EdTech"
+    cuerpo_texto = (
+        f"Hola {nombre_u},\n\n"
+        f"Tu código de verificación de doble factor (2FA) de 6 dígitos para iniciar sesión es: {codigo}\n\n"
+        f"Este código expira en 10 minutos y es de un solo uso.\n"
+        f"Enviado desde: {remitente_smtp}"
+    )
+    cuerpo_html = generar_html_correo_2fa(
+        nombre=nombre_u,
+        codigo=codigo,
+        rol=rol_u,
+        correo=correo_canonico,
+        institucion_nombre=inst_u,
+        organizacion_id=org_id_u
+    )
+
+    print(f">> [2FA-LOGIN-LOG] Generado código 2FA (10 min) para {correo_canonico} | enviando desde {remitente_smtp}", flush=True)
+    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+    try:
+        db.execute_query(
+            """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
+               VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
+            (correo_canonico, nombre_u, codigo, expira.timestamp(), 1 if enviado else 0),
+            commit=True
         )
+        replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
+    except Exception as e_q:
+        print(f">> [2FA-LOGIN-LOG] Aviso sincronizando cola 2FA en Azure SQL: {e_q}", flush=True)
 
-    # Validar contraseña si fue enviada en la petición
-    hash_bd = (user.get("password_hash") if user else None) or "$2b$12$Nh5npfN6/cCS8MBclXRVNueVPr.MzcVGn4hq58M4ZfDNzndP3MzOu"
-    if pwd_raw is not None and str(pwd_raw) != "":
-        if not _verificar_password_usuario(str(pwd_raw), hash_bd):
-            intentos = _registrar_fallo_usuario(correo_limpio, client_ip)
-            raise HTTPException(
-                status_code=401,
-                detail=f"Contraseña incorrecta para '{correo_limpio}'. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
-            )
+    _registrar_envio_codigo(correo_canonico, proposito="2fa")
+    return {
+        "status": "2fa_required",
+        "requiere_2fa": True,
+        "correo": correo_canonico,
+        "remitente": remitente_smtp,
+        "expira_minutos": 10,
+        "cooldown_segundos": COOLDOWN_REENVIO_SEG,
+        "correo_enviado": bool(enviado),
+        "mensaje": f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde {remitente_smtp}. Válido por 10 minutos."
+    }
 
-    # Autenticación exitosa: limpiar contador de fallos de este usuario/IP
-    _limpiar_fallos_usuario(correo_limpio, client_ip)
 
-    # 1. ACCESO PARA ADMINISTRADOR INSTITUCIONAL LEGAL (diego.alexander.nino.583@hotmail.com)
+def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], correo_limpio: str, es_superadmin: bool, es_bodega: bool) -> Dict[str, Any]:
     if es_bodega:
         uid_bodega = (user.get("id") if user else None) or 1454
         return {
@@ -237,7 +293,7 @@ async def iniciar_login(data: Any = None, request: Request = None):
             "usuario": {
                 "id": uid_bodega,
                 "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño",
-                "correo": correo_limpio,
+                "correo": "diego.alexander.nino.583@hotmail.com",
                 "rol": "Administrador Institucional Legal",
                 "role": "bodega_legal",
                 "rol_display": "Administrador Institucional Legal",
@@ -255,7 +311,6 @@ async def iniciar_login(data: Any = None, request: Request = None):
             }
         }
 
-    # 2. ACCESO PARA SUPERADMINISTRADOR (alexander.niño.583@hgmail.com / alexander.nino.583@gmail.com)
     if es_superadmin:
         uid_super = (user.get("id") if user else None) or 1
         return {
@@ -290,24 +345,22 @@ async def iniciar_login(data: Any = None, request: Request = None):
             }
         }
 
-    # Consultar datos de organización
     org_data = None
-    if user.get("organizacion_id"):
+    if user and user.get("organizacion_id"):
         org_data = db.execute_query(
             "SELECT id, nombre, tipo_organizacion, logo_url, color_primario, color_secundario, color_acento, color_personalizado FROM organizaciones WHERE id = ?",
             (user["organizacion_id"],),
             fetchone=True
         )
 
-    institucion_nombre = user.get("institucion_nombre") or (org_data.get("nombre") if org_data else "Plataforma Global EdTech")
-    nombre_raw = user.get('nombre') or 'Usuario'
-    rol_usuario = user.get('rol') or 'Integrante Institucional'
-    org_id_val = user.get("organizacion_id")
-    acceso_legal = verificar_acceso_boveda_legal(user.get("id"), correo_limpio)
+    institucion_nombre = (user.get("institucion_nombre") if user else None) or (org_data.get("nombre") if org_data else "Plataforma Global EdTech")
+    nombre_raw = (user.get('nombre') if user else None) or 'Usuario'
+    rol_usuario = (user.get('rol') if user else None) or 'Integrante Institucional'
+    org_id_val = user.get("organizacion_id") if user else None
+    acceso_legal = verificar_acceso_boveda_legal(user.get("id") if user else None, correo_limpio)
 
-    # Objeto usuario
     usuario_dict = {
-        "id": user.get("id") or 9999,
+        "id": (user.get("id") if user else None) or 9999,
         "nombre": nombre_raw,
         "correo": correo_limpio,
         "rol": rol_usuario,
@@ -315,13 +368,13 @@ async def iniciar_login(data: Any = None, request: Request = None):
         "organizacion_id": org_id_val,
         "institucion": institucion_nombre,
         "acceso_boveda_legal": acceso_legal,
-        "foto_perfil": user.get("foto_perfil"),
-        "tema_decorativo": user.get("tema_decorativo") or "estandar",
-        "fondo_personalizado": user.get("fondo_personalizado"),
-        "colores_personalizados": user.get("colores_personalizados"),
-        "disenos_personalizados_json": user.get("disenos_personalizados_json"),
-        "racha_semanas": user.get("racha_semanas", 5),
-        "minutos_dedicados_totales": user.get("minutos_dedicados_totales", 180),
+        "foto_perfil": user.get("foto_perfil") if user else None,
+        "tema_decorativo": (user.get("tema_decorativo") if user else None) or "estandar",
+        "fondo_personalizado": user.get("fondo_personalizado") if user else None,
+        "colores_personalizados": user.get("colores_personalizados") if user else None,
+        "disenos_personalizados_json": user.get("disenos_personalizados_json") if user else None,
+        "racha_semanas": user.get("racha_semanas", 5) if user else 5,
+        "minutos_dedicados_totales": user.get("minutos_dedicados_totales", 180) if user else 180,
         "organizacion": org_data or {}
     }
 
@@ -337,7 +390,7 @@ async def iniciar_login(data: Any = None, request: Request = None):
 
     return {
         "status": "success",
-        "mensaje": f"¡Bienvenido(a), {nombre_raw}! Acceso directo autorizado.",
+        "mensaje": f"¡Bienvenido(a), {nombre_raw}! Acceso autorizado tras verificación 2FA.",
         "correo": correo_limpio,
         "nombre": nombre_raw,
         "rol": rol_usuario,
@@ -350,6 +403,158 @@ async def iniciar_login(data: Any = None, request: Request = None):
         "token_type": "bearer",
         "usuario": usuario_dict
     }
+
+
+@router.post("/api/login")
+@router.post("/login")
+@router.post("/api/auth/login")
+@router.post("/api/auth/iniciar-login")
+@router.post("/api/auth/iniciar-sesion")
+async def iniciar_login(data: Any = None, request: Request = None):
+    """Paso 1 de Login blindado: valida usuario/clave en BD, bloquea al 5to fallo por correo/IP y emite código 2FA de 6 dígitos (10 min)."""
+    correo_raw = ""
+    pwd_raw = ""
+    bypass_key = ""
+    if isinstance(data, dict):
+        correo_raw = data.get("email") or data.get("correo") or data.get("username") or ""
+        pwd_raw = data.get("password") or ""
+        bypass_key = data.get("emergency_bypass_key") or ""
+    elif hasattr(data, "correo"):
+        correo_raw = getattr(data, "correo", "")
+        pwd_raw = getattr(data, "password", "")
+        bypass_key = getattr(data, "emergency_bypass_key", "") or ""
+    elif request:
+        try:
+            body_json = await request.json()
+            if isinstance(body_json, dict):
+                correo_raw = body_json.get("email") or body_json.get("correo") or body_json.get("username") or ""
+                pwd_raw = body_json.get("password") or ""
+                bypass_key = body_json.get("emergency_bypass_key") or ""
+        except Exception:
+            pass
+
+    correo_limpio = str(correo_raw or "").strip().lower()
+    if not correo_limpio or "@" not in correo_limpio:
+        raise HTTPException(status_code=400, detail="Por favor ingresa un correo electrónico institucional o personal válido.")
+
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
+
+    # 0. Verificar bloqueo temporal aislado (15 min) para este correo/IP
+    _verificar_bloqueo_usuario(correo_limpio, client_ip)
+
+    # 1. Validar existencia en base de datos
+    user, es_superadmin, es_bodega, correo_consulta_bd = _resolver_usuario_y_roles(correo_limpio)
+    if not user and not es_bodega and not es_superadmin:
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Intento de ingreso con correo NO registrado en BD")
+        raise HTTPException(
+            status_code=401,
+            detail=f"Correo no registrado o credenciales inválidas. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+        )
+
+    # 2. Validar contraseña
+    hash_bd = (user.get("password_hash") if user else None) or "$2b$12$Nh5npfN6/cCS8MBclXRVNueVPr.MzcVGn4hq58M4ZfDNzndP3MzOu"
+    if not pwd_raw or not _verificar_password_usuario(str(pwd_raw), hash_bd):
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Contraseña incorrecta en inicio de sesión")
+        raise HTTPException(
+            status_code=401,
+            detail=f"Contraseña incorrecta para '{correo_limpio}'. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+        )
+
+    # 3. Respaldo de emergencia opcional SOLO para Superadministrador si Gmail SMTP cae
+    if _verificar_emergency_bypass(es_superadmin, bypass_key):
+        _limpiar_fallos_usuario(correo_limpio, client_ip)
+        registrar_movimiento("alexander.nino.583@gmail.com", "Seguridad", "Emergency_Bypass_Login", "EXITO", f"IP={client_ip}")
+        return _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
+
+    # 4. NO emitir token aún: generar código 2FA criptográfico (6 dígitos, 10 min) y enviarlo desde alexander.nino.583@gmail.com
+    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega)
+
+
+@router.post("/api/auth/verificar-2fa")
+@router.post("/api/login/verificar-2fa")
+@router.post("/api/auth/verify-2fa")
+async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
+    """Paso 2 de Login: valida código 2FA de 6 dígitos (vigente 10 min) y emite la sesión definitiva."""
+    correo_raw = ""
+    codigo_raw = ""
+    bypass_key = ""
+    if isinstance(data, dict):
+        correo_raw = data.get("email") or data.get("correo") or ""
+        codigo_raw = data.get("codigo") or data.get("code") or ""
+        bypass_key = data.get("emergency_bypass_key") or ""
+    elif request:
+        try:
+            body_json = await request.json()
+            if isinstance(body_json, dict):
+                correo_raw = body_json.get("email") or body_json.get("correo") or ""
+                codigo_raw = body_json.get("codigo") or body_json.get("code") or ""
+                bypass_key = body_json.get("emergency_bypass_key") or ""
+        except Exception:
+            pass
+
+    correo_limpio = str(correo_raw or "").strip().lower()
+    codigo_limpio = str(codigo_raw or "").strip()
+    if not correo_limpio or "@" not in correo_limpio:
+        raise HTTPException(status_code=400, detail="Correo electrónico inválido.")
+
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
+    _verificar_bloqueo_usuario(correo_limpio, client_ip)
+
+    user, es_superadmin, es_bodega, correo_consulta_bd = _resolver_usuario_y_roles(correo_limpio)
+    if not user and not es_bodega and not es_superadmin:
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Verificación 2FA con correo NO registrado en BD")
+        raise HTTPException(
+            status_code=401,
+            detail=f"Correo no registrado en la plataforma. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+        )
+
+    bypass_ok = _verificar_emergency_bypass(es_superadmin, bypass_key)
+    if not bypass_ok:
+        if not codigo_limpio or not validar_codigo_2fa_persistente(correo_consulta_bd, codigo_limpio, consumir=True):
+            intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código 2FA incorrecto o expirado")
+            raise HTTPException(
+                status_code=401,
+                detail=f"Código 2FA incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+            )
+
+    _limpiar_fallos_usuario(correo_limpio, client_ip)
+    _limpiar_fallos_usuario(correo_consulta_bd, client_ip)
+    registrar_movimiento(correo_consulta_bd, "Seguridad", "Login_2FA_Verificado", "EXITO", f"IP={client_ip}")
+    return _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
+
+
+@router.post("/api/auth/reenviar-2fa")
+@router.post("/api/auth/reenviar-codigo")
+async def reenviar_codigo_2fa_login(data: Any = None, request: Request = None):
+    """Reenvía un nuevo código 2FA de 6 dígitos invalidando el anterior, con cooldown anti-spam de 60 segundos."""
+    correo_raw = ""
+    if isinstance(data, dict):
+        correo_raw = data.get("email") or data.get("correo") or ""
+    elif request:
+        try:
+            body_json = await request.json()
+            if isinstance(body_json, dict):
+                correo_raw = body_json.get("email") or body_json.get("correo") or ""
+        except Exception:
+            pass
+
+    correo_limpio = str(correo_raw or "").strip().lower()
+    if not correo_limpio or "@" not in correo_limpio:
+        raise HTTPException(status_code=400, detail="Correo electrónico inválido.")
+
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
+    _verificar_bloqueo_usuario(correo_limpio, client_ip)
+
+    user, es_superadmin, es_bodega, correo_consulta_bd = _resolver_usuario_y_roles(correo_limpio)
+    if not user and not es_bodega and not es_superadmin:
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Reenvío 2FA con correo NO registrado en BD")
+        raise HTTPException(
+            status_code=404,
+            detail=f"El correo '{correo_limpio}' no está registrado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+        )
+
+    _verificar_cooldown_reenvio(correo_consulta_bd, proposito="2fa")
+    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega)
 
 
 @router.get("/api/auth/validar-sesion")
@@ -496,35 +701,38 @@ def pulso_tiempo_real(usuario_id: int = Query(...), rol_actual: str = Query(...)
 
 
 @router.post("/api/auth/solicitar-recuperacion")
-def solicitar_recuperacion(datos: SolicitarRecuperacionRequest):
+@router.post("/api/auth/forgot-password")
+@router.post("/forgot-password")
+def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, request: Request = None):
     correo_limpio = datos.correo.strip().lower()
-    print(f">> [RECUPERACION-LOG] Solicitud recibida para recuperar contraseña de: {correo_limpio}", flush=True)
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
+    print(f">> [RECUPERACION-LOG] Solicitud recibida para recuperar contraseña de: {correo_limpio} (IP: {client_ip})", flush=True)
+
+    # 0. Verificar bloqueo temporal aislado (15 min) para este correo/IP
+    _verificar_bloqueo_usuario(correo_limpio, client_ip)
+
     user = esta_correo_registrado_en_programa(correo_limpio)
     if not user:
         print(f">> [RECUPERACION-LOG] Correo no encontrado en DB: {correo_limpio}", flush=True)
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Intento de recuperación con correo NO registrado en BD")
         raise HTTPException(
             status_code=404,
-            detail=f"El correo '{correo_limpio}' no está registrado dentro del programa. Solo se envían códigos de seguridad a cuentas registradas en la consultoría."
+            detail=f"El correo '{correo_limpio}' no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
         )
-    
+
     correo_canonico = (user.get("correo") or correo_limpio).strip().lower()
-    codigo = str(random.randint(100000, 999999))
+
+    # Cooldown anti-spam de 60 segundos en reenvíos de recuperación
+    _verificar_cooldown_reenvio(correo_canonico, proposito="recuperacion")
+
+    codigo = generar_codigo_6_digitos()
     ahora = datetime.now()
     expira = ahora + timedelta(minutes=10)
-    print(f">> [RECUPERACION-LOG] Código de 6 dígitos generado para {correo_limpio} (canónico: {correo_canonico}, expira 10 min): {codigo}", flush=True)
-    guardar_codigo_2fa_persistente(correo_limpio, codigo, minutos=10)
+    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_limpio} (canónico: {correo_canonico}, expira 10 min): {codigo}", flush=True)
+    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
     if correo_canonico != correo_limpio:
-        guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
-    
-    codigos_recuperacion[correo_limpio] = {
-        "codigo": codigo,
-        "expira": expira
-    }
-    codigos_recuperacion[correo_canonico] = {
-        "codigo": codigo,
-        "expira": expira
-    }
-    
+        codigos_recuperacion[correo_limpio] = {"codigo": codigo, "expira": expira}
+
     cfg_smtp = obtener_config_smtp()
     remitente_smtp = cfg_smtp["email"]
     asunto = f"🔑 [{codigo}] Código de Recuperación de Contraseña · Consultoría EdTech"
@@ -537,60 +745,53 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest):
     )
     cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=10)
 
-    enviado = enviar_correo_smtp(correo_limpio, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
     try:
         db.execute_query(
             """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
                VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
-            (correo_limpio, user.get("nombre") or "Usuario", codigo, expira.timestamp(), 1 if enviado else 0),
+            (correo_canonico, user.get("nombre") or "Usuario", codigo, expira.timestamp(), 1 if enviado else 0),
             commit=True
         )
         replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
     except Exception as e_q:
         print(f">> [RECUPERACION-LOG] Aviso sincronizando cola_correos_recuperacion: {e_q}", flush=True)
 
+    _registrar_envio_codigo(correo_canonico, proposito="recuperacion")
+
     if enviado:
-        registrar_movimiento(correo_limpio, "Seguridad", "Solicitar_Recuperacion", "EXITO", f"Código enviado a {correo_limpio}")
-        print(f">> [RECUPERACION-LOG] ÉXITO: Código {codigo} enviado desde {remitente_smtp} hacia {correo_limpio}", flush=True)
+        registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "EXITO", f"Código enviado a {correo_canonico}")
+        print(f">> [RECUPERACION-LOG] ÉXITO: Código {codigo} enviado desde {remitente_smtp} hacia {correo_canonico}", flush=True)
     else:
-        registrar_movimiento(correo_limpio, "Seguridad", "Solicitar_Recuperacion", "PENDIENTE_PUENTE", f"Encolado en Azure SQL ({ultimo_error_smtp})")
-        print(f">> [RECUPERACION-LOG] Encolado en puente Azure SQL para {correo_limpio} (Motivo directo: {ultimo_error_smtp})", flush=True)
-    
+        registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "PENDIENTE_PUENTE", f"Encolado en Azure SQL ({ultimo_error_smtp})")
+        print(f">> [RECUPERACION-LOG] Encolado en puente Azure SQL para {correo_canonico} (Motivo directo: {ultimo_error_smtp})", flush=True)
+
     return {
         "status": "success",
-        "mensaje": f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_limpio}) desde {remitente_smtp}. Válido por 10 minutos.",
-        "correo": correo_limpio,
+        "mensaje": f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_canonico}) desde {remitente_smtp}. Válido por 10 minutos.",
+        "correo": correo_canonico,
         "remitente": remitente_smtp,
         "expira_minutos": 10,
+        "cooldown_segundos": COOLDOWN_REENVIO_SEG,
         "correo_enviado": bool(enviado)
     }
 
 
 @router.post("/api/auth/cambiar-contrasena")
 @router.post("/api/auth/cambiar-password")
-def cambiar_password(datos: CambiarPasswordRequest):
+def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     correo_limpio = datos.correo.strip().lower()
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
+    _verificar_bloqueo_usuario(correo_limpio, client_ip)
+
     if not esta_correo_registrado_en_programa(correo_limpio):
-        raise HTTPException(status_code=404, detail="El correo ingresado no está registrado dentro del programa.")
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
+        raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
 
     codigo_ingresado = datos.codigo.strip()
-    info_recup = codigos_recuperacion.get(correo_limpio)
-    codigo_valido = False
-
-    if info_recup:
-        ahora = datetime.now()
-        if isinstance(info_recup, dict):
-            if info_recup.get("expira", ahora) >= ahora and info_recup.get("codigo") == codigo_ingresado:
-                codigo_valido = True
-        elif str(info_recup) == codigo_ingresado:
-            codigo_valido = True
-
-    if not codigo_valido:
-        if validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado):
-            codigo_valido = True
-
-    if not codigo_valido:
-        raise HTTPException(status_code=400, detail="Código de recuperación incorrecto o expirado. Verifica el código de 6 dígitos enviado a tu correo.")
+    if not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
+        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
+        raise HTTPException(status_code=400, detail=f"Código de recuperación incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
     
     if len(datos.nueva_password.strip()) < 6:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 6 caracteres.")
