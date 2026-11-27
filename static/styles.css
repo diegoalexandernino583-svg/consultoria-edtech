@@ -3046,3 +3046,25 @@ body.tema-oscuro .opcion-destino-card.seleccionado {
   border-color: #06b6d4 !important;
   color: #f8fafc !important;
 }
+
+html.dark #modal-organizar-grupos > div,
+body.tema-oscuro #modal-organizar-grupos > div,
+html.dark #modal-expediente-usuario > div,
+body.tema-oscuro #modal-expediente-usuario > div {
+  background-color: #0b1329 !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+html.dark #modal-organizar-grupos .bg-white,
+body.tema-oscuro #modal-organizar-grupos .bg-white,
+html.dark #modal-organizar-grupos .bg-slate-50,
+body.tema-oscuro #modal-organizar-grupos .bg-slate-50,
+html.dark #modal-expediente-usuario .bg-white,
+body.tema-oscuro #modal-expediente-usuario .bg-white,
+html.dark #modal-expediente-usuario .bg-slate-50,
+body.tema-oscuro #modal-expediente-usuario .bg-slate-50 {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}

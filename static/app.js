@@ -402,6 +402,16 @@ function cargarOrganizaciones() {
 }
 
 function cerrarSesion() {
+  if (currentUser && (currentUser.id || currentUser.correo)) {
+    try {
+      fetch(`${API_BASE}/api/auth/cerrar-sesion`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({ usuario_id: currentUser.id || null, correo: currentUser.correo || '' })
+      }).catch(() => {});
+    } catch (e) {}
+  }
   currentUser = null;
   estadoBodegaDesbloqueada = false;
   sessionStorage.removeItem('bodega_desbloqueada');
@@ -2963,10 +2973,14 @@ async function procesarCargaExcel(event) {
 
   const modoRadio = document.querySelector('input[name="modo-dominio-excel"]:checked');
   const modo_dominio = modoRadio ? modoRadio.value : 'flexible';
+  const actualizarExistentes = document.getElementById('check-actualizar-existentes-excel')?.checked ? 'true' : 'false';
+  const modoSinMentor = document.getElementById('select-modo-sin-mentor-excel')?.value || 'equitativo';
 
   const formData = new FormData();
   formData.append('organizacion_id', orgId);
   formData.append('modo_dominio', modo_dominio);
+  formData.append('actualizar_existentes', actualizarExistentes);
+  formData.append('modo_asignacion_sin_mentor', modoSinMentor);
   formData.append('confirmacion_habeas_data', 'true');
   formData.append('correo_responsable', currentUser?.correo || 'alexander.nino.583@gmail.com');
   formData.append('archivo', fileInput.files[0]);
@@ -2984,7 +2998,10 @@ async function procesarCargaExcel(event) {
     if (!res.ok) throw new Error(data.detail || 'Error procesando el archivo Excel');
 
     const des = data.desglose || {};
-    mostrarToast(`✓ ${data.registrados} usuarios registrados y Acta Habeas Data sellada en la ⚖️ Bóveda Legal (${des.administradores || 0} Admins, ${des.mentores || 0} Mentores, ${des.aprendices || 0} Aprendices).`, 'exito');
+    mostrarToast(`✓ ${data.registrados || 0} nuevos y ${data.actualizados || 0} actualizados (${des.administradores || 0} Admins, ${des.mentores || 0} Mentores, ${des.aprendices || 0} Aprendices).`, 'exito');
+    if (data.duplicados_institucion && data.duplicados_institucion.length > 0 && actualizarExistentes === 'false') {
+      mostrarToast(`Aviso: ${data.duplicados_institucion.length} correo(s) ya existen en esta institución. Marca "Actualizar existentes" para reasignarlos.`, 'advertencia');
+    }
     
     if (data.alertas && data.alertas.length > 0) {
       data.alertas.slice(0, 3).forEach(a => mostrarToast(a, 'advertencia'));
@@ -3010,7 +3027,20 @@ async function procesarCargaExcel(event) {
 // =====================================================================
 // 6. TABLERO DE JERARQUÍA EN 3 COLUMNAS & DIRECTORIO
 // =====================================================================
+let _abortControllerJerarquia = null;
+
 async function cargarJerarquia3Columnas(orgId = null) {
+  if (_abortControllerJerarquia) {
+    try { _abortControllerJerarquia.abort(); } catch (e) {}
+  }
+  _abortControllerJerarquia = new AbortController();
+  const signal = _abortControllerJerarquia.signal;
+
+  // Limpiar estado previo en memoria inmediatamente para evitar contaminación cruzada entre instituciones
+  allHierarchyData = { administradores: [], mentores: [], aprendices: [], totales: { administradores: 0, mentores: 0, aprendices: 0, total_general: 0 } };
+  renderizarTableroJerarquico(allHierarchyData);
+  renderizarDirectorioTabular(allHierarchyData);
+
   try {
     const btnToggleExcel = document.getElementById('btn-toggle-carga-excel');
     const cardExcel = document.getElementById('card-carga-masiva-excel');
@@ -3029,15 +3059,17 @@ async function cargarJerarquia3Columnas(orgId = null) {
     }
 
     let url = `${API_BASE}/api/usuarios/jerarquia`;
-    if (orgId) url += `?organizacion_id=${orgId}`;
+    if (orgId) url += `?organizacion_id=${encodeURIComponent(orgId)}`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, { signal });
     const json = await res.json();
+    if (signal.aborted) return;
     allHierarchyData = json;
 
     renderizarTableroJerarquico(json);
     renderizarDirectorioTabular(json);
   } catch (e) {
+    if (e && e.name === 'AbortError') return;
     console.error('Error cargando jerarquías:', e);
   }
 }
@@ -6712,6 +6744,18 @@ async function refrescarTodosSelectoresOrganizaciones(selectedId = null) {
         });
         selectCelador.innerHTML = htmlC;
       }
+      const selectAudRes = document.getElementById('select-org-auditoria-resumen');
+      if (selectAudRes) {
+        const curAR = selectAudRes.value || (allOrganizations[0]?.id ? String(allOrganizations[0].id) : '');
+        let htmlAR = '<option value="">Seleccionar institución...</option>';
+        allOrganizations.forEach(o => {
+          htmlAR += `<option value="${o.id}" ${String(o.id) === String(curAR) ? 'selected' : ''}>🏛️ ${escapeHtml(o.nombre)}</option>`;
+        });
+        selectAudRes.innerHTML = htmlAR;
+        if (curAR && typeof cargarResumenAuditoriaInstitucion === 'function') {
+          cargarResumenAuditoriaInstitucion(curAR);
+        }
+      }
     }
 
     // 4. Selector de El Celador - Auditoría
@@ -8988,35 +9032,72 @@ function cambiarOrgGrupos(nuevaOrgId) {
   cargarDetalleGrupos(organizacionGruposId);
 }
 
+let _abortControllerGrupos = null;
+let _gruposMentorSeleccionado = null; // 'SIN_MENTOR' o mentor.id
+let _gruposFiltroTexto = '';
+let _gruposPaginaActual = 1;
+const MENTORES_POR_PAGINA = 25;
+
 async function cargarDetalleGrupos(orgId = null, mentorIdFoco = null) {
   const targetOrgId = orgId || organizacionGruposId;
   if (!targetOrgId) return;
   organizacionGruposId = targetOrgId;
 
-  const contSinMentor = document.getElementById('lista-aprendices-sin-mentor');
-  const contMentores = document.getElementById('grid-grupos-mentores');
-  
-  if (contSinMentor) contSinMentor.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">Cargando aprendices...</div>`;
-  if (contMentores) contMentores.innerHTML = `<div class="col-span-2 p-8 text-center text-slate-400 text-xs">Cargando grupos...</div>`;
+  if (_abortControllerGrupos) {
+    try { _abortControllerGrupos.abort(); } catch (e) {}
+  }
+  _abortControllerGrupos = new AbortController();
+  const signal = _abortControllerGrupos.signal;
+
+  // Limpiar estado previo en memoria inmediatamente para cero contaminación entre instituciones
+  gruposActualesData = null;
+  _gruposMentorSeleccionado = mentorIdFoco ? parseInt(mentorIdFoco) : null;
+  _gruposFiltroTexto = '';
+  _gruposPaginaActual = 1;
+  const inpBusc = document.getElementById('buscador-mentores-grupos');
+  if (inpBusc) inpBusc.value = '';
+
+  const listaPanel = document.getElementById('lista-mentores-grupos-panel');
+  const detallePanel = document.getElementById('detalle-mentor-grupos-panel');
+  if (listaPanel) listaPanel.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">Cargando mentores...</div>`;
+  if (detallePanel) detallePanel.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Cargando grupos de la institución...</div>`;
 
   try {
-    const res = await fetch(`${API_BASE}/api/superadmin/grupos/detalle/${targetOrgId}`);
+    const res = await fetch(`${API_BASE}/api/superadmin/grupos/detalle/${encodeURIComponent(targetOrgId)}`, { signal });
     const json = await res.json();
+    if (signal.aborted) return;
     if (!res.ok) throw new Error(json.detail || 'Error al obtener detalle de grupos');
 
     gruposActualesData = json.data;
     renderizarInterfazGrupos(json.data, mentorIdFoco);
   } catch (err) {
+    if (err && err.name === 'AbortError') return;
     mostrarToast(err.message, 'error');
-    if (contSinMentor) contSinMentor.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs">${err.message}</div>`;
-    if (contMentores) contMentores.innerHTML = `<div class="col-span-2 p-8 text-center text-rose-500 text-xs">${err.message}</div>`;
+    if (listaPanel) listaPanel.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs">${escapeHtml(err.message)}</div>`;
+    if (detallePanel) detallePanel.innerHTML = `<div class="p-8 text-center text-rose-500 text-xs">${escapeHtml(err.message)}</div>`;
   }
 }
 
-function renderizarInterfazGrupos(data, mentorIdFoco = null) {
-  const { mentores, sin_mentor, metricas, organizacion } = data;
+function filtrarMentoresPanelGrupos(texto) {
+  _gruposFiltroTexto = String(texto || '').trim().toLowerCase();
+  _gruposPaginaActual = 1;
+  if (gruposActualesData) renderizarListaMentoresIzquierda();
+}
 
-  // Actualizar KPIs
+function cambiarPaginaMentoresGrupos(nuevaPagina) {
+  _gruposPaginaActual = Math.max(1, parseInt(nuevaPagina, 10) || 1);
+  if (gruposActualesData) renderizarListaMentoresIzquierda();
+}
+
+function seleccionarMentorPanelGrupos(seleccionId) {
+  _gruposMentorSeleccionado = seleccionId;
+  renderizarListaMentoresIzquierda();
+  renderizarDetalleMentorDerecha();
+}
+
+function renderizarInterfazGrupos(data, mentorIdFoco = null) {
+  const { mentores, sin_mentor, metricas } = data;
+
   const mMentores = document.getElementById('metric-grupos-mentores');
   const mAprendices = document.getElementById('metric-grupos-aprendices');
   const mAsignados = document.getElementById('metric-grupos-asignados');
@@ -9027,195 +9108,325 @@ function renderizarInterfazGrupos(data, mentorIdFoco = null) {
   if (mAprendices) mAprendices.innerText = metricas.total_aprendices || 0;
   if (mAsignados) mAsignados.innerText = metricas.aprendices_asignados || 0;
   if (mSinMentor) mSinMentor.innerText = metricas.aprendices_sin_mentor || 0;
-  if (badgeContador) badgeContador.innerText = sin_mentor.length;
-
-  // Poblar select de mentores para asignación por lote
-  const selectLote = document.getElementById('select-mentor-destino-lote');
-  if (selectLote) {
-    selectLote.innerHTML = `<option value="">Elegir mentor destino...</option>` +
-      mentores.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)} (${m.aprendices.length} alumnos)</option>`).join('');
-  }
-
-  // Panel de lote
-  const panelLote = document.getElementById('panel-asignacion-lote');
-  if (panelLote) {
-    if (sin_mentor.length > 0 && mentores.length > 0) {
-      panelLote.classList.remove('hidden');
-    } else {
-      panelLote.classList.add('hidden');
-    }
-  }
-
-  // Reset checkbox lote
-  const checkTodos = document.getElementById('check-seleccionar-todos-sin-mentor');
-  if (checkTodos) checkTodos.checked = false;
-  const txtSel = document.getElementById('texto-seleccionados-lote');
-  if (txtSel) txtSel.innerText = '0 sel.';
-
-  // 1. Renderizar Bandeja de Aprendices Sin Mentor
-  const contSinMentor = document.getElementById('lista-aprendices-sin-mentor');
-  if (contSinMentor) {
-    if (sin_mentor.length === 0) {
-      contSinMentor.innerHTML = `
-        <div class="p-6 text-center text-slate-400">
-          <i data-lucide="check-circle-2" class="w-8 h-8 text-emerald-500 mx-auto mb-2"></i>
-          <p class="text-xs font-bold text-slate-700">¡Bandeja despejada!</p>
-          <p class="text-[11px] text-slate-500 mt-1">Todos los aprendices de ${escapeHtml(organizacion.nombre)} tienen un mentor asignado.</p>
-        </div>
-      `;
-    } else {
-      contSinMentor.innerHTML = sin_mentor.map(a => {
-        const avance = Math.round(a.promedio_avance || 0);
-        return `
-          <div class="p-2.5 bg-slate-50 hover:bg-white border border-slate-200 hover:border-amber-300 rounded-xl transition-all shadow-sm">
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <input type="checkbox" value="${a.id}" class="check-sin-mentor rounded text-cyan-600 focus:ring-cyan-500 shrink-0" onchange="actualizarConteoSeleccionadosLote()">
-                <div class="min-w-0">
-                  <h5 class="text-xs font-bold text-[#0a192f] leading-tight truncate">${escapeHtml(a.nombre)}</h5>
-                  <p class="text-[11px] text-slate-500 font-mono truncate">${escapeHtml(a.correo)}</p>
-                </div>
-              </div>
-              <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px] shrink-0">
-                ${avance}%
-              </span>
-            </div>
-            
-            <div class="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2">
-              <span class="text-[10px] text-slate-400 font-medium shrink-0">Asignar a:</span>
-              <select onchange="if(this.value) reasignarAprendizGrupo(${a.id}, this.value)" class="corp-input px-2 py-1 rounded-lg text-[10px] font-semibold text-purple-900 bg-purple-50/70 border-purple-200 flex-1 max-w-[170px]">
-                <option value="">Seleccionar mentor...</option>
-                ${mentores.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-  }
-
-  // 2. Renderizar Grupos por Mentor
-  const contMentores = document.getElementById('grid-grupos-mentores');
-  if (contMentores) {
-    if (mentores.length === 0) {
-      contMentores.innerHTML = `
-        <div class="col-span-2 p-8 text-center text-slate-400">
-          <i data-lucide="alert-circle" class="w-10 h-10 text-amber-500 mx-auto mb-2"></i>
-          <p class="text-sm font-bold text-slate-700">No hay mentores registrados en esta institución.</p>
-          <p class="text-xs text-slate-500 mt-1">Registra o importa mentores con el archivo Excel para poder organizar los grupos de trabajo.</p>
-        </div>
-      `;
-    } else {
-      contMentores.innerHTML = mentores.map(m => {
-        const esFoco = mentorIdFoco && m.id === parseInt(mentorIdFoco);
-        const otrosMentores = mentores.filter(otro => otro.id !== m.id);
-        const nombreEscapado = (m.nombre || '').replace(/'/g, "\\'");
-        const correoEscapado = (m.correo || '').replace(/'/g, "\\'");
-
-        return `
-          <div id="card-grupo-mentor-${m.id}" class="bg-white rounded-xl border ${esFoco ? 'border-purple-500 ring-2 ring-purple-200' : 'border-slate-200'} shadow-sm flex flex-col overflow-hidden transition-all">
-            
-            <!-- Encabezado del Mentor -->
-            <div class="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div class="flex items-center space-x-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-full bg-purple-100 text-purple-800 font-bold flex items-center justify-center text-xs shadow-xs shrink-0">
-                  ${m.nombre.charAt(0).toUpperCase()}
-                </div>
-                <div class="min-w-0">
-                  <h5 class="text-xs font-bold text-[#0a192f] leading-snug truncate">${escapeHtml(m.nombre)}</h5>
-                  <p class="text-[10px] text-purple-700 font-mono truncate">${escapeHtml(m.correo)}</p>
-                </div>
-              </div>
-              <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[10px] shrink-0 border border-purple-200 ml-2">
-                👥 ${m.aprendices.length} aprendices
-              </span>
-            </div>
-
-            <!-- Casillita de Carga Excel para el Mentor (Exclusivo Administradores) -->
-            ${(currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador')) ? `
-            <div class="px-3 py-2 bg-emerald-50/70 border-b border-emerald-100/80 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                <div class="min-w-0">
-                  <span class="text-[11px] font-bold text-emerald-900 block leading-tight">Carga Excel del Mentor</span>
-                  <span class="text-[9px] text-emerald-700/80 block leading-none">Subir lista de estudiantes</span>
-                </div>
-              </div>
-              <button onclick="abrirModalSubirExcelMentor(${m.id}, '${nombreEscapado}', '${correoEscapado}')" 
-                class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-xs transition-colors shrink-0"
-                title="Cargar archivo Excel con los estudiantes para este mentor">
-                <i data-lucide="upload" class="w-3 h-3"></i>
-                <span>Subir Aprendices</span>
-              </button>
-            </div>` : ''}
-
-            <!-- Lista de Aprendices de este Mentor -->
-            <div class="p-3 space-y-2 flex-1 max-h-[320px] overflow-y-auto bg-white">
-              ${m.aprendices.length === 0 ? `
-                <div class="py-6 text-center text-slate-400 text-xs flex flex-col items-center">
-                  <i data-lucide="users" class="w-7 h-7 text-slate-300 mb-1"></i>
-                  <p class="text-slate-600 font-bold text-xs">Sin aprendices asignados</p>
-                  <p class="text-[11px] text-slate-400 mt-0.5 max-w-[220px]">Sube el archivo Excel con los estudiantes de este mentor o asigna desde la izquierda.</p>
-                  <button onclick="abrirModalSubirExcelMentor(${m.id}, '${nombreEscapado}', '${correoEscapado}')" 
-                    class="mt-3 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all">
-                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                    <span>Subir Excel de Aprendices</span>
-                  </button>
-                </div>
-              ` : m.aprendices.map(a => {
-                const avance = Math.round(a.promedio_avance || 0);
-                return `
-                  <div class="p-2 rounded-lg bg-slate-50/80 hover:bg-slate-50 border border-slate-100 hover:border-slate-300 flex items-center justify-between gap-2 text-xs transition-colors">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5">
-                        <span class="font-bold text-[#0a192f] text-[11px] truncate block">${escapeHtml(a.nombre)}</span>
-                        <span class="text-[10px] font-semibold text-cyan-800 shrink-0">(${avance}%)</span>
-                      </div>
-                      <p class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml(a.correo)}</p>
-                    </div>
-
-                    <div class="flex items-center gap-1 shrink-0">
-                      <!-- Dropdown Mover de Mentor -->
-                      <select onchange="manejarAccionAprendizGrupo(${a.id}, this.value, ${m.id})" class="corp-input px-1.5 py-0.5 rounded text-[10px] bg-white text-slate-600 border-slate-200" title="Mover a otro mentor o desvincular">
-                        <option value="">Acción...</option>
-                        <optgroup label="Mover a otro mentor">
-                          ${otrosMentores.map(om => `<option value="mover_${om.id}">➡️ ${escapeHtml(om.nombre)}</option>`).join('')}
-                        </optgroup>
-                        <option value="desvincular">❌ Desvincular (Sin mentor)</option>
-                      </select>
-
-                      <button onclick="desvincularAprendizGrupo(${a.id})" class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Desvincular del mentor">
-                        <i data-lucide="user-minus" class="w-3.5 h-3.5"></i>
-                      </button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-
-            <!-- Footer rápido del mentor -->
-            <div class="p-2 bg-slate-50/60 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-              <span>Carga actual: <strong>${m.aprendices.length}</strong></span>
-              ${(currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador')) ? `
-              <button onclick="abrirModalSubirExcelMentor(${m.id}, '${nombreEscapado}', '${correoEscapado}')" class="text-emerald-700 hover:text-emerald-900 font-bold flex items-center gap-1">
-                <i data-lucide="file-spreadsheet" class="w-3 h-3"></i>
-                <span>Cargar Excel</span>
-              </button>` : ''}
-            </div>
-
-          </div>
-        `;
-      }).join('');
-    }
-  }
-
-  refrescarIconos();
+  if (badgeContador) badgeContador.innerText = `${sin_mentor.length} sin mentor`;
 
   if (mentorIdFoco) {
-    const elFoco = document.getElementById(`card-grupo-mentor-${mentorIdFoco}`);
-    if (elFoco) {
-      elFoco.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    _gruposMentorSeleccionado = parseInt(mentorIdFoco, 10);
+  } else if (_gruposMentorSeleccionado === null) {
+    if (mentores.length > 0) _gruposMentorSeleccionado = mentores[0].id;
+    else _gruposMentorSeleccionado = 'SIN_MENTOR';
+  }
+
+  renderizarListaMentoresIzquierda();
+  renderizarDetalleMentorDerecha();
+}
+
+function renderizarListaMentoresIzquierda() {
+  if (!gruposActualesData) return;
+  const { mentores, sin_mentor } = gruposActualesData;
+  const listaPanel = document.getElementById('lista-mentores-grupos-panel');
+  const pagPanel = document.getElementById('paginacion-mentores-grupos');
+  if (!listaPanel) return;
+
+  const filtrados = _gruposFiltroTexto
+    ? mentores.filter(m =>
+        (m.nombre || '').toLowerCase().includes(_gruposFiltroTexto) ||
+        (m.correo || '').toLowerCase().includes(_gruposFiltroTexto)
+      )
+    : mentores;
+
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / MENTORES_POR_PAGINA));
+  if (_gruposPaginaActual > totalPaginas) _gruposPaginaActual = totalPaginas;
+  const inicio = (_gruposPaginaActual - 1) * MENTORES_POR_PAGINA;
+  const paginaItems = filtrados.slice(inicio, inicio + MENTORES_POR_PAGINA);
+
+  const activoSin = _gruposMentorSeleccionado === 'SIN_MENTOR';
+  let html = `
+    <button type="button" onclick="seleccionarMentorPanelGrupos('SIN_MENTOR')" class="w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activoSin ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-amber-300'}">
+      <div class="min-w-0">
+        <p class="text-xs font-bold text-amber-800 dark:text-amber-300 truncate">Sin Mentor Asignado</p>
+        <p class="text-[10px] text-slate-500 dark:text-slate-400">Bandeja pendiente</p>
+      </div>
+      <span class="px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200 font-extrabold text-[10px] shrink-0">${sin_mentor.length}</span>
+    </button>
+  `;
+
+  if (paginaItems.length === 0) {
+    html += `<div class="p-4 text-center text-slate-400 text-xs">No se encontraron mentores.</div>`;
+  } else {
+    html += paginaItems.map(m => {
+      const activo = Number(_gruposMentorSeleccionado) === Number(m.id);
+      return `
+        <button type="button" onclick="seleccionarMentorPanelGrupos(${m.id})" class="w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activo ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-1 ring-purple-500' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-purple-300'}">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-[#0a192f] dark:text-white truncate">${escapeHtml(m.nombre)}</p>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(m.correo)}</p>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold text-[10px] shrink-0">${m.aprendices.length} aprendices</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  listaPanel.innerHTML = html;
+
+  if (pagPanel) {
+    pagPanel.innerHTML = `
+      <span>Mostrando ${paginaItems.length} de ${filtrados.length} mentores</span>
+      <div class="flex items-center gap-1">
+        <button type="button" onclick="cambiarPaginaMentoresGrupos(${_gruposPaginaActual - 1})" ${_gruposPaginaActual <= 1 ? 'disabled' : ''} class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">‹</button>
+        <span class="px-1.5 font-bold">${_gruposPaginaActual}/${totalPaginas}</span>
+        <button type="button" onclick="cambiarPaginaMentoresGrupos(${_gruposPaginaActual + 1})" ${_gruposPaginaActual >= totalPaginas ? 'disabled' : ''} class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">›</button>
+      </div>
+    `;
+  }
+  refrescarIconos();
+}
+
+function renderizarDetalleMentorDerecha() {
+  if (!gruposActualesData) return;
+  const { mentores, sin_mentor } = gruposActualesData;
+  const headerEl = document.getElementById('header-detalle-mentor-grupos');
+  const panelEl = document.getElementById('detalle-mentor-grupos-panel');
+  if (!headerEl || !panelEl) return;
+
+  const opcionesMentoresHtml = `<option value="">-- Sin mentor --</option>` +
+    mentores.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)} (${m.aprendices.length})</option>`).join('');
+
+  if (_gruposMentorSeleccionado === 'SIN_MENTOR') {
+    headerEl.innerHTML = `
+      <div class="flex items-center gap-2">
+        <i data-lucide="user-x" class="w-4 h-4 text-amber-600"></i>
+        <div>
+          <h4 class="text-xs font-extrabold text-[#0a192f] dark:text-white">Aprendices Sin Mentor (${sin_mentor.length})</h4>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400">Asigna a cualquier mentor en 1 clic con el desplegable.</p>
+        </div>
+      </div>
+    `;
+    if (sin_mentor.length === 0) {
+      panelEl.innerHTML = `<div class="p-8 text-center text-emerald-600 dark:text-emerald-400 text-xs font-bold">✓ Todos los aprendices tienen mentor asignado.</div>`;
+    } else {
+      panelEl.innerHTML = sin_mentor.map(a => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer">${escapeHtml(a.nombre)}</button>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <select onchange="if(this.value !== '') reasignarMentorInstantaneo(${a.id}, this.value)" class="corp-input px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+              <option value="">Reasignar Mentor...</option>
+              ${mentores.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `).join('');
     }
+    refrescarIconos();
+    return;
+  }
+
+  const mentor = mentores.find(m => Number(m.id) === Number(_gruposMentorSeleccionado));
+  if (!mentor) {
+    panelEl.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Selecciona un mentor de la lista izquierda.</div>`;
+    return;
+  }
+
+  const nomEsc = (mentor.nombre || '').replace(/'/g, "\\'");
+  const corEsc = (mentor.correo || '').replace(/'/g, "\\'");
+  headerEl.innerHTML = `
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-extrabold flex items-center justify-center text-xs shrink-0">${(mentor.nombre || 'M').charAt(0).toUpperCase()}</div>
+      <div class="min-w-0">
+        <h4 class="text-xs font-extrabold text-[#0a192f] dark:text-white truncate">${escapeHtml(mentor.nombre)} (${mentor.aprendices.length} aprendices)</h4>
+        <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(mentor.correo)}</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="abrirExpedienteUsuario(${mentor.id})" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold cursor-pointer">Ver Expediente</button>
+      <button type="button" onclick="abrirModalSubirExcelMentor(${mentor.id}, '${nomEsc}', '${corEsc}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">+ Excel</button>
+    </div>
+  `;
+
+  if (mentor.aprendices.length === 0) {
+    panelEl.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Este mentor aún no tiene aprendices asignados.</div>`;
+  } else {
+    panelEl.innerHTML = mentor.aprendices.map(a => `
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="min-w-0">
+          <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer">${escapeHtml(a.nombre)}</button>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-[10px] text-slate-400">Reasignar:</span>
+          <select onchange="reasignarMentorInstantaneo(${a.id}, this.value)" class="corp-input px-2 py-1 rounded-lg text-[11px] font-semibold max-w-[190px]">
+            ${opcionesMentoresHtml.replace(`value="${mentor.id}"`, `value="${mentor.id}" selected`)}
+          </select>
+        </div>
+      </div>
+    `).join('');
+  }
+  refrescarIconos();
+}
+
+async function reasignarMentorInstantaneo(aprendizId, nuevoMentorId) {
+  try {
+    const mId = nuevoMentorId ? parseInt(nuevoMentorId, 10) : null;
+    const res = await fetch(`${API_BASE}/api/usuarios/${aprendizId}/reasignar-mentor`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mentor_id: mId })
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error al reasignar mentor');
+    mostrarToast(`✓ ${json.mensaje || 'Reasignado en Azure SQL.'}`, 'exito');
+    await cargarDetalleGrupos(organizacionGruposId, _gruposMentorSeleccionado === 'SIN_MENTOR' ? null : _gruposMentorSeleccionado);
+    const filtroOrg = document.getElementById('select-filtro-org-jerarquia')?.value || organizacionGruposId;
+    if (typeof cargarJerarquia3Columnas === 'function') cargarJerarquia3Columnas(filtroOrg || null);
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  }
+}
+
+let _abortAuditoriaInst = null;
+async function cargarResumenAuditoriaInstitucion(orgId) {
+  const cont = document.getElementById('aud-contenedor-distribucion-usuarios');
+  if (!orgId) {
+    if (cont) cont.innerHTML = `<div class="p-4 text-center text-slate-400 col-span-3">Selecciona una institución para explorar su auditoría jerárquica y expedientes de actividad.</div>`;
+    return;
+  }
+  if (_abortAuditoriaInst) { try { _abortAuditoriaInst.abort(); } catch (e) {} }
+  _abortAuditoriaInst = new AbortController();
+  try {
+    const res = await fetch(`${API_BASE}/api/auditoria/institucion/${encodeURIComponent(orgId)}/resumen`, { signal: _abortAuditoriaInst.signal });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error cargando auditoría institucional');
+    const r = json.resumen || {};
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    setTxt('aud-kpi-admins', r.cuerpo_administrativo || 0);
+    setTxt('aud-kpi-mentores', r.mentores || 0);
+    setTxt('aud-kpi-aprendices', r.aprendices || 0);
+    setTxt('aud-kpi-total', r.total_usuarios || 0);
+
+    const renderLista = (titulo, items, colorBadge) => `
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 space-y-2 max-h-60 overflow-y-auto">
+        <p class="font-extrabold text-[11px] uppercase tracking-wider ${colorBadge}">${titulo} (${items.length})</p>
+        ${items.length === 0 ? `<p class="text-slate-400 text-[11px]">Sin registros.</p>` : items.map(u => `
+          <button type="button" onclick="abrirExpedienteUsuario(${u.id})" class="w-full text-left p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-cyan-400 transition-all cursor-pointer">
+            <span class="font-bold text-[#0a192f] dark:text-white block truncate">${escapeHtml(u.nombre)}</span>
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-mono block truncate">${escapeHtml(u.correo)}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+    if (cont) {
+      cont.innerHTML =
+        renderLista('Cuerpo Administrativo', json.administradores || [], 'text-cyan-700 dark:text-cyan-400') +
+        renderLista('Mentores (clic para expediente)', json.mentores || [], 'text-purple-700 dark:text-purple-400') +
+        renderLista('Aprendices (clic para expediente)', json.aprendices || [], 'text-emerald-700 dark:text-emerald-400');
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    mostrarToast(err.message, 'error');
+  }
+}
+
+async function abrirExpedienteUsuario(usuarioId) {
+  const modal = document.getElementById('modal-expediente-usuario');
+  const cuerpo = document.getElementById('exp-usr-cuerpo');
+  const elNom = document.getElementById('exp-usr-nombre');
+  const elSub = document.getElementById('exp-usr-subtitulo');
+  if (!modal || !cuerpo) return;
+
+  modal.classList.remove('hidden');
+  if (elNom) elNom.innerText = 'Cargando expediente...';
+  if (elSub) elSub.innerText = '';
+  cuerpo.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Consultando actividad en tiempo real...</div>`;
+  refrescarIconos();
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auditoria/usuario/${encodeURIComponent(usuarioId)}/expediente`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error al cargar expediente');
+
+    const u = json.usuario || {};
+    const rt = json.resumen_tiempo || {};
+    if (elNom) elNom.innerText = `${u.nombre || 'Usuario'} · ${u.rol || ''}`;
+    if (elSub) elSub.innerText = `${u.correo || ''} · ${u.organizacion_nombre || ''}${u.mentor_nombre ? ' · Mentor: ' + u.mentor_nombre : ''}`;
+
+    cuerpo.innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Tiempo Total</span>
+          <p class="text-xl font-black text-cyan-600 dark:text-cyan-400">${rt.total_minutos_acumulados || 0} min</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Sesiones</span>
+          <p class="text-xl font-black text-purple-600 dark:text-purple-400">${rt.total_sesiones || 0}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Última Entrada</span>
+          <p class="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-100 mt-1">${escapeHtml(rt.ultima_entrada || 'Sin registro')}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Última Salida</span>
+          <p class="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-100 mt-1">${escapeHtml(rt.ultima_salida || 'Sesión activa / N/A')}</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
+          <h4 class="font-extrabold text-[#0a192f] dark:text-white">📚 Módulos & Avance (${(json.modulos_progreso || []).length})</h4>
+          ${(json.modulos_progreso || []).length === 0 ? `<p class="text-slate-400">Sin módulos registrados.</p>` : (json.modulos_progreso || []).map(p => `
+            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="font-semibold truncate">${escapeHtml(p.titulo)}</span>
+              <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0 ml-2">${Math.round(p.porcentaje_avance || 0)}% (${p.tiempo_dedicado_minutos || 0}m)</span>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
+          <h4 class="font-extrabold text-[#0a192f] dark:text-white">📝 Quizzes & Calificaciones (${(json.quizzes || []).length})</h4>
+          ${(json.quizzes || []).length === 0 ? `<p class="text-slate-400">Sin quizzes entregados.</p>` : (json.quizzes || []).map(q => `
+            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="font-semibold truncate">${escapeHtml(q.titulo_quiz)}</span>
+              <span class="font-mono font-bold ${q.aprobado ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'} shrink-0 ml-2">${q.calificacion}% (${q.respuestas_correctas}/${q.total_preguntas})</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 max-h-56 overflow-y-auto">
+          <h4 class="font-extrabold text-[#0a192f] dark:text-white">⏱️ Historial de Entradas/Salidas (${(json.sesiones_actividad || []).length})</h4>
+          ${(json.sesiones_actividad || []).length === 0 ? `<p class="text-slate-400">Sin registros de tiempo aún.</p>` : (json.sesiones_actividad || []).map(s => `
+            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div class="flex justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <span>${escapeHtml(s.tipo_evento)} · ${escapeHtml(s.estado)}</span>
+                <span>${s.duracion_minutos || 0} min</span>
+              </div>
+              <p class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(s.detalle || '')}</p>
+              <p class="text-[10px] font-mono text-slate-400">In: ${escapeHtml(s.hora_entrada || '')} ${s.hora_salida ? '| Out: ' + escapeHtml(s.hora_salida) : ''}</p>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 max-h-56 overflow-y-auto">
+          <h4 class="font-extrabold text-[#0a192f] dark:text-white">🛡️ Acciones & Materiales (${(json.acciones_administrativas || []).length})</h4>
+          ${(json.acciones_administrativas || []).length === 0 ? `<p class="text-slate-400">Sin acciones registradas.</p>` : (json.acciones_administrativas || []).slice(0, 15).map(a => `
+            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                <span>${escapeHtml(a.modulo)} · ${escapeHtml(a.accion)}</span>
+                <span>${escapeHtml(a.fecha_hora || '')}</span>
+              </div>
+              <p class="text-[11px] text-slate-700 dark:text-slate-200 truncate">${escapeHtml(a.detalle || '')}</p>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    refrescarIconos();
+  } catch (err) {
+    cuerpo.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs">${escapeHtml(err.message)}</div>`;
   }
 }
 

@@ -39,7 +39,7 @@ import hashlib
 
 import urllib.request
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from email.message import EmailMessage
 
@@ -186,20 +186,31 @@ def invalidar_codigo_2fa_persistente(correo: str):
 
 
 def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
-    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (10 min) en BD local y Azure SQL."""
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (10 min, UTC) en BD local y Azure SQL."""
     correo_l = (correo or "").strip().lower()
+    ahora_utc = datetime.now(timezone.utc)
+    expira_utc = ahora_utc + timedelta(minutes=minutos)
     expira_dt = datetime.now() + timedelta(minutes=minutos)
-    expira_ts_val = expira_dt.timestamp()
+    expira_ts_val = expira_utc.timestamp()
     cod_str = str(codigo).strip()
     invalidar_codigo_2fa_persistente(correo_l)
-    codigos_recuperacion[correo_l] = {"codigo": cod_str, "expira": expira_dt}
-    codigos_2fa_activos[correo_l] = {"codigo": cod_str, "expira": expira_dt}
+    codigos_recuperacion[correo_l] = {"codigo": cod_str, "expira": expira_dt, "expira_utc": expira_utc.isoformat()}
+    codigos_2fa_activos[correo_l] = {"codigo": cod_str, "expira": expira_dt, "expira_utc": expira_utc.isoformat()}
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS codigos_2fa_persistentes (
                 correo TEXT PRIMARY KEY,
                 codigo TEXT NOT NULL,
+                expira_ts REAL NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS codigos_2fa (
+                correo TEXT PRIMARY KEY,
+                codigo TEXT NOT NULL,
+                creado_utc TEXT NOT NULL,
+                expira_utc TEXT NOT NULL,
                 expira_ts REAL NOT NULL
             )
         """)
@@ -218,8 +229,16 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
             "INSERT OR REPLACE INTO codigos_2fa_persistentes (correo, codigo, expira_ts) VALUES (?, ?, ?)",
             (correo_l, cod_str, expira_ts_val)
         )
+        conn.execute(
+            "INSERT OR REPLACE INTO codigos_2fa (correo, codigo, creado_utc, expira_utc, expira_ts) VALUES (?, ?, ?, ?, ?)",
+            (correo_l, cod_str, ahora_utc.isoformat(), expira_utc.isoformat(), expira_ts_val)
+        )
         conn.commit()
         conn.close()
+        try:
+            replicador_azure.sincronizar_inmediato(["codigos_2fa"])
+        except Exception:
+            pass
     except Exception as e_p:
         print(f">> [RECUPERACION-DB] Aviso guardando código persistente para {correo_l}: {e_p}", flush=True)
 
@@ -530,6 +549,9 @@ class ReplicadorAzure:
         prioridad = [
             "progreso_cursos",
             "progreso_quizzes",
+            "quizzes_evaluativos",
+            "registro_actividad_tiempo",
+            "codigos_2fa",
             "asignacion_material",
             "historial_envios_colecciones",
             "quizzes_evaluaciones",
@@ -1011,6 +1033,39 @@ class DatabaseManager:
                 fecha_asignacion TEXT DEFAULT (DATETIME('now', 'localtime')),
                 FOREIGN KEY (material_id) REFERENCES material_capacitacion(id),
                 FOREIGN KEY (organizacion_id) REFERENCES organizaciones(id)
+            );
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS registro_actividad_tiempo (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_id INTEGER,
+                organizacion_id INTEGER NULL,
+                correo TEXT,
+                rol TEXT,
+                tipo_evento TEXT DEFAULT 'SESION',
+                detalle TEXT,
+                hora_entrada TEXT DEFAULT (DATETIME('now', 'localtime')),
+                hora_salida TEXT NULL,
+                duracion_minutos REAL DEFAULT 0.0,
+                ip_origen TEXT DEFAULT '127.0.0.1',
+                estado TEXT DEFAULT 'ACTIVA'
+            );
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quizzes_evaluativos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_id INTEGER,
+                organizacion_id INTEGER NULL,
+                curso_id INTEGER NULL,
+                titulo_quiz TEXT,
+                respuestas_correctas INTEGER DEFAULT 0,
+                total_preguntas INTEGER DEFAULT 1,
+                calificacion REAL DEFAULT 0.0,
+                aprobado INTEGER DEFAULT 0,
+                tiempo_minutos INTEGER DEFAULT 0,
+                fecha_entrega TEXT DEFAULT (DATETIME('now', 'localtime'))
             );
         """)
         
@@ -1975,7 +2030,7 @@ try:
 
     if db.use_azure:
         try:
-            conn_az = db.get_azure_conn()
+            conn_az = pyodbc.connect(AZURE_CONN_STR, timeout=8)
             cur_az = conn_az.cursor()
             cur_az.execute(
                 """IF NOT EXISTS (SELECT 1 FROM usuarios WHERE LOWER(LTRIM(RTRIM(correo))) = 'alexander.nino.583@gmail.com')
@@ -3083,22 +3138,32 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                 break
             try:
                 if modo == "SSL":
+                    print(f">> [SMTP-SSL-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual}...", flush=True)
                     with smtplib.SMTP_SSL(smtp_server, puerto_actual, timeout=8) as smtp:
+                        ehlo_code, _ = smtp.ehlo()
+                        print(f">> [SMTP-EHLO] {smtp_server}:{puerto_actual} -> {ehlo_code}", flush=True)
                         smtp.login(CORREO_APP, CLAVE_APP)
+                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {CORREO_APP}", flush=True)
                         smtp.send_message(msg)
+                        print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 else:
+                    print(f">> [SMTP-STARTTLS-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual}...", flush=True)
                     with smtplib.SMTP(smtp_server, puerto_actual, timeout=8) as smtp:
-                        smtp.ehlo()
-                        smtp.starttls()
+                        ehlo_code, _ = smtp.ehlo()
+                        print(f">> [SMTP-EHLO] {smtp_server}:{puerto_actual} -> {ehlo_code}", flush=True)
+                        tls_code, _ = smtp.starttls()
+                        print(f">> [SMTP-STARTTLS] TLS negociado -> {tls_code}", flush=True)
                         smtp.ehlo()
                         smtp.login(CORREO_APP, CLAVE_APP)
+                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {CORREO_APP}", flush=True)
                         smtp.send_message(msg)
+                        print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 enviado = True
                 ultimo_error_smtp = ""
                 print(f">> [SMTP-{modo}-{puerto_actual}] Correo entregado exitosamente a {destinatario_smtp}", flush=True)
             except smtplib.SMTPAuthenticationError as e_auth:
-                ultimo_error_smtp = f"{modo} {puerto_actual} AuthError: {e_auth}"
-                print(f">> [SMTP-{modo}-{puerto_actual}-AUTH-ERROR] Credenciales rechazadas para {CORREO_APP}: {e_auth}", flush=True)
+                ultimo_error_smtp = f"Autenticación SMTP rechazada ({modo} {puerto_actual}): Verifica SMTP_EMAIL y la App Password de Google en SMTP_PASSWORD ({e_auth})"
+                print(f">> [SMTP-{modo}-{puerto_actual}-AUTH-ERROR] {ultimo_error_smtp}", flush=True)
                 break
             except Exception as e_smtp:
                 ultimo_error_smtp = f"{modo} {puerto_actual}: {type(e_smtp).__name__}: {e_smtp}"
@@ -3190,6 +3255,94 @@ def probar_conexion_smtp(destinatario_prueba: Optional[str] = None, enviar_corre
         "mensaje": "No se pudo establecer conexión SMTP.",
         "errores": errores,
     }
+
+def registrar_inicio_sesion_tiempo(usuario_id: Optional[int], organizacion_id: Optional[int], correo: str, rol: str, ip_origen: str = "127.0.0.1"):
+    """Registra una fila de entrada en registro_actividad_tiempo (SQLite + Azure SQL)."""
+    try:
+        ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.execute_query(
+            """INSERT INTO registro_actividad_tiempo
+               (usuario_id, organizacion_id, correo, rol, tipo_evento, detalle, hora_entrada, duracion_minutos, ip_origen, estado)
+               VALUES (?, ?, ?, ?, 'SESION', 'Inicio de sesión verificado', ?, 0.0, ?, 'ACTIVA')""",
+            (usuario_id, organizacion_id, (correo or "").strip().lower(), rol or "Integrante", ahora_str, ip_origen or "127.0.0.1"),
+            commit=True
+        )
+        try:
+            replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo"])
+        except Exception:
+            pass
+    except Exception as e_act:
+        print(f">> [ACTIVIDAD-TIEMPO] Aviso registrando entrada: {e_act}", flush=True)
+
+
+def registrar_cierre_sesion_tiempo(usuario_id: Optional[int], correo: str = ""):
+    """Cierra la última sesión activa en registro_actividad_tiempo y calcula duración en minutos."""
+    try:
+        ahora_dt = datetime.now()
+        ahora_str = ahora_dt.strftime("%Y-%m-%d %H:%M:%S")
+        fila = None
+        if usuario_id:
+            fila = db.execute_query(
+                """SELECT id, hora_entrada FROM registro_actividad_tiempo
+                   WHERE usuario_id = ? AND tipo_evento = 'SESION' AND estado = 'ACTIVA'
+                   ORDER BY id DESC LIMIT 1""",
+                (usuario_id,),
+                fetchone=True
+            )
+        elif correo:
+            fila = db.execute_query(
+                """SELECT id, hora_entrada FROM registro_actividad_tiempo
+                   WHERE LOWER(TRIM(correo)) = ? AND tipo_evento = 'SESION' AND estado = 'ACTIVA'
+                   ORDER BY id DESC LIMIT 1""",
+                (correo.strip().lower(),),
+                fetchone=True
+            )
+        if fila:
+            dur_min = 1.0
+            try:
+                t_in = datetime.strptime(str(fila["hora_entrada"])[:19], "%Y-%m-%d %H:%M:%S")
+                dur_min = max(0.5, round((ahora_dt - t_in).total_seconds() / 60.0, 1))
+            except Exception:
+                dur_min = 1.0
+            db.execute_query(
+                "UPDATE registro_actividad_tiempo SET hora_salida = ?, duracion_minutos = ?, estado = 'CERRADA' WHERE id = ?",
+                (ahora_str, dur_min, fila["id"]),
+                commit=True
+            )
+        else:
+            db.execute_query(
+                """INSERT INTO registro_actividad_tiempo
+                   (usuario_id, correo, tipo_evento, detalle, hora_entrada, hora_salida, duracion_minutos, estado)
+                   VALUES (?, ?, 'SESION', 'Cierre de sesión registrado', ?, ?, 1.0, 'CERRADA')""",
+                (usuario_id, (correo or "").strip().lower(), ahora_str, ahora_str),
+                commit=True
+            )
+        try:
+            replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo"])
+        except Exception:
+            pass
+    except Exception as e_act:
+        print(f">> [ACTIVIDAD-TIEMPO] Aviso registrando salida: {e_act}", flush=True)
+
+
+def registrar_actividad_modulo_tiempo(usuario_id: Optional[int], organizacion_id: Optional[int], correo: str, rol: str, detalle: str, minutos: float = 5.0):
+    """Registra apertura/avance de módulo en registro_actividad_tiempo (SQLite + Azure SQL)."""
+    try:
+        ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.execute_query(
+            """INSERT INTO registro_actividad_tiempo
+               (usuario_id, organizacion_id, correo, rol, tipo_evento, detalle, hora_entrada, hora_salida, duracion_minutos, estado)
+               VALUES (?, ?, ?, ?, 'MODULO', ?, ?, ?, ?, 'COMPLETADA')""",
+            (usuario_id, organizacion_id, (correo or "").strip().lower(), rol or "Aprendiz", detalle, ahora_str, ahora_str, float(minutos or 0.0)),
+            commit=True
+        )
+        try:
+            replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo"])
+        except Exception:
+            pass
+    except Exception as e_act:
+        print(f">> [ACTIVIDAD-TIEMPO] Aviso registrando módulo: {e_act}", flush=True)
+
 
 cache_ips_bloqueadas = set()
 

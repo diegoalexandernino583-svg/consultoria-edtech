@@ -325,12 +325,45 @@ def completar_test_aprendiz(datos: CompletarTestRequest):
             commit=True
         )
 
+    u_quiz = db.execute_query("SELECT organizacion_id, correo, rol FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True) or {}
+    mat_quiz = db.execute_query("SELECT titulo FROM material_capacitacion WHERE id = ?", (datos.curso_id,), fetchone=True) or {}
+    titulo_quiz = mat_quiz.get("titulo") or f"Evaluación Curso #{datos.curso_id}"
+    try:
+        db.execute_query(
+            """INSERT INTO quizzes_evaluativos
+               (usuario_id, organizacion_id, curso_id, titulo_quiz, respuestas_correctas, total_preguntas, calificacion, aprobado, tiempo_minutos, fecha_entrega)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
+            (
+                datos.usuario_id,
+                u_quiz.get("organizacion_id"),
+                datos.curso_id,
+                titulo_quiz,
+                datos.respuestas_correctas,
+                datos.total_preguntas,
+                porcentaje,
+                1 if porcentaje >= 60 else 0,
+                datos.tiempo_dedicado_minutos or 20,
+            ),
+            commit=True
+        )
+        registrar_actividad_modulo_tiempo(
+            usuario_id=datos.usuario_id,
+            organizacion_id=u_quiz.get("organizacion_id"),
+            correo=u_quiz.get("correo") or f"Usuario_{datos.usuario_id}",
+            rol=u_quiz.get("rol") or "Aprendiz",
+            detalle=f"Quiz completado: {titulo_quiz} ({porcentaje}%)",
+            minutos=datos.tiempo_dedicado_minutos or 20,
+        )
+        replicador_azure.sincronizar_inmediato(["progreso_cursos", "quizzes_evaluativos", "registro_actividad_tiempo"])
+    except Exception as e_qz:
+        print(f">> [QUIZ-DB] Aviso guardando quizzes_evaluativos: {e_qz}", flush=True)
+
     registrar_movimiento(
-        f"Usuario_{datos.usuario_id}",
+        u_quiz.get("correo") or f"Usuario_{datos.usuario_id}",
         "Evaluacion_Test",
         "Test_Completado",
         "EXITO" if porcentaje >= 60 else "REPROBADO",
-        f"Curso #{datos.curso_id}: {datos.respuestas_correctas}/{datos.total_preguntas} ({porcentaje}%)"
+        f"{titulo_quiz}: {datos.respuestas_correctas}/{datos.total_preguntas} ({porcentaje}%)"
     )
 
     return {

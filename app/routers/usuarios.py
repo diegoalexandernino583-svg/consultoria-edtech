@@ -841,7 +841,7 @@ def descargar_plantilla_excel():
 
     # HOJA 3: APRENDICES
     ws3 = wb.create_sheet(title="3_Aprendices")
-    enc3 = ["Nombre", "Correo", "Rol", "Mentor_Correo"]
+    enc3 = ["Nombre", "Correo", "Rol", "Mentor_Asignado"]
     ws3.append(enc3)
     for col_num in range(1, len(enc3) + 1):
         cell = ws3.cell(row=1, column=col_num)
@@ -873,6 +873,8 @@ async def cargar_usuarios_excel(
     archivo: UploadFile = File(...),
     organizacion_id: Optional[Any] = Form(None),
     modo_dominio: Optional[str] = Form("flexible"),
+    actualizar_existentes: Optional[str] = Form("false"),
+    modo_asignacion_sin_mentor: Optional[str] = Form("equitativo"),
     confirmacion_habeas_data: Optional[str] = Form("true"),
     correo_responsable: Optional[str] = Form(None),
     rol_responsable: Optional[str] = Form("Super Administrador"),
@@ -971,14 +973,10 @@ async def cargar_usuarios_excel(
                             else:
                                 rol = "Aprendiz"
 
-                            # Actualizar mentor actual si esta fila es un Mentor/Docente/Tutor
-                            if any(k in rol.lower() for k in ["mentor", "docente", "tutor", "profesor"]):
-                                bloque_mentor_actual = corr.lower().strip()
-
                             men_corr = None
-                            if idx_men is not None and len(fila) > idx_men and fila[idx_men]:
+                            if idx_men is not None and len(fila) > idx_men and fila[idx_men] and str(fila[idx_men]).strip():
                                 men_corr = str(fila[idx_men]).strip()
-                            elif bloque_mentor_actual and not any(k in rol.lower() for k in ["mentor", "admin", "coordinador"]):
+                            elif idx_men is None and bloque_mentor_actual and not any(k in rol.lower() for k in ["mentor", "admin", "coordinador"]):
                                 men_corr = bloque_mentor_actual
 
                             filas_procesar.append((nom, corr, rol, men_corr))
@@ -1014,18 +1012,24 @@ async def cargar_usuarios_excel(
         raise HTTPException(status_code=400, detail="No se encontraron filas con datos válidos en ninguna de las hojas del archivo.")
 
     # Deduplicación y validación masiva ultra-rápida (1 sola consulta en memoria)
-    filas_correos = db.execute_query("SELECT LOWER(correo) as correo FROM usuarios", fetchall=True) or []
-    correos_existentes = {r["correo"].strip().lower() for r in filas_correos if r.get("correo")}
+    permitir_actualizar = str(actualizar_existentes or "false").strip().lower() in ("true", "1", "si", "sí", "yes")
+    modo_sin_mentor = (modo_asignacion_sin_mentor or "equitativo").strip().lower()
+    filas_correos = db.execute_query("SELECT id, LOWER(TRIM(correo)) as correo, organizacion_id, rol FROM usuarios", fetchall=True) or []
+    mapa_existentes = {r["correo"].strip().lower(): r for r in filas_correos if r.get("correo")}
     correos_vistos_archivo = set()
 
     conteo_admins = 0
     conteo_mentores = 0
     conteo_aprendices = 0
+    actualizados = 0
     alertas = []
+    duplicados_institucion = []
+    duplicados_otra_institucion = []
     dominio_org = (org["dominio_permitido"] or "").strip().lower()
     hash_generico = bcrypt.hashpw("123456".encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
     usuarios_para_insertar = []
+    usuarios_para_actualizar = []
     usuarios_insertados_info = []
 
     for idx, (nom, corr, rol_raw, mentor_correo) in enumerate(filas_procesar):
@@ -1042,27 +1046,45 @@ async def cargar_usuarios_excel(
                 alertas.append(f"Fila {idx+1} ({nom}): Correo @{dominio_corr} no coincide con el dominio institucional @{dominio_org} (Modo Estricto).")
                 continue
 
-        if corr_limpio in correos_existentes or corr_limpio in correos_vistos_archivo:
-            alertas.append(f"Fila {idx+1} ({corr_limpio}): Ya se encuentra registrado en el sistema o duplicado en el archivo (omitido).")
+        if corr_limpio in correos_vistos_archivo:
+            alertas.append(f"Fila {idx+1} ({corr_limpio}): Duplicado dentro del mismo archivo (omitido).")
             continue
-
         correos_vistos_archivo.add(corr_limpio)
 
         rol_lower = rol_raw.lower().strip()
         if "super" in rol_lower:
             rol_final = "Administrador"
-            conteo_admins += 1
         elif "admin" in rol_lower or "coordinador" in rol_lower or "rector" in rol_lower or "director" in rol_lower:
             rol_final = "Administrador"
-            conteo_admins += 1
         elif any(k in rol_lower for k in ["mentor", "docente", "profesor", "tutor", "instructor", "lider"]):
             rol_final = "Mentor"
-            conteo_mentores += 1
         else:
             rol_final = "Aprendiz"
-            conteo_aprendices += 1
 
         men_ref = mentor_correo.lower().strip() if mentor_correo else None
+        existente = mapa_existentes.get(corr_limpio)
+        if existente:
+            if existente.get("organizacion_id") == final_org_id:
+                duplicados_institucion.append(corr_limpio)
+                if permitir_actualizar:
+                    usuarios_para_actualizar.append((existente["id"], nom, corr_limpio, rol_final, men_ref))
+                    actualizados += 1
+                    continue
+                else:
+                    alertas.append(f"Fila {idx+1} ({corr_limpio}): Ya existe en '{org['nombre']}' (marca 'Actualizar existentes' para actualizarlo/reasignarlo).")
+                    continue
+            else:
+                duplicados_otra_institucion.append(corr_limpio)
+                alertas.append(f"Fila {idx+1} ({corr_limpio}): Pertenece a otra institución (omitido para evitar contaminación cruzada).")
+                continue
+
+        if rol_final == "Administrador":
+            conteo_admins += 1
+        elif rol_final == "Mentor":
+            conteo_mentores += 1
+        else:
+            conteo_aprendices += 1
+
         usuarios_para_insertar.append((nom, corr_limpio, hash_generico, rol_final, final_org_id, men_ref))
         usuarios_insertados_info.append({
             "nombre": nom,
@@ -1073,8 +1095,8 @@ async def cargar_usuarios_excel(
 
     registrados = len(usuarios_para_insertar)
 
-    # Inserción masiva por bloques (Bulk insert con executemany)
-    if registrados > 0:
+    # Inserción/actualización masiva por bloques con asignación directa Mentor_Asignado o Round-Robin estrictamente equitativo
+    if registrados > 0 or actualizados > 0:
         now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         now_dia = datetime.now().strftime("%Y-%m-%d")
         conn = db._conexion_local()
@@ -1082,7 +1104,7 @@ async def cargar_usuarios_excel(
         
         CHUNK_SIZE = 1000
 
-        # Paso 1: Insertar Administradores y Mentores primero
+        # Paso 1: Insertar/actualizar Administradores y Mentores primero
         mentores_admins = [u for u in usuarios_para_insertar if u[3] in ("Administrador", "Mentor")]
         aprendices_pendientes = [u for u in usuarios_para_insertar if u[3] == "Aprendiz"]
 
@@ -1095,32 +1117,55 @@ async def cargar_usuarios_excel(
                 )
             conn.commit()
 
-        # Paso 2: Consultar todos los mentores (existentes + recién insertados) de la institución
+        for uid_u, nom_u, corr_u, rol_u, _ in [x for x in usuarios_para_actualizar if x[3] in ("Administrador", "Mentor")]:
+            cursor.execute("UPDATE usuarios SET nombre = ?, rol = ?, mentor_id = NULL WHERE id = ? AND organizacion_id = ?", (nom_u, rol_u, uid_u, final_org_id))
+        conn.commit()
+
+        # Paso 2: Consultar todos los mentores de ESTA institución y su carga actual exacta de aprendices
         mentores_inst = db.execute_query(
-            "SELECT id, LOWER(TRIM(correo)) as correo, LOWER(TRIM(nombre)) as nombre FROM usuarios WHERE organizacion_id = ? AND rol = 'Mentor'",
-            (final_org_id,), fetchall=True
+            """SELECT u.id, LOWER(TRIM(u.correo)) as correo, LOWER(TRIM(u.nombre)) as nombre,
+                      (SELECT COUNT(*) FROM usuarios a WHERE a.mentor_id = u.id AND a.organizacion_id = ? AND a.rol = 'Aprendiz') as carga_actual
+               FROM usuarios u
+               WHERE u.organizacion_id = ? AND u.rol = 'Mentor'
+               ORDER BY u.id ASC""",
+            (final_org_id, final_org_id), fetchall=True
         ) or []
         mapa_mentores = {m["correo"]: m["id"] for m in mentores_inst if m.get("correo")}
         for m in mentores_inst:
             if m.get("nombre"):
                 mapa_mentores[m["nombre"]] = m["id"]
-        mentor_defecto_id = mentores_inst[0]["id"] if mentores_inst else None
+        cargas_mentor = {m["id"]: int(m.get("carga_actual") or 0) for m in mentores_inst}
+        ids_mentores_ordenados = [m["id"] for m in mentores_inst]
 
-        # Paso 3: Asignar mentor_id exacto a cada aprendiz según bloque relacional o columna de tutor
+        def _elegir_mentor_equitativo() -> Optional[int]:
+            if not ids_mentores_ordenados:
+                return None
+            # Round-Robin matemáticamente balanceado: siempre elegir el mentor con menor carga actual (diferencia máxima <= 1)
+            mejor_id = min(ids_mentores_ordenados, key=lambda mid: (cargas_mentor.get(mid, 0), mid))
+            cargas_mentor[mejor_id] = cargas_mentor.get(mejor_id, 0) + 1
+            return mejor_id
+
+        def _resolver_mentor_para_aprendiz(m_ref: Optional[str]) -> Optional[int]:
+            resolved_m_id = None
+            if m_ref:
+                resolved_m_id = mapa_mentores.get(m_ref)
+                if not resolved_m_id:
+                    for k_men, id_men in mapa_mentores.items():
+                        if k_men in m_ref or m_ref in k_men:
+                            resolved_m_id = id_men
+                            break
+                if resolved_m_id:
+                    cargas_mentor[resolved_m_id] = cargas_mentor.get(resolved_m_id, 0) + 1
+                    return resolved_m_id
+            if modo_sin_mentor == "equitativo":
+                return _elegir_mentor_equitativo()
+            return None
+
+        # Paso 3: Asignar mentor_id exacto (Mentor_Asignado) o distribución equitativa Round-Robin
         aprendices_listos = []
         for a in aprendices_pendientes:
             nom_a, corr_a, pwd_a, rol_a, org_a, m_ref_a = a
-            resolved_m_id = None
-            if m_ref_a:
-                resolved_m_id = mapa_mentores.get(m_ref_a)
-                if not resolved_m_id:
-                    for k_men, id_men in mapa_mentores.items():
-                        if k_men in m_ref_a or m_ref_a in k_men:
-                            resolved_m_id = id_men
-                            break
-            if not resolved_m_id:
-                resolved_m_id = mentor_defecto_id
-
+            resolved_m_id = _resolver_mentor_para_aprendiz(m_ref_a)
             aprendices_listos.append((nom_a, corr_a, pwd_a, rol_a, org_a, resolved_m_id))
 
         if aprendices_listos:
@@ -1132,32 +1177,30 @@ async def cargar_usuarios_excel(
                 )
             conn.commit()
 
-        # Historial de nuevos integrantes por bloques
-        historial_datos = [
-            (u["nombre"], u["correo"], u["rol"], final_org_id, org["nombre"], "Carga Excel", now_ts, now_dia)
-            for u in usuarios_insertados_info
-        ]
-        for i in range(0, len(historial_datos), CHUNK_SIZE):
-            chunk_h = historial_datos[i:i + CHUNK_SIZE]
-            cursor.executemany(
-                "INSERT INTO historial_nuevos_integrantes (nombre, correo, rol, organizacion_id, organizacion_nombre, origen_registro, fecha_registro, fecha_dia) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                chunk_h
+        # Actualizar aprendices existentes si se marcó "Actualizar existentes"
+        for uid_u, nom_u, corr_u, rol_u, m_ref_u in [x for x in usuarios_para_actualizar if x[3] == "Aprendiz"]:
+            resolved_m_id = _resolver_mentor_para_aprendiz(m_ref_u)
+            cursor.execute(
+                "UPDATE usuarios SET nombre = ?, rol = 'Aprendiz', mentor_id = ? WHERE id = ? AND organizacion_id = ?",
+                (nom_u, resolved_m_id, uid_u, final_org_id)
             )
         conn.commit()
+
+        # Historial de nuevos integrantes por bloques
+        if usuarios_insertados_info:
+            historial_datos = [
+                (u["nombre"], u["correo"], u["rol"], final_org_id, org["nombre"], "Carga Excel", now_ts, now_dia)
+                for u in usuarios_insertados_info
+            ]
+            for i in range(0, len(historial_datos), CHUNK_SIZE):
+                chunk_h = historial_datos[i:i + CHUNK_SIZE]
+                cursor.executemany(
+                    "INSERT INTO historial_nuevos_integrantes (nombre, correo, rol, organizacion_id, organizacion_nombre, origen_registro, fecha_registro, fecha_dia) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    chunk_h
+                )
+            conn.commit()
         notificar_escritura("INSERT INTO usuarios")
         notificar_escritura("INSERT INTO historial_nuevos_integrantes")
-
-        # Asignar mentor por defecto si hay aprendices
-        mentor_defecto = db.execute_query(
-            "SELECT id FROM usuarios WHERE organizacion_id = ? AND rol = 'Mentor' ORDER BY id ASC LIMIT 1",
-            (final_org_id,), fetchone=True
-        )
-        if mentor_defecto and conteo_aprendices > 0:
-            db.execute_query(
-                "UPDATE usuarios SET mentor_id = ? WHERE organizacion_id = ? AND rol = 'Aprendiz' AND mentor_id IS NULL",
-                (mentor_defecto["id"], final_org_id),
-                commit=True
-            )
 
         # Auto-matricular instantáneamente en 1 sola consulta SQL sin bloqueos
         if conteo_aprendices > 0:
@@ -1259,8 +1302,11 @@ async def cargar_usuarios_excel(
     modo_legible = "Flexible (Multi-dominio)" if final_modo == "flexible" else "Estricto (Dominio Institucional)"
     return {
         "status": "success",
-        "mensaje": f"Se procesaron e inscribieron {registrados} usuarios en {org['nombre']} [{modo_legible}] ({conteo_admins} Administradores, {conteo_mentores} Mentores, {conteo_aprendices} Aprendices). Acta Habeas Data #{acta_id or 1} registrada en Bóveda Legal.",
+        "mensaje": f"Se procesaron {registrados} nuevos y {actualizados} actualizados en {org['nombre']} [{modo_legible}] ({conteo_admins} Administradores, {conteo_mentores} Mentores, {conteo_aprendices} Aprendices).",
         "registrados": registrados,
+        "actualizados": actualizados,
+        "duplicados_institucion": duplicados_institucion[:100],
+        "duplicados_otra_institucion": duplicados_otra_institucion[:100],
         "acta_legal_id": acta_id,
         "modo_dominio": final_modo,
         "desglose": {
@@ -1545,61 +1591,64 @@ async def cargar_aprendices_mentor_excel(
 
 @router.get("/api/superadmin/grupos/detalle/{organizacion_id}")
 def obtener_detalle_grupos_organizacion(organizacion_id: int):
+    """Consulta O(1) sin N+1 (instantánea con 50-500+ mentores) y aislamiento estricto WHERE organizacion_id = ?."""
     org = db.execute_query("SELECT id, nombre, tipo_organizacion FROM organizaciones WHERE id = ?", (organizacion_id,), fetchone=True)
     if not org:
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
 
-    # Mentores de la organización
-    mentores = db.execute_query(
-        """SELECT u.id, u.nombre, u.correo,
-                  COUNT(a.id) as total_asignados
-           FROM usuarios u
-           LEFT JOIN usuarios a ON a.mentor_id = u.id AND a.rol = 'Aprendiz'
-           WHERE u.organizacion_id = ? AND u.rol = 'Mentor'
-           GROUP BY u.id, u.nombre, u.correo
-           ORDER BY u.nombre ASC""",
+    # 1 sola consulta para todos los mentores de ESTA institución
+    mentores_raw = db.execute_query(
+        """SELECT id, nombre, correo
+           FROM usuarios
+           WHERE organizacion_id = ? AND rol = 'Mentor'
+           ORDER BY nombre ASC""",
         (organizacion_id,),
         fetchall=True
     ) or []
 
-    # Detalle de alumnos por mentor
-    mentores_con_alumnos = []
-    for m in mentores:
-        m_dict = dict(m)
-        alumnos = db.execute_query(
-            """SELECT u.id, u.nombre, u.correo,
-                      COALESCE(AVG(p.porcentaje_avance), 0) as promedio_avance
-               FROM usuarios u
-               LEFT JOIN progreso_cursos p ON p.usuario_id = u.id
-               WHERE u.mentor_id = ? AND u.rol = 'Aprendiz'
-               GROUP BY u.id, u.nombre, u.correo
-               ORDER BY u.nombre ASC""",
-            (m["id"],),
-            fetchall=True
-        ) or []
-        m_dict["aprendices"] = alumnos
-        mentores_con_alumnos.append(m_dict)
-
-    # Aprendices sin mentor asignado
-    sin_mentor = db.execute_query(
-        """SELECT u.id, u.nombre, u.correo,
+    # 1 sola consulta para todos los aprendices de ESTA institución con su promedio de avance
+    aprendices_raw = db.execute_query(
+        """SELECT u.id, u.nombre, u.correo, u.mentor_id,
                   COALESCE(AVG(p.porcentaje_avance), 0) as promedio_avance
            FROM usuarios u
            LEFT JOIN progreso_cursos p ON p.usuario_id = u.id
-           WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz' AND u.mentor_id IS NULL
-           GROUP BY u.id, u.nombre, u.correo
+           WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz'
+           GROUP BY u.id, u.nombre, u.correo, u.mentor_id
            ORDER BY u.nombre ASC""",
         (organizacion_id,),
         fetchall=True
     ) or []
 
-    total_aprendices = db.execute_query(
-        "SELECT COUNT(*) as total FROM usuarios WHERE organizacion_id = ? AND rol = 'Aprendiz'",
-        (organizacion_id,),
-        fetchone=True
-    )
-    total_apr_count = total_aprendices["total"] if total_aprendices else 0
+    mentores_ids_validos = {m["id"] for m in mentores_raw}
+    mapa_alumnos_por_mentor: Dict[int, list] = {m["id"]: [] for m in mentores_raw}
+    sin_mentor = []
 
+    for a in aprendices_raw:
+        item_a = {
+            "id": a["id"],
+            "nombre": a["nombre"],
+            "correo": a["correo"],
+            "mentor_id": a["mentor_id"],
+            "promedio_avance": round(float(a.get("promedio_avance") or 0), 1),
+        }
+        m_id = a.get("mentor_id")
+        if m_id and m_id in mentores_ids_validos:
+            mapa_alumnos_por_mentor[m_id].append(item_a)
+        else:
+            sin_mentor.append(item_a)
+
+    mentores_con_alumnos = []
+    for m in mentores_raw:
+        lista_al = mapa_alumnos_por_mentor.get(m["id"], [])
+        mentores_con_alumnos.append({
+            "id": m["id"],
+            "nombre": m["nombre"],
+            "correo": m["correo"],
+            "total_asignados": len(lista_al),
+            "aprendices": lista_al,
+        })
+
+    total_apr_count = len(aprendices_raw)
     return {
         "status": "success",
         "data": {

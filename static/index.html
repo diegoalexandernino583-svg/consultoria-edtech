@@ -39,7 +39,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261126_2fa_v7">
+  <link rel="stylesheet" href="/static/styles.css?v=20261126_v8">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -534,6 +534,26 @@
                         Exige únicamente correos con el dominio oficial de la institución seleccionada.
                       </span>
                     </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- OPCIONES INTELIGENTES DE ASIGNACIÓN Y DUPLICADOS -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Si la columna <code>Mentor_Asignado</code> viene vacía:</label>
+                  <select id="select-modo-sin-mentor-excel" class="corp-input w-full px-3 py-1.5 rounded-xl text-xs font-semibold">
+                    <option value="equitativo" selected>⚖️ Distribución Equitativa Round-Robin (Diferencia máx. 1)</option>
+                    <option value="sin_mentor">📥 Dejar aprendices sin mentor asignado</option>
+                  </select>
+                </div>
+                <div class="flex items-center">
+                  <label class="flex items-start gap-2 cursor-pointer select-none">
+                    <input type="checkbox" id="check-actualizar-existentes-excel" class="mt-0.5 w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500">
+                    <span class="text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                      <strong class="block font-bold">Actualizar existentes en esta institución</strong>
+                      <span class="text-[11px] text-slate-500 dark:text-slate-400">Actualiza nombre, rol y mentor si el correo ya existe en esta institución.</span>
+                    </span>
                   </label>
                 </div>
               </div>
@@ -1970,6 +1990,43 @@
                 <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-600"></i>
                 <span>🛡️ Ciberseguridad & WAF 24/7</span>
               </button>
+            </div>
+          </div>
+
+          <!-- RESUMEN JERÁRQUICO EN TIEMPO REAL POR INSTITUCIÓN (AZURE SQL) -->
+          <div id="panel-resumen-institucion-auditoria" class="corp-card p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 class="text-sm font-extrabold text-[#0a192f] dark:text-white flex items-center gap-2">
+                  <i data-lucide="building-2" class="w-4 h-4 text-cyan-600"></i>
+                  <span>Auditoría Jerárquica en Tiempo Real por Institución</span>
+                </h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Haz clic sobre cualquier usuario para abrir su Expediente Detallado de Actividad (tiempo, módulos, quizzes y acciones).</p>
+              </div>
+              <select id="select-org-auditoria-resumen" onchange="cargarResumenAuditoriaInstitucion(this.value)" class="corp-input px-3 py-1.5 rounded-xl text-xs font-bold min-w-[240px]">
+                <option value="">Seleccionar institución...</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Cuerpo Administrativo</span>
+                <p id="aud-kpi-admins" class="text-2xl font-black text-cyan-700 dark:text-cyan-400 mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Mentores</span>
+                <p id="aud-kpi-mentores" class="text-2xl font-black text-purple-700 dark:text-purple-400 mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Aprendices</span>
+                <p id="aud-kpi-aprendices" class="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Usuarios</span>
+                <p id="aud-kpi-total" class="text-2xl font-black text-[#0a192f] dark:text-white mt-0.5">0</p>
+              </div>
+            </div>
+            <div id="aud-contenedor-distribucion-usuarios" class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
+              <div class="p-4 text-center text-slate-400 col-span-3">Selecciona una institución para explorar su auditoría jerárquica y expedientes de actividad.</div>
             </div>
           </div>
 
@@ -4445,70 +4502,78 @@
         </div>
       </div>
 
-      <!-- Cuerpo del Modal: Split View (Bandeja Sin Asignar + Grupos de Mentores) -->
-      <div class="flex-1 overflow-y-auto p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 bg-slate-50">
+      <!-- Cuerpo del Modal: Dos Paneles Modernos (Izquierda: Mentores paginados + buscador | Derecha: Aprendices del Mentor con Reasignación 1-Clic) -->
+      <div class="flex-1 overflow-hidden p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50 dark:bg-[#090d16]">
         
-        <!-- COLUMNA IZQUIERDA: Bandeja de Aprendices Sin Mentor (4 cols) -->
-        <div class="lg:col-span-4 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="p-3.5 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <i data-lucide="user-x" class="w-4 h-4 text-amber-600"></i>
-              <h4 class="text-xs font-bold text-slate-800">Aprendices Sin Mentor</h4>
+        <!-- PANEL IZQUIERDO: Lista de Mentores + Buscador + Paginación (4 cols) -->
+        <div class="lg:col-span-4 flex flex-col bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
+          <div class="p-3 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="users" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+                <h4 class="text-xs font-bold text-slate-800 dark:text-white">Mentores de la Institución</h4>
+              </div>
+              <span id="badge-contador-sin-mentor" class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-300 font-extrabold text-[10px]" title="Aprendices sin mentor">0 sin mentor</span>
             </div>
-            <span id="badge-contador-sin-mentor" class="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 font-extrabold text-[11px]">0</span>
-          </div>
-
-          <!-- Asignación Masiva desde la Bandeja -->
-          <div id="panel-asignacion-lote" class="p-2.5 bg-slate-50 border-b border-slate-200 hidden flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5">
-              <input type="checkbox" id="check-seleccionar-todos-sin-mentor" onchange="toggleSeleccionarTodosSinMentor(this.checked)" class="rounded text-cyan-600 focus:ring-cyan-500">
-              <span class="text-[11px] text-slate-600 font-semibold" id="texto-seleccionados-lote">0 sel.</span>
-            </div>
-            <div class="flex items-center gap-1.5 flex-1 justify-end">
-              <select id="select-mentor-destino-lote" class="corp-input px-2 py-1 rounded-lg text-[11px] max-w-[130px]">
-                <option value="">Elegir mentor...</option>
-              </select>
-              <button onclick="ejecutarAsignacionLote()" class="px-2.5 py-1 rounded-lg bg-cyan-700 hover:bg-cyan-800 text-white text-[11px] font-bold shadow-sm">
-                Asignar
-              </button>
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"></i>
+              <input id="buscador-mentores-grupos" type="text" oninput="filtrarMentoresPanelGrupos(this.value)" placeholder="Buscar mentor por nombre o correo..." class="corp-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs">
             </div>
           </div>
 
-          <!-- Lista con scroll de alumnos sin mentor -->
-          <div id="lista-aprendices-sin-mentor" class="p-3 space-y-2 flex-1 overflow-y-auto max-h-[500px]">
-            <div class="p-6 text-center text-slate-400 text-xs">Cargando aprendices...</div>
+          <div id="lista-mentores-grupos-panel" class="p-2.5 space-y-1.5 flex-1 overflow-y-auto">
+            <div class="p-6 text-center text-slate-400 text-xs">Cargando mentores...</div>
           </div>
+
+          <div id="paginacion-mentores-grupos" class="p-2 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"></div>
         </div>
 
-        <!-- COLUMNA DERECHA: Grupos de Trabajo por Mentor (8 cols) -->
-        <div class="lg:col-span-8 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <!-- PANEL DERECHO: Detalle del Mentor Seleccionado y sus Aprendices con Reasignar 1-Clic (8 cols) -->
+        <div class="lg:col-span-8 flex flex-col bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
+          <div id="header-detalle-mentor-grupos" class="p-3.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <i data-lucide="users" class="w-4 h-4 text-purple-600"></i>
-              <h4 class="text-xs font-bold text-slate-800">Grupos de Trabajo por Mentor</h4>
+              <i data-lucide="user-check" class="w-4 h-4 text-cyan-600 dark:text-cyan-400"></i>
+              <h4 class="text-xs font-bold text-slate-800 dark:text-white">Selecciona un mentor a la izquierda</h4>
             </div>
-            <span class="text-[11px] text-slate-500">Reasigna o desvincula aprendices en tiempo real</span>
           </div>
 
-          <!-- Grid de Mentores y sus Aprendices -->
-          <div id="grid-grupos-mentores" class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto max-h-[560px]">
-            <div class="col-span-2 p-8 text-center text-slate-400 text-xs">Cargando grupos de mentores...</div>
+          <div id="detalle-mentor-grupos-panel" class="p-4 space-y-2.5 flex-1 overflow-y-auto">
+            <div class="p-8 text-center text-slate-400 text-xs">Selecciona un mentor o la bandeja "Sin Mentor" para gestionar sus aprendices en 1 clic.</div>
           </div>
         </div>
 
       </div>
 
       <!-- Pie del modal -->
-      <div class="p-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+      <div class="p-3 bg-white dark:bg-[#0b1329] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <span class="flex items-center gap-1">
           <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-600"></i>
-          Los cambios en las asignaciones de mentores y aprendices se guardan al instante.
+          Los cambios en las asignaciones se guardan al instante en Azure SQL.
         </span>
-        <button onclick="cerrarModal('modal-organizar-grupos')" class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">
+        <button onclick="cerrarModal('modal-organizar-grupos')" class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-colors">
           Cerrar
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- MODAL: EXPEDIENTE DETALLADO DE ACTIVIDAD POR USUARIO (AZURE SQL) -->
+  <div id="modal-expediente-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/75 dark:bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-[#0b1329] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Expediente de Actividad · Azure SQL</span>
+          <h3 id="exp-usr-nombre" class="text-lg font-extrabold text-[#0a192f] dark:text-white">Cargando...</h3>
+          <p id="exp-usr-subtitulo" class="text-xs text-slate-500 dark:text-slate-400 font-mono"></p>
+        </div>
+        <button onclick="cerrarModal('modal-expediente-usuario')" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="exp-usr-cuerpo" class="p-5 overflow-y-auto space-y-5 flex-1">
+        <div class="p-8 text-center text-slate-400 text-xs">Consultando expediente en tiempo real...</div>
+      </div>
     </div>
   </div>
 
@@ -5758,7 +5823,7 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- CLIENT SCRIPT -->
-  <script src="/static/i18n_auto.js?v=20261126_2fa_v7"></script>
-  <script src="/static/app.js?v=20261126_2fa_v7"></script>
+  <script src="/static/i18n_auto.js?v=20261126_v8"></script>
+  <script src="/static/app.js?v=20261126_v8"></script>
 </body>
 </html>

@@ -563,6 +563,161 @@ def _migrar_csv_a_auditoria_bd_si_vacio():
         print(f">> [AUDITORIA MIGRACION] Aviso: {e_m}")
 
 
+@router.get("/api/auditoria/institucion/{organizacion_id}/resumen")
+def obtener_resumen_auditoria_institucion(organizacion_id: int):
+    """Auditoría jerárquica en tiempo real estrictamente filtrada por organizacion_id."""
+    org = db.execute_query(
+        "SELECT id, nombre, tipo_organizacion, dominio_permitido FROM organizaciones WHERE id = ?",
+        (organizacion_id,),
+        fetchone=True
+    )
+    if not org:
+        raise HTTPException(status_code=404, detail="Institución no encontrada.")
+
+    usuarios = db.execute_query(
+        """SELECT id, nombre, correo, rol, mentor_id, organizacion_id
+           FROM usuarios
+           WHERE organizacion_id = ?
+             AND UPPER(TRIM(COALESCE(rol, ''))) NOT IN ('SUPER ADMINISTRADOR', 'SUPER_ADMIN', 'SUPERADMIN', 'BODEGA_LEGAL', 'BODEGA LEGAL')
+           ORDER BY nombre ASC""",
+        (organizacion_id,),
+        fetchall=True
+    ) or []
+
+    administradores = []
+    mentores = []
+    aprendices = []
+    aprendices_por_mentor: Dict[int, list] = {}
+
+    for u in usuarios:
+        r = str(u.get("rol") or "").strip().upper()
+        if "ADMIN" in r or "RECTOR" in r or "DIRECTIV" in r:
+            administradores.append(u)
+        elif "MENTOR" in r or "DOCENT" in r or "TUTOR" in r:
+            mentores.append(u)
+        else:
+            aprendices.append(u)
+            if u.get("mentor_id"):
+                aprendices_por_mentor.setdefault(u["mentor_id"], []).append(u)
+
+    distribucion = [
+        {
+            "mentor_id": m["id"],
+            "mentor_nombre": m["nombre"],
+            "mentor_correo": m["correo"],
+            "total_aprendices": len(aprendices_por_mentor.get(m["id"], [])),
+        }
+        for m in mentores
+    ]
+
+    return {
+        "status": "success",
+        "organizacion": org,
+        "resumen": {
+            "cuerpo_administrativo": len(administradores),
+            "mentores": len(mentores),
+            "aprendices": len(aprendices),
+            "total_usuarios": len(usuarios),
+        },
+        "distribucion_mentores": distribucion,
+        "administradores": administradores,
+        "mentores": mentores,
+        "aprendices": aprendices,
+    }
+
+
+@router.get("/api/auditoria/usuario/{usuario_id}/expediente")
+def obtener_expediente_usuario(usuario_id: int):
+    """Expediente Detallado de Actividad por Usuario leyendo de registro_actividad_tiempo, progreso_cursos, quizzes_evaluativos, asignacion_material y auditoria_sistema."""
+    usr = db.execute_query(
+        """SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id,
+                  COALESCE(o.nombre, 'Plataforma Global EdTech') as organizacion_nombre,
+                  m.nombre as mentor_nombre, m.correo as mentor_correo
+           FROM usuarios u
+           LEFT JOIN organizaciones o ON o.id = u.organizacion_id
+           LEFT JOIN usuarios m ON m.id = u.mentor_id
+           WHERE u.id = ?""",
+        (usuario_id,),
+        fetchone=True
+    )
+    if not usr:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    correo_u = (usr.get("correo") or "").strip().lower()
+    org_id = usr.get("organizacion_id")
+
+    sesiones = db.execute_query(
+        """SELECT id, tipo_evento, detalle, hora_entrada, hora_salida, duracion_minutos, ip_origen, estado
+           FROM registro_actividad_tiempo
+           WHERE usuario_id = ? OR LOWER(TRIM(correo)) = ?
+           ORDER BY id DESC LIMIT 50""",
+        (usuario_id, correo_u),
+        fetchall=True
+    ) or []
+
+    progresos = db.execute_query(
+        """SELECT p.id, p.curso_id, COALESCE(mc.titulo, 'Módulo #' || p.curso_id) as titulo,
+                  p.porcentaje_avance, p.modulos_completados, p.tiempo_dedicado_minutos, p.estado, p.fecha_actualizacion
+           FROM progreso_cursos p
+           LEFT JOIN material_capacitacion mc ON mc.id = p.curso_id
+           WHERE p.usuario_id = ?
+           ORDER BY p.id DESC""",
+        (usuario_id,),
+        fetchall=True
+    ) or []
+
+    quizzes = db.execute_query(
+        """SELECT id, curso_id, titulo_quiz, respuestas_correctas, total_preguntas, calificacion, aprobado, tiempo_minutos, fecha_entrega
+           FROM quizzes_evaluativos
+           WHERE usuario_id = ?
+           ORDER BY id DESC LIMIT 50""",
+        (usuario_id,),
+        fetchall=True
+    ) or []
+
+    materiales = []
+    if org_id:
+        materiales = db.execute_query(
+            """SELECT am.id, am.material_id, COALESCE(mc.titulo, 'Colección #' || am.material_id) as titulo,
+                      mc.tipo_material, am.destinatario_tipo, am.fecha_asignacion
+               FROM asignacion_material am
+               LEFT JOIN material_capacitacion mc ON mc.id = am.material_id
+               WHERE am.organizacion_id = ? AND (am.destinatario_id IS NULL OR am.destinatario_id = ?)
+               ORDER BY am.id DESC LIMIT 50""",
+            (org_id, usuario_id),
+            fetchall=True
+        ) or []
+
+    acciones = db.execute_query(
+        """SELECT id, fecha_hora, modulo, operacion as accion, estado, detalles as detalle
+           FROM auditoria_sistema
+           WHERE LOWER(TRIM(correo_usuario)) = ? OR detalles LIKE ?
+           ORDER BY id DESC LIMIT 60""",
+        (correo_u, f"%{correo_u}%"),
+        fetchall=True
+    ) or []
+
+    tiempo_sesiones = sum(float(s.get("duracion_minutos") or 0) for s in sesiones)
+    tiempo_cursos = sum(float(p.get("tiempo_dedicado_minutos") or 0) for p in progresos)
+    tiempo_total_min = round(tiempo_sesiones + tiempo_cursos, 1)
+
+    return {
+        "status": "success",
+        "usuario": usr,
+        "resumen_tiempo": {
+            "total_minutos_acumulados": tiempo_total_min,
+            "total_sesiones": len([s for s in sesiones if s.get("tipo_evento") == "SESION"]),
+            "ultima_entrada": sesiones[0]["hora_entrada"] if sesiones else None,
+            "ultima_salida": sesiones[0]["hora_salida"] if sesiones else None,
+        },
+        "sesiones_actividad": sesiones,
+        "modulos_progreso": progresos,
+        "quizzes": quizzes,
+        "materiales_asignados": materiales,
+        "acciones_administrativas": acciones,
+    }
+
+
 @router.get("/api/auditoria/listar")
 def obtener_auditoria(
     fecha: Optional[str] = None,

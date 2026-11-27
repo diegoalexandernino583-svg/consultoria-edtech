@@ -264,6 +264,13 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         print(f">> [2FA-LOGIN-LOG] Aviso sincronizando cola 2FA en Azure SQL: {e_q}", flush=True)
 
     _registrar_envio_codigo(correo_canonico, proposito="2fa")
+    err_smtp = (globals().get("ultimo_error_smtp") or "").strip()
+    if not enviado:
+        cfg_chk = obtener_config_smtp()
+        if not cfg_chk.get("password"):
+            err_smtp = "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
+        elif not err_smtp:
+            err_smtp = "No se pudo entregar el correo vía SMTP. Revisa los logs del servidor."
     return {
         "status": "2fa_required",
         "requiere_2fa": True,
@@ -272,7 +279,12 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         "expira_minutos": 10,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
         "correo_enviado": bool(enviado),
-        "mensaje": f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde {remitente_smtp}. Válido por 10 minutos."
+        "smtp_error": err_smtp if not enviado else None,
+        "mensaje": (
+            f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde {remitente_smtp}. Válido por 10 minutos."
+            if enviado else
+            f"Código generado, pero el envío SMTP reportó un problema: {err_smtp}"
+        )
     }
 
 
@@ -520,7 +532,38 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
     _limpiar_fallos_usuario(correo_limpio, client_ip)
     _limpiar_fallos_usuario(correo_consulta_bd, client_ip)
     registrar_movimiento(correo_consulta_bd, "Seguridad", "Login_2FA_Verificado", "EXITO", f"IP={client_ip}")
-    return _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
+    resp_sesion = _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
+    u_resp = resp_sesion.get("usuario") or {}
+    registrar_inicio_sesion_tiempo(
+        usuario_id=u_resp.get("id"),
+        organizacion_id=u_resp.get("organizacion_id"),
+        correo=u_resp.get("correo") or correo_consulta_bd,
+        rol=u_resp.get("rol") or "Integrante",
+        ip_origen=client_ip,
+    )
+    return resp_sesion
+
+
+@router.post("/api/auth/cerrar-sesion")
+@router.post("/api/auth/logout")
+async def cerrar_sesion_actividad(data: Any = None, request: Request = None):
+    """Registra la hora exacta de salida y el tiempo acumulado en registro_actividad_tiempo (Azure SQL)."""
+    uid = None
+    correo = ""
+    if isinstance(data, dict):
+        uid = data.get("usuario_id")
+        correo = data.get("correo") or ""
+    elif request:
+        try:
+            body_json = await request.json()
+            if isinstance(body_json, dict):
+                uid = body_json.get("usuario_id")
+                correo = body_json.get("correo") or ""
+        except Exception:
+            pass
+    registrar_cierre_sesion_tiempo(usuario_id=uid, correo=correo)
+    registrar_movimiento(correo or f"Usuario_{uid}", "Seguridad", "Cerrar_Sesion", "EXITO", "Cierre de sesión registrado")
+    return {"status": "success", "mensaje": "Cierre de sesión registrado en auditoría de tiempo."}
 
 
 @router.post("/api/auth/reenviar-2fa")
@@ -766,14 +809,27 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, request: Request
         registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "PENDIENTE_PUENTE", f"Encolado en Azure SQL ({ultimo_error_smtp})")
         print(f">> [RECUPERACION-LOG] Encolado en puente Azure SQL para {correo_canonico} (Motivo directo: {ultimo_error_smtp})", flush=True)
 
+    err_smtp_rec = (globals().get("ultimo_error_smtp") or "").strip()
+    if not enviado:
+        cfg_chk_r = obtener_config_smtp()
+        if not cfg_chk_r.get("password"):
+            err_smtp_rec = "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
+        elif not err_smtp_rec:
+            err_smtp_rec = "No se pudo entregar el correo vía SMTP. Revisa los logs del servidor."
+
     return {
         "status": "success",
-        "mensaje": f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_canonico}) desde {remitente_smtp}. Válido por 10 minutos.",
+        "mensaje": (
+            f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_canonico}) desde {remitente_smtp}. Válido por 10 minutos."
+            if enviado else
+            f"Código generado, pero el envío SMTP reportó un problema: {err_smtp_rec}"
+        ),
         "correo": correo_canonico,
         "remitente": remitente_smtp,
         "expira_minutos": 10,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": bool(enviado)
+        "correo_enviado": bool(enviado),
+        "smtp_error": err_smtp_rec if not enviado else None
     }
 
 
