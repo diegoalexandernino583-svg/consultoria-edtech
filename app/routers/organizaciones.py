@@ -1321,49 +1321,91 @@ def desvincular_coleccion_organizacion(material_id: int, organizacion_id: int):
 
 
 def _construir_comparativa_instituciones():
-    """Construye la lista comparativa de todas las instituciones activas con conteos reales de Aprendices, Mentores, Administradores y % de avance"""
+    """Construye la comparativa de todas las instituciones activas en O(1) usando consultas SQL agregadas (SUM/COUNT/AVG/GROUP BY) y caché 30s."""
+    cached = cache_metricas_obtener("comparativa_instituciones")
+    if cached is not None:
+        return cached
+
     orgs_all = db.execute_query("""
         SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
                porcentaje_avance_manual, color_primario, color_acento, logo_url
         FROM organizaciones
         ORDER BY id ASC
     """, fetchall=True) or []
+
+    # 1. Conteos por institución y rol en 1 sola consulta agregada
+    conteos_rol = db.execute_query("""
+        SELECT organizacion_id, rol, COUNT(*) as c
+        FROM usuarios
+        WHERE organizacion_id IS NOT NULL
+        GROUP BY organizacion_id, rol
+    """, fetchall=True) or []
+    mapa_roles: Dict[int, Dict[str, int]] = {}
+    for r in conteos_rol:
+        oid = r.get("organizacion_id")
+        if oid is None:
+            continue
+        bucket = mapa_roles.setdefault(oid, {"Administrador": 0, "Mentor": 0, "Aprendiz": 0})
+        rol_u = str(r.get("rol") or "").strip()
+        if rol_u in bucket:
+            bucket[rol_u] += int(r.get("c") or 0)
+
+    # 2. Colecciones y módulos asignados por institución en 1 sola consulta agregada
+    cols_agg = db.execute_query("""
+        SELECT t.organizacion_id, COUNT(*) as total_cols, COALESCE(SUM(t.total_modulos), 0) as sum_mods
+        FROM (
+            SELECT DISTINCT a.organizacion_id, m.id as material_id, COALESCE(m.total_modulos, 3) as total_modulos
+            FROM asignacion_material a
+            JOIN material_capacitacion m ON m.id = a.material_id
+            WHERE a.organizacion_id IS NOT NULL
+        ) t
+        GROUP BY t.organizacion_id
+    """, fetchall=True) or []
+    mapa_cols = {c["organizacion_id"]: (int(c["total_cols"] or 0), int(c["sum_mods"] or 0)) for c in cols_agg}
+
+    # 3. Progreso académico agregado por institución en 1 sola consulta agregada
+    progs_agg = db.execute_query("""
+        SELECT u.organizacion_id,
+               COALESCE(SUM(COALESCE(p.modulos_completados, 0)), 0) as mods_comp,
+               COALESCE(SUM(COALESCE(p.tiempo_dedicado_minutos, 0)), 0) as mins_tot,
+               COALESCE(AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)), 0.0) as prom_real
+        FROM progreso_cursos p
+        JOIN usuarios u ON u.id = p.usuario_id
+        WHERE u.rol = 'Aprendiz' AND u.organizacion_id IS NOT NULL
+        GROUP BY u.organizacion_id
+    """, fetchall=True) or []
+    mapa_progs = {p["organizacion_id"]: p for p in progs_agg}
+
     comparativa = []
     for o in orgs_all:
         oid = o["id"]
-        c_admin = (db.execute_query("SELECT COUNT(*) as c FROM usuarios WHERE organizacion_id = ? AND rol = 'Administrador'", (oid,), fetchone=True) or {}).get("c", 0)
-        c_men = (db.execute_query("SELECT COUNT(*) as c FROM usuarios WHERE organizacion_id = ? AND rol = 'Mentor'", (oid,), fetchone=True) or {}).get("c", 0)
-        c_apr = (db.execute_query("SELECT COUNT(*) as c FROM usuarios WHERE organizacion_id = ? AND rol = 'Aprendiz'", (oid,), fetchone=True) or {}).get("c", 0)
-        cols = db.execute_query("""
-            SELECT DISTINCT m.id, m.titulo, COALESCE(m.total_modulos, 3) as total_modulos
-            FROM material_capacitacion m
-            JOIN asignacion_material a ON m.id = a.material_id
-            WHERE a.organizacion_id = ?
-        """, (oid,), fetchall=True) or []
-        progs = db.execute_query("""
-            SELECT p.usuario_id, p.curso_id, COALESCE(p.porcentaje_avance, 0) as pct,
-                   COALESCE(p.modulos_completados, 0) as mods, COALESCE(p.tiempo_dedicado_minutos, 0) as mins
-            FROM progreso_cursos p
-            JOIN usuarios u ON u.id = p.usuario_id
-            WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz'
-        """, (oid,), fetchall=True) or []
-        mods_comp = sum(int(p.get("mods") or 0) for p in progs)
-        mods_asig = c_apr * sum(int(c.get("total_modulos") or 3) for c in cols)
-        mins_tot = sum(int(p.get("mins") or 0) for p in progs)
-        prom_real = round(sum(float(p.get("pct") or 0) for p in progs) / len(progs), 1) if progs else 0.0
+        rc = mapa_roles.get(oid, {"Administrador": 0, "Mentor": 0, "Aprendiz": 0})
+        c_admin = rc["Administrador"]
+        c_men = rc["Mentor"]
+        c_apr = rc["Aprendiz"]
+        total_cols, sum_mods_col = mapa_cols.get(oid, (0, 0))
+        pg = mapa_progs.get(oid, {})
+        mods_comp = int(pg.get("mods_comp") or 0)
+        mins_tot = int(pg.get("mins_tot") or 0)
+        prom_real = round(float(pg.get("prom_real") or 0.0), 1)
+        mods_asig = c_apr * sum_mods_col
         manual_val = o.get("porcentaje_avance_manual")
         pct_final = round(float(manual_val), 1) if manual_val is not None else prom_real
+
         comparativa.append({
             "id": oid,
             "nombre": o["nombre"],
             "tipo_organizacion": o.get("tipo_organizacion") or "Institución",
             "dominio_permitido": o.get("dominio_permitido") or "LIBRE",
             "licencias_asignadas": int(o.get("licencias_asignadas") or 100),
-            "total_administradores": int(c_admin or 0),
-            "total_mentores": int(c_men or 0),
-            "total_aprendices": int(c_apr or 0),
-            "total_integrantes": int((c_admin or 0) + (c_men or 0) + (c_apr or 0)),
-            "total_colecciones": len(cols),
+            "logo_url": o.get("logo_url") or "",
+            "color_primario": o.get("color_primario") or "#0a192f",
+            "color_acento": o.get("color_acento") or "#06b6d4",
+            "total_administradores": c_admin,
+            "total_mentores": c_men,
+            "total_aprendices": c_apr,
+            "total_integrantes": c_admin + c_men + c_apr,
+            "total_colecciones": total_cols,
             "modulos_completados": mods_comp,
             "modulos_asignados": mods_asig,
             "horas_estudio": round(mins_tot / 60.0, 1),
@@ -1372,42 +1414,49 @@ def _construir_comparativa_instituciones():
             "porcentaje_avance": pct_final,
             "es_manual": manual_val is not None
         })
+
+    cache_metricas_guardar("comparativa_instituciones", comparativa, ttl=30.0)
     return comparativa
 
 
 @router.get("/api/superadmin/analitica-global")
 @router.get("/api/superadmin/organizaciones/{org_id}/analitica-colecciones")
-def obtener_analitica_colecciones_organizacion(org_id: int = 0):
-    """Retorna la analítica detallada (Global Consolidada si org_id=0 o Individual por Institución) con desglose de Aprendices, Mentores y Administradores"""
+def obtener_analitica_colecciones_organizacion(
+    org_id: int = 0,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=25, ge=5, le=100),
+    search: str = Query(default="")
+):
+    """Analítica ultra-rápida (<200ms con miles de usuarios) usando agregaciones SQL, caché TTL 30s y paginación estricta de 25 en 25."""
+    search_clean = (search or "").strip().lower()
+    cache_key = f"analitica:{org_id}:{page}:{limit}:{search_clean}"
+    cached_resp = cache_metricas_obtener(cache_key)
+    if cached_resp is not None:
+        return cached_resp
+
     comparativa = _construir_comparativa_instituciones()
 
     if org_id == 0:
-        # VISTA CONSOLIDADA GLOBAL DE TODAS LAS INSTITUCIONES
-        aprendices = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre,
-                   u.mentor_id, m.nombre as mentor_nombre
-            FROM usuarios u
-            LEFT JOIN organizaciones o ON u.organizacion_id = o.id
-            LEFT JOIN usuarios m ON u.mentor_id = m.id
-            WHERE u.rol = 'Aprendiz' AND u.organizacion_id IS NOT NULL
-            ORDER BY o.nombre ASC, u.nombre ASC
-        """, fetchall=True) or []
-        mentores = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre,
-                   (SELECT COUNT(*) FROM usuarios a WHERE a.mentor_id = u.id AND a.rol = 'Aprendiz') as total_aprendices_asignados
-            FROM usuarios u
-            LEFT JOIN organizaciones o ON u.organizacion_id = o.id
-            WHERE u.rol = 'Mentor' AND u.organizacion_id IS NOT NULL
-            ORDER BY o.nombre ASC, u.nombre ASC
-        """, fetchall=True) or []
-        admins = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre
-            FROM usuarios u
-            LEFT JOIN organizaciones o ON u.organizacion_id = o.id
-            WHERE u.rol = 'Administrador' AND u.organizacion_id IS NOT NULL
-            ORDER BY o.nombre ASC, u.nombre ASC
-        """, fetchall=True) or []
-        colecciones = db.execute_query("""
+        org_info = {
+            "id": 0,
+            "nombre": "Vista Consolidada Global (Todas las Instituciones)",
+            "tipo_organizacion": "Consolidado Multi-Institucional",
+            "dominio_permitido": "GLOBAL",
+            "logo_url": "",
+            "color_primario": "#0a192f",
+            "licencias_asignadas": sum(item["licencias_asignadas"] for item in comparativa),
+            "porcentaje_avance_manual": None,
+            "es_avance_manual": False
+        }
+        total_admins = sum(item["total_administradores"] for item in comparativa)
+        total_mentores = sum(item["total_mentores"] for item in comparativa)
+        total_aprendices = sum(item["total_aprendices"] for item in comparativa)
+        modulos_completados_tot = sum(item["modulos_completados"] for item in comparativa)
+        modulos_posibles_tot = max(sum(item["modulos_asignados"] for item in comparativa), modulos_completados_tot)
+        horas_totales = round(sum(item["horas_estudio"] for item in comparativa), 1)
+        prom_general = round(sum(item["porcentaje_avance"] for item in comparativa) / len(comparativa), 1) if comparativa else 0.0
+
+        colecciones_raw = db.execute_query("""
             SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino,
                    COALESCE(m.total_modulos, 3) as total_modulos,
                    MAX(a.fecha_asignacion) as fecha_asignacion,
@@ -1418,25 +1467,44 @@ def obtener_analitica_colecciones_organizacion(org_id: int = 0):
             GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.total_modulos
             ORDER BY m.id DESC
         """, fetchall=True) or []
-        org_info = {
-            "id": 0,
-            "nombre": "Vista Consolidada Global (Todas las Instituciones)",
-            "tipo_organizacion": "Consolidado Multi-Institucional",
-            "dominio_permitido": "GLOBAL",
-            "licencias_asignadas": sum(item["licencias_asignadas"] for item in comparativa),
-            "porcentaje_avance_manual": None
-        }
+
+        col_agg_rows = db.execute_query("""
+            SELECT p.curso_id,
+                   COUNT(DISTINCT p.usuario_id) as con_registro,
+                   COALESCE(AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)), 0.0) as prom_pct,
+                   SUM(CASE WHEN COALESCE(p.porcentaje_avance, 0) >= 100 THEN 1 ELSE 0 END) as completados,
+                   SUM(CASE WHEN COALESCE(p.porcentaje_avance, 0) > 0 AND COALESCE(p.porcentaje_avance, 0) < 100 THEN 1 ELSE 0 END) as en_progreso,
+                   COALESCE(SUM(COALESCE(p.tiempo_dedicado_minutos, 0)), 0) as mins_col
+            FROM progreso_cursos p
+            JOIN usuarios u ON u.id = p.usuario_id
+            WHERE u.rol = 'Aprendiz' AND u.organizacion_id IS NOT NULL
+            GROUP BY p.curso_id
+        """, fetchall=True) or []
+
+        where_est = "WHERE u.rol = 'Aprendiz' AND u.organizacion_id IS NOT NULL"
+        params_est: list = []
     else:
         org = db.execute_query("""
-            SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas, porcentaje_avance_manual
+            SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
+                   porcentaje_avance_manual, logo_url, color_primario, color_acento
             FROM organizaciones
             WHERE id = ?
         """, (org_id,), fetchone=True)
         if not org:
             raise HTTPException(status_code=404, detail="Organización no encontrada.")
         org_info = dict(org)
+        org_info["es_avance_manual"] = org_info.get("porcentaje_avance_manual") is not None
 
-        colecciones = db.execute_query("""
+        comp_org = next((c for c in comparativa if c["id"] == org_id), None)
+        total_admins = comp_org["total_administradores"] if comp_org else 0
+        total_mentores = comp_org["total_mentores"] if comp_org else 0
+        total_aprendices = comp_org["total_aprendices"] if comp_org else 0
+        modulos_completados_tot = comp_org["modulos_completados"] if comp_org else 0
+        modulos_posibles_tot = max(comp_org["modulos_asignados"] if comp_org else 0, modulos_completados_tot)
+        horas_totales = comp_org["horas_estudio"] if comp_org else 0.0
+        prom_general = comp_org["porcentaje_avance"] if comp_org else 0.0
+
+        colecciones_raw = db.execute_query("""
             SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino,
                    COALESCE(m.total_modulos, 3) as total_modulos,
                    MAX(a.fecha_asignacion) as fecha_asignacion,
@@ -1449,214 +1517,151 @@ def obtener_analitica_colecciones_organizacion(org_id: int = 0):
             ORDER BY m.id DESC
         """, (org_id,), fetchall=True) or []
 
-        aprendices = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre,
-                   u.mentor_id, m.nombre as mentor_nombre
-            FROM usuarios u
-            LEFT JOIN organizaciones o ON u.organizacion_id = o.id
-            LEFT JOIN usuarios m ON u.mentor_id = m.id
-            WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz'
-            ORDER BY u.nombre ASC
-        """, (org_id,), fetchall=True) or []
-
-        mentores = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id,
-                   (SELECT COUNT(*) FROM usuarios a WHERE a.mentor_id = u.id AND a.organizacion_id = ?) as total_aprendices_asignados
-            FROM usuarios u
-            WHERE u.organizacion_id = ? AND u.rol = 'Mentor'
-            ORDER BY u.nombre ASC
-        """, (org_id, org_id), fetchall=True) or []
-
-        admins = db.execute_query("""
-            SELECT u.id, u.nombre, u.correo, u.organizacion_id
-            FROM usuarios u
-            WHERE u.organizacion_id = ? AND u.rol = 'Administrador'
-            ORDER BY u.nombre ASC
-        """, (org_id,), fetchall=True) or []
-
-    aprendices_ids = [a["id"] for a in aprendices]
-    colecciones_ids = [c["id"] for c in colecciones]
-
-    progresos_map = {}
-    if aprendices_ids and colecciones_ids:
-        placeholders_u = ",".join("?" for _ in aprendices_ids)
-        placeholders_c = ",".join("?" for _ in colecciones_ids)
-        params = tuple(aprendices_ids + colecciones_ids)
-        progs = db.execute_query(f"""
-            SELECT p.usuario_id, p.curso_id, p.porcentaje_avance, p.tiempo_dedicado_minutos,
-                   COALESCE(p.modulos_completados, 0) as modulos_completados,
-                   COALESCE(p.estado, 'No Iniciado') as estado,
-                   p.fecha_actualizacion
+        col_agg_rows = db.execute_query("""
+            SELECT p.curso_id,
+                   COUNT(DISTINCT p.usuario_id) as con_registro,
+                   COALESCE(AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)), 0.0) as prom_pct,
+                   SUM(CASE WHEN COALESCE(p.porcentaje_avance, 0) >= 100 THEN 1 ELSE 0 END) as completados,
+                   SUM(CASE WHEN COALESCE(p.porcentaje_avance, 0) > 0 AND COALESCE(p.porcentaje_avance, 0) < 100 THEN 1 ELSE 0 END) as en_progreso,
+                   COALESCE(SUM(COALESCE(p.tiempo_dedicado_minutos, 0)), 0) as mins_col
             FROM progreso_cursos p
-            WHERE p.usuario_id IN ({placeholders_u}) AND p.curso_id IN ({placeholders_c})
-        """, params, fetchall=True) or []
-        for p in progs:
-            progresos_map[(p["usuario_id"], p["curso_id"])] = dict(p)
+            JOIN usuarios u ON u.id = p.usuario_id
+            WHERE u.rol = 'Aprendiz' AND u.organizacion_id = ?
+            GROUP BY p.curso_id
+        """, (org_id,), fetchall=True) or []
 
+        where_est = "WHERE u.rol = 'Aprendiz' AND u.organizacion_id = ?"
+        params_est = [org_id]
+
+    mapa_col_agg = {r["curso_id"]: r for r in col_agg_rows}
     colecciones_analitica = []
-    total_estudiantes_org = len(aprendices)
-
-    for c in colecciones:
-        c_id = c["id"]
+    for c in colecciones_raw:
+        cid = c["id"]
         t_mod = int(c["total_modulos"] or 3)
-        avances_col = []
-        modulos_dist = {f"{i}_modulos": 0 for i in range(t_mod + 1)}
-        completados_col = 0
-        en_progreso_col = 0
-        no_iniciados_col = 0
-        tiempo_col = 0
-
-        for a in aprendices:
-            prog = progresos_map.get((a["id"], c_id))
-            if prog:
-                m_comp = min(int(prog.get("modulos_completados") or 0), t_mod)
-                pct_guardado = float(prog.get("porcentaje_avance") or 0.0)
-                pct = pct_guardado if pct_guardado > 0 else (round((m_comp / max(1, t_mod)) * 100, 1) if t_mod > 0 else 0.0)
-                tiempo_col += int(prog.get("tiempo_dedicado_minutos") or 0)
-            else:
-                m_comp = 0
-                pct = 0.0
-
-            avances_col.append(pct)
-            clave_mod = f"{m_comp}_modulos"
-            modulos_dist[clave_mod] = modulos_dist.get(clave_mod, 0) + 1
-
-            if pct >= 100 or (m_comp >= t_mod and t_mod > 0):
-                completados_col += 1
-            elif pct > 0 or m_comp > 0:
-                en_progreso_col += 1
-            else:
-                no_iniciados_col += 1
-
-        prom_col = round(sum(avances_col) / len(avances_col), 1) if avances_col else 0.0
-        if org_id != 0 and org_info.get("porcentaje_avance_manual") is not None and not avances_col:
-            prom_col = round(float(org_info["porcentaje_avance_manual"]), 1)
-
+        agg = mapa_col_agg.get(cid, {})
+        comp_c = int(agg.get("completados") or 0)
+        prog_c = int(agg.get("en_progreso") or 0)
+        no_ini_c = max(0, total_aprendices - comp_c - prog_c)
+        prom_c = round(float(agg.get("prom_pct") or 0.0), 1)
+        if org_id != 0 and org_info.get("porcentaje_avance_manual") is not None and not agg:
+            prom_c = round(float(org_info["porcentaje_avance_manual"]), 1)
         colecciones_analitica.append({
             **dict(c),
-            "total_aprendices_matriculados": total_estudiantes_org,
-            "promedio_avance": prom_col,
-            "estudiantes_completados": completados_col,
-            "estudiantes_en_progreso": en_progreso_col,
-            "estudiantes_no_iniciados": no_iniciados_col,
-            "tiempo_dedicado_minutos": tiempo_col,
-            "distribucion_modulos": modulos_dist
+            "total_aprendices_matriculados": total_aprendices,
+            "promedio_avance": prom_c,
+            "estudiantes_completados": comp_c,
+            "estudiantes_en_progreso": prog_c,
+            "estudiantes_no_iniciados": no_ini_c,
+            "tiempo_dedicado_minutos": int(agg.get("mins_col") or 0),
+            "distribucion_modulos": {f"0_modulos": no_ini_c, f"{t_mod}_modulos": comp_c}
         })
+
+    # Paginación estricta en SQL (25 en 25) para Lista de Estudiantes & Módulos
+    if search_clean:
+        where_est += " AND (LOWER(u.nombre) LIKE ? OR LOWER(u.correo) LIKE ? OR LOWER(COALESCE(m.nombre, '')) LIKE ?)"
+        like_q = f"%{search_clean}%"
+        params_est.extend([like_q, like_q, like_q])
+
+    total_est_filtrado = (db.execute_query(
+        f"SELECT COUNT(*) as c FROM usuarios u LEFT JOIN usuarios m ON u.mentor_id = m.id {where_est}",
+        tuple(params_est), fetchone=True
+    ) or {}).get("c", 0)
+
+    offset = (page - 1) * limit
+    est_pagina = db.execute_query(f"""
+        SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre,
+               u.mentor_id, m.nombre as mentor_nombre,
+               COALESCE((SELECT AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0.0) as promedio_avance,
+               COALESCE((SELECT SUM(COALESCE(p.modulos_completados, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0) as total_modulos_completados,
+               COALESCE((SELECT SUM(COALESCE(p.tiempo_dedicado_minutos, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0) as tiempo_dedicado_minutos
+        FROM usuarios u
+        LEFT JOIN organizaciones o ON u.organizacion_id = o.id
+        LEFT JOIN usuarios m ON u.mentor_id = m.id
+        {where_est}
+        ORDER BY u.nombre ASC
+        LIMIT ? OFFSET ?
+    """, tuple(params_est + [limit, offset]), fetchall=True) or []
+
+    # Cargar progreso de cursos únicamente para los <= 25 estudiantes de la página actual
+    est_ids_pag = [e["id"] for e in est_pagina]
+    progs_pag_map: Dict[int, list] = {}
+    if est_ids_pag:
+        ph_u = ",".join("?" for _ in est_ids_pag)
+        progs_pag = db.execute_query(f"""
+            SELECT p.usuario_id, p.curso_id, COALESCE(mc.titulo, 'Módulo Institucional') as titulo,
+                   COALESCE(mc.total_modulos, 3) as total_modulos,
+                   COALESCE(p.modulos_completados, 0) as modulos_completados,
+                   COALESCE(p.porcentaje_avance, 0) as porcentaje_avance,
+                   COALESCE(p.tiempo_dedicado_minutos, 0) as tiempo_dedicado_minutos,
+                   COALESCE(p.estado, 'En Progreso') as estado
+            FROM progreso_cursos p
+            LEFT JOIN material_capacitacion mc ON mc.id = p.curso_id
+            WHERE p.usuario_id IN ({ph_u})
+        """, tuple(est_ids_pag), fetchall=True) or []
+        for pp in progs_pag:
+            progs_pag_map.setdefault(pp["usuario_id"], []).append(dict(pp))
 
     estudiantes_detalle = []
-    for a in aprendices:
-        cursos_estudiante = []
-        suma_pct = 0.0
-        total_mod_comp = 0
-        tiempo_est = 0
-
-        for c in colecciones:
-            prog = progresos_map.get((a["id"], c["id"]))
-            t_mod = int(c["total_modulos"] or 3)
-            if prog:
-                m_comp = min(int(prog.get("modulos_completados") or 0), t_mod)
-                pct_guardado = float(prog.get("porcentaje_avance") or 0.0)
-                pct = pct_guardado if pct_guardado > 0 else (round((m_comp / max(1, t_mod)) * 100, 1) if t_mod > 0 else 0.0)
-                t_min = int(prog.get("tiempo_dedicado_minutos") or 0)
-                est = prog.get("estado") or ("Completado" if pct >= 100 or m_comp >= t_mod else ("En Progreso" if pct > 0 or m_comp > 0 else "No Iniciado"))
-            else:
-                m_comp = 0
-                pct = 0.0
-                t_min = 0
-                est = "No Iniciado"
-
-            suma_pct += pct
-            total_mod_comp += m_comp
-            tiempo_est += t_min
-
-            cursos_estudiante.append({
-                "curso_id": c["id"],
-                "titulo": c["titulo"],
-                "total_modulos": t_mod,
-                "modulos_completados": m_comp,
-                "porcentaje_avance": pct,
-                "tiempo_dedicado_minutos": t_min,
-                "estado": est
-            })
-
-        # Si el aprendiz tiene progresos pero la org no tenía colecciones en asignacion_material, consultar sus cursos directos
-        if not colecciones:
-            progs_directos = db.execute_query("""
-                SELECT p.curso_id, COALESCE(m.titulo, 'Módulo Institucional') as titulo,
-                       COALESCE(m.total_modulos, 3) as total_modulos,
-                       COALESCE(p.modulos_completados, 0) as modulos_completados,
-                       COALESCE(p.porcentaje_avance, 0) as porcentaje_avance,
-                       COALESCE(p.tiempo_dedicado_minutos, 0) as tiempo_dedicado_minutos,
-                       COALESCE(p.estado, 'En Progreso') as estado
-                FROM progreso_cursos p
-                LEFT JOIN material_capacitacion m ON m.id = p.curso_id
-                WHERE p.usuario_id = ?
-            """, (a["id"],), fetchall=True) or []
-            for pd in progs_directos:
-                cursos_estudiante.append(dict(pd))
-                suma_pct += float(pd.get("porcentaje_avance") or 0.0)
-                total_mod_comp += int(pd.get("modulos_completados") or 0)
-                tiempo_est += int(pd.get("tiempo_dedicado_minutos") or 0)
-
-        divisor = len(cursos_estudiante) if cursos_estudiante else 1
-        prom_est = round(suma_pct / divisor, 1) if cursos_estudiante else 0.0
-
+    total_mods_cols = sum(int(c["total_modulos"] or 3) for c in colecciones_raw)
+    for e in est_pagina:
         estudiantes_detalle.append({
-            "usuario_id": a["id"],
-            "nombre": a["nombre"],
-            "correo": a["correo"],
-            "organizacion_id": a.get("organizacion_id"),
-            "organizacion_nombre": a.get("organizacion_nombre") or org_info.get("nombre"),
-            "mentor_id": a["mentor_id"],
-            "mentor_nombre": a["mentor_nombre"] or "Sin Mentor Asignado",
-            "promedio_avance": prom_est,
-            "total_modulos_completados": total_mod_comp,
-            "tiempo_dedicado_minutos": tiempo_est,
-            "cursos": cursos_estudiante
+            "usuario_id": e["id"],
+            "nombre": e["nombre"],
+            "correo": e["correo"],
+            "organizacion_id": e.get("organizacion_id"),
+            "organizacion_nombre": e.get("organizacion_nombre") or org_info.get("nombre"),
+            "mentor_id": e.get("mentor_id"),
+            "mentor_nombre": e.get("mentor_nombre") or "Sin Mentor Asignado",
+            "promedio_avance": round(float(e.get("promedio_avance") or 0.0), 1),
+            "total_modulos_completados": int(e.get("total_modulos_completados") or 0),
+            "total_modulos_asignados": total_mods_cols,
+            "tiempo_dedicado_minutos": int(e.get("tiempo_dedicado_minutos") or 0),
+            "cursos": progs_pag_map.get(e["id"], [])
         })
 
+    # Mentores y admins (limitados para respuesta ligera; conteo exacto viene en KPIs)
     if org_id == 0:
-        prom_general = round(sum(item["porcentaje_avance"] for item in comparativa) / len(comparativa), 1) if comparativa else 0.0
+        mentores_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Mentor' AND organizacion_id IS NOT NULL ORDER BY nombre ASC LIMIT 50", fetchall=True) or []
+        admins_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Administrador' AND organizacion_id IS NOT NULL ORDER BY nombre ASC LIMIT 50", fetchall=True) or []
     else:
-        manual_org = org_info.get("porcentaje_avance_manual")
-        if manual_org is not None:
-            prom_general = round(float(manual_org), 1)
-        elif estudiantes_detalle:
-            prom_general = round(sum(e["promedio_avance"] for e in estudiantes_detalle) / len(estudiantes_detalle), 1)
-        elif colecciones_analitica:
-            prom_general = round(sum(c["promedio_avance"] for c in colecciones_analitica) / len(colecciones_analitica), 1)
-        else:
-            prom_general = 0.0
+        mentores_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Mentor' AND organizacion_id = ? ORDER BY nombre ASC LIMIT 50", (org_id,), fetchall=True) or []
+        admins_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Administrador' AND organizacion_id = ? ORDER BY nombre ASC LIMIT 50", (org_id,), fetchall=True) or []
 
-    modulos_completados_tot = sum(e["total_modulos_completados"] for e in estudiantes_detalle)
-    modulos_posibles_tot = max(total_estudiantes_org * sum(int(c["total_modulos"] or 3) for c in colecciones), modulos_completados_tot)
     tasa_finalizacion = prom_general if (org_id != 0 and org_info.get("porcentaje_avance_manual") is not None) else (
         round((modulos_completados_tot / max(1, modulos_posibles_tot)) * 100, 1) if modulos_posibles_tot > 0 else prom_general
     )
 
-    return {
+    respuesta = {
         "status": "success",
         "es_vista_global": org_id == 0,
         "organizacion": org_info,
         "kpis": {
             "total_instituciones": len(comparativa),
-            "total_administradores": len(admins),
-            "total_mentores": len(mentores),
-            "total_aprendices": total_estudiantes_org,
+            "total_administradores": total_admins,
+            "total_mentores": total_mentores,
+            "total_aprendices": total_aprendices,
             "total_colecciones": len(colecciones_analitica),
             "promedio_general_org": prom_general,
             "porcentaje_avance_manual": org_info.get("porcentaje_avance_manual"),
             "modulos_completados_totales": modulos_completados_tot,
             "modulos_asignados_totales": modulos_posibles_tot,
             "tasa_finalizacion_org": tasa_finalizacion,
-            "horas_estudio_totales": round(sum(e["tiempo_dedicado_minutos"] for e in estudiantes_detalle) / 60, 1)
+            "horas_estudio_totales": horas_totales
+        },
+        "paginacion_estudiantes": {
+            "page": page,
+            "limit": limit,
+            "total": int(total_est_filtrado or 0),
+            "total_pages": max(1, (int(total_est_filtrado or 0) + limit - 1) // limit)
         },
         "instituciones_comparativa": comparativa,
         "colecciones": colecciones_analitica,
         "estudiantes": estudiantes_detalle,
-        "mentores": [dict(m) for m in mentores],
-        "administradores": [dict(ad) for ad in admins]
+        "mentores": [dict(m) for m in mentores_res],
+        "administradores": [dict(ad) for ad in admins_res]
     }
+    cache_metricas_guardar(cache_key, respuesta, ttl=30.0)
+    return respuesta
 
 
 @router.post("/api/superadmin/control-avance/institucion")

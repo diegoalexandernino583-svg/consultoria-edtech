@@ -218,11 +218,24 @@ def _verificar_emergency_bypass(es_superadmin: bool, bypass_key: Optional[str]) 
     return secrets.compare_digest(str(bypass_key).strip(), env_key)
 
 
-def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, Any]], es_superadmin: bool, es_bodega: bool) -> Dict[str, Any]:
+def _despachar_correo_2fa_bg(correo_canonico: str, nombre_u: str, codigo: str, expira_ts: float, asunto: str, cuerpo_texto: str, cuerpo_html: str):
+    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+    try:
+        db.execute_query(
+            """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
+               VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
+            (correo_canonico, nombre_u, codigo, expira_ts, 1 if enviado else 0),
+            commit=True
+        )
+        replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
+    except Exception as e_q:
+        print(f">> [2FA-LOGIN-LOG] Aviso sincronizando cola 2FA en Azure SQL: {e_q}", flush=True)
+
+
+def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, Any]], es_superadmin: bool, es_bodega: bool, background_tasks: Optional[BackgroundTasks] = None) -> Dict[str, Any]:
     correo_canonico = "alexander.nino.583@gmail.com" if es_superadmin else ("diego.alexander.nino.583@hotmail.com" if es_bodega else correo_destino)
     nombre_u = (user.get("nombre") if user else None) or ("Diego Alexander Niño Niño" if es_superadmin else ("Diego Alexander Niño" if es_bodega else "Usuario"))
     rol_u = "Super Administrador" if es_superadmin else ("Administrador Institucional Legal" if es_bodega else ((user.get("rol") if user else None) or "Integrante"))
-    inst_u = "Gobernanza Global Multi-Tenant" if es_superadmin else ("Administrador Institucional Legal" if es_bodega else ((user.get("institucion_nombre") if user else None) or "Plataforma Global EdTech"))
     org_id_u = None if (es_superadmin or es_bodega) else (user.get("organizacion_id") if user else None)
 
     codigo = generar_codigo_6_digitos()
@@ -234,43 +247,35 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
 
     cfg_smtp = obtener_config_smtp()
     remitente_smtp = cfg_smtp["email"]
-    asunto = f"🛡️ [{codigo}] Código de Verificación 2FA · Consultoría EdTech"
+    smtp_configurado = bool(cfg_smtp.get("password"))
+    asunto = f"🛡️ [{codigo}] Código de Seguridad 2FA · Consultoría Education Technology"
     cuerpo_texto = (
         f"Hola {nombre_u},\n\n"
         f"Tu código de verificación de doble factor (2FA) de 6 dígitos para iniciar sesión es: {codigo}\n\n"
         f"Este código expira en 10 minutos y es de un solo uso.\n"
-        f"Enviado desde: {remitente_smtp}"
+        f"Consultoría Education Technology — Centro de Seguridad ({remitente_smtp})"
     )
     cuerpo_html = generar_html_correo_2fa(
         nombre=nombre_u,
         codigo=codigo,
         rol=rol_u,
         correo=correo_canonico,
-        institucion_nombre=inst_u,
+        institucion_nombre="Consultoría Education Technology",
         organizacion_id=org_id_u
     )
 
-    print(f">> [2FA-LOGIN-LOG] Generado código 2FA (10 min) para {correo_canonico} | enviando desde {remitente_smtp}", flush=True)
-    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
-    try:
-        db.execute_query(
-            """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
-               VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
-            (correo_canonico, nombre_u, codigo, expira.timestamp(), 1 if enviado else 0),
-            commit=True
-        )
-        replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
-    except Exception as e_q:
-        print(f">> [2FA-LOGIN-LOG] Aviso sincronizando cola 2FA en Azure SQL: {e_q}", flush=True)
+    print(f">> [2FA-LOGIN-LOG] Generado código 2FA (10 min) para {correo_canonico} | despacho asíncrono desde {remitente_smtp}", flush=True)
+    if background_tasks is not None:
+        background_tasks.add_task(_despachar_correo_2fa_bg, correo_canonico, nombre_u, codigo, expira.timestamp(), asunto, cuerpo_texto, cuerpo_html)
+    else:
+        threading.Thread(
+            target=_despachar_correo_2fa_bg,
+            args=(correo_canonico, nombre_u, codigo, expira.timestamp(), asunto, cuerpo_texto, cuerpo_html),
+            daemon=True,
+        ).start()
 
     _registrar_envio_codigo(correo_canonico, proposito="2fa")
-    err_smtp = (globals().get("ultimo_error_smtp") or "").strip()
-    if not enviado:
-        cfg_chk = obtener_config_smtp()
-        if not cfg_chk.get("password"):
-            err_smtp = "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
-        elif not err_smtp:
-            err_smtp = "No se pudo entregar el correo vía SMTP. Revisa los logs del servidor."
+    err_smtp = None if smtp_configurado else "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
     return {
         "status": "2fa_required",
         "requiere_2fa": True,
@@ -278,12 +283,13 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         "remitente": remitente_smtp,
         "expira_minutos": 10,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": bool(enviado),
-        "smtp_error": err_smtp if not enviado else None,
+        "correo_enviado": smtp_configurado,
+        "envio_asincrono": True,
+        "smtp_error": err_smtp,
         "mensaje": (
-            f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde {remitente_smtp}. Válido por 10 minutos."
-            if enviado else
-            f"Código generado, pero el envío SMTP reportó un problema: {err_smtp}"
+            f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde Consultoría Education Technology ({remitente_smtp}). Válido por 10 minutos."
+            if smtp_configurado else
+            f"Código generado, pero falta configurar SMTP_PASSWORD en el servidor: {err_smtp}"
         )
     }
 
@@ -422,7 +428,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
 @router.post("/api/auth/login")
 @router.post("/api/auth/iniciar-login")
 @router.post("/api/auth/iniciar-sesion")
-async def iniciar_login(data: Any = None, request: Request = None):
+async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, request: Request = None):
     """Paso 1 de Login blindado: valida usuario/clave en BD, bloquea al 5to fallo por correo/IP y emite código 2FA de 6 dígitos (10 min)."""
     correo_raw = ""
     pwd_raw = ""
@@ -478,8 +484,8 @@ async def iniciar_login(data: Any = None, request: Request = None):
         registrar_movimiento("alexander.nino.583@gmail.com", "Seguridad", "Emergency_Bypass_Login", "EXITO", f"IP={client_ip}")
         return _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
 
-    # 4. NO emitir token aún: generar código 2FA criptográfico (6 dígitos, 10 min) y enviarlo desde alexander.nino.583@gmail.com
-    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega)
+    # 4. NO emitir token aún: generar código 2FA criptográfico (6 dígitos, 10 min) y enviarlo asíncronamente (<200ms)
+    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega, background_tasks=background_tasks)
 
 
 @router.post("/api/auth/verificar-2fa")
@@ -568,8 +574,8 @@ async def cerrar_sesion_actividad(data: Any = None, request: Request = None):
 
 @router.post("/api/auth/reenviar-2fa")
 @router.post("/api/auth/reenviar-codigo")
-async def reenviar_codigo_2fa_login(data: Any = None, request: Request = None):
-    """Reenvía un nuevo código 2FA de 6 dígitos invalidando el anterior, con cooldown anti-spam de 60 segundos."""
+async def reenviar_codigo_2fa_login(background_tasks: BackgroundTasks, data: Any = None, request: Request = None):
+    """Reenvía un nuevo código 2FA de 6 dígitos en segundo plano invalidando el anterior, con cooldown anti-spam de 60 segundos."""
     correo_raw = ""
     if isinstance(data, dict):
         correo_raw = data.get("email") or data.get("correo") or ""
@@ -597,7 +603,7 @@ async def reenviar_codigo_2fa_login(data: Any = None, request: Request = None):
         )
 
     _verificar_cooldown_reenvio(correo_consulta_bd, proposito="2fa")
-    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega)
+    return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega, background_tasks=background_tasks)
 
 
 @router.get("/api/auth/validar-sesion")
@@ -746,12 +752,11 @@ def pulso_tiempo_real(usuario_id: int = Query(...), rol_actual: str = Query(...)
 @router.post("/api/auth/solicitar-recuperacion")
 @router.post("/api/auth/forgot-password")
 @router.post("/forgot-password")
-def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, request: Request = None):
+def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks: BackgroundTasks, request: Request = None):
     correo_limpio = datos.correo.strip().lower()
     client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
     print(f">> [RECUPERACION-LOG] Solicitud recibida para recuperar contraseña de: {correo_limpio} (IP: {client_ip})", flush=True)
 
-    # 0. Verificar bloqueo temporal aislado (15 min) para este correo/IP
     _verificar_bloqueo_usuario(correo_limpio, client_ip)
 
     user = esta_correo_registrado_en_programa(correo_limpio)
@@ -764,72 +769,57 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, request: Request
         )
 
     correo_canonico = (user.get("correo") or correo_limpio).strip().lower()
-
-    # Cooldown anti-spam de 60 segundos en reenvíos de recuperación
     _verificar_cooldown_reenvio(correo_canonico, proposito="recuperacion")
 
     codigo = generar_codigo_6_digitos()
     ahora = datetime.now()
     expira = ahora + timedelta(minutes=10)
-    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_limpio} (canónico: {correo_canonico}, expira 10 min): {codigo}", flush=True)
+    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_canonico} (expira 10 min): {codigo}", flush=True)
     guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
     if correo_canonico != correo_limpio:
         codigos_recuperacion[correo_limpio] = {"codigo": codigo, "expira": expira}
 
     cfg_smtp = obtener_config_smtp()
     remitente_smtp = cfg_smtp["email"]
-    asunto = f"🔑 [{codigo}] Código de Recuperación de Contraseña · Consultoría EdTech"
+    smtp_configurado = bool(cfg_smtp.get("password"))
+    asunto = f"🔑 [{codigo}] Código de Recuperación · Consultoría Education Technology"
     cuerpo_texto = (
         f"Hola {user['nombre']},\n\n"
         f"Hemos recibido una solicitud para restablecer tu contraseña.\n"
         f"Tu código de recuperación de 6 dígitos es: {codigo}\n\n"
         f"Ingresa este código en la plataforma para definir tu nueva contraseña. Válido por 10 minutos.\n"
-        f"Enviado desde: {remitente_smtp}"
+        f"Consultoría Education Technology — Centro de Seguridad ({remitente_smtp})"
     )
     cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=10)
 
-    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
-    try:
-        db.execute_query(
-            """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
-               VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
-            (correo_canonico, user.get("nombre") or "Usuario", codigo, expira.timestamp(), 1 if enviado else 0),
-            commit=True
-        )
-        replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
-    except Exception as e_q:
-        print(f">> [RECUPERACION-LOG] Aviso sincronizando cola_correos_recuperacion: {e_q}", flush=True)
-
+    background_tasks.add_task(
+        _despachar_correo_2fa_bg,
+        correo_canonico,
+        user.get("nombre") or "Usuario",
+        codigo,
+        expira.timestamp(),
+        asunto,
+        cuerpo_texto,
+        cuerpo_html
+    )
     _registrar_envio_codigo(correo_canonico, proposito="recuperacion")
+    registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "ENCOLADO_ASYNC", f"Código 2FA despachado a {correo_canonico}")
 
-    if enviado:
-        registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "EXITO", f"Código enviado a {correo_canonico}")
-        print(f">> [RECUPERACION-LOG] ÉXITO: Código {codigo} enviado desde {remitente_smtp} hacia {correo_canonico}", flush=True)
-    else:
-        registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "PENDIENTE_PUENTE", f"Encolado en Azure SQL ({ultimo_error_smtp})")
-        print(f">> [RECUPERACION-LOG] Encolado en puente Azure SQL para {correo_canonico} (Motivo directo: {ultimo_error_smtp})", flush=True)
-
-    err_smtp_rec = (globals().get("ultimo_error_smtp") or "").strip()
-    if not enviado:
-        cfg_chk_r = obtener_config_smtp()
-        if not cfg_chk_r.get("password"):
-            err_smtp_rec = "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
-        elif not err_smtp_rec:
-            err_smtp_rec = "No se pudo entregar el correo vía SMTP. Revisa los logs del servidor."
-
+    err_smtp_rec = None if smtp_configurado else "SMTP_PASSWORD no está configurada en el servidor (Render / .env)."
     return {
         "status": "success",
         "mensaje": (
-            f"Código de recuperación de 6 dígitos enviado exitosamente a tu correo ({correo_canonico}) desde {remitente_smtp}. Válido por 10 minutos."
-            if enviado else
-            f"Código generado, pero el envío SMTP reportó un problema: {err_smtp_rec}"
+            f"Código de recuperación de 6 dígitos enviado a tu correo ({correo_canonico}) desde Consultoría Education Technology ({remitente_smtp}). Válido por 10 minutos."
+            if smtp_configurado else
+            f"Código generado, pero falta configurar SMTP_PASSWORD: {err_smtp_rec}"
         ),
         "correo": correo_canonico,
         "remitente": remitente_smtp,
         "expira_minutos": 10,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": bool(enviado),
-        "smtp_error": err_smtp_rec if not enviado else None
+        "correo_enviado": smtp_configurado,
+        "envio_asincrono": True,
+        "smtp_error": err_smtp_rec
     }
 
 

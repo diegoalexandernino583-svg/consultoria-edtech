@@ -60,6 +60,7 @@ from openpyxl.chart import BarChart, PieChart, Reference
 import bcrypt
 
 import pyodbc
+pyodbc.pooling = True
 
 from dotenv import load_dotenv
 
@@ -125,6 +126,7 @@ def obtener_config_smtp() -> Dict[str, Any]:
         or os.getenv("CORREO_APP")
         or "alexander.nino.583@gmail.com"
     ).strip()
+    username = (os.getenv("SMTP_USERNAME") or email).strip()
     password = (
         os.getenv("SMTP_PASSWORD")
         or os.getenv("EMAIL_PASS")
@@ -136,9 +138,38 @@ def obtener_config_smtp() -> Dict[str, Any]:
         "server": server,
         "port": port,
         "email": email,
+        "username": username,
         "password": password,
         "alert_email": alert_email,
     }
+
+
+# Caché inteligente en memoria (TTL 30s) con invalidación inmediata ante cualquier escritura
+_cache_metricas_mem: Dict[str, Dict[str, Any]] = {}
+_lock_cache_metricas = threading.Lock()
+
+
+def cache_metricas_obtener(clave: str):
+    ahora = time.time()
+    with _lock_cache_metricas:
+        item = _cache_metricas_mem.get(clave)
+        if item and item["expira"] > ahora:
+            return item["valor"]
+        if item:
+            _cache_metricas_mem.pop(clave, None)
+    return None
+
+
+def cache_metricas_guardar(clave: str, valor: Any, ttl: float = 30.0):
+    with _lock_cache_metricas:
+        if len(_cache_metricas_mem) > 200:
+            _cache_metricas_mem.clear()
+        _cache_metricas_mem[clave] = {"valor": valor, "expira": time.time() + ttl}
+
+
+def invalidar_cache_metricas():
+    with _lock_cache_metricas:
+        _cache_metricas_mem.clear()
 
 
 _cfg_smtp_inicial = obtener_config_smtp()
@@ -441,6 +472,7 @@ RE_TABLA_ESCRITURA = re.compile(
 TABLAS_SIN_PULSO = {"logs_acceso", "ips_bloqueadas", "incidentes_seguridad", "codigos_2fa_persistentes"}
 
 def notificar_escritura(sql: str):
+    invalidar_cache_metricas()
     """Se invoca tras cada escritura: sube el contador de versión, marca la tabla para réplica a Azure y sincroniza usuarios entre nodos"""
     m = RE_TABLA_ESCRITURA.match(sql or "")
     tabla = m.group(1).lower() if m else None
@@ -2055,6 +2087,7 @@ try:
             conn_az.close()
         except Exception as e_az_norm:
             print(f">> [AZURE-SUPERADMIN-NORM] Aviso: {e_az_norm}")
+
     for canonical_mail, canonical_rol, canonical_name in [
         ("alexander.nino.583@gmail.com", "Super Administrador", "Diego Alexander Niño Niño"),
         ("diego.alexander.nino.583@hotmail.com", "BODEGA_LEGAL", "Diego Alexander Niño"),
@@ -2087,6 +2120,138 @@ try:
 except Exception as _e_hid:
     print(f">> [INIT] Aviso hidratando desde Azure SQL: {_e_hid}")
 replicador_azure.iniciar()
+
+
+def crear_indices_y_vistas_ejecutivas():
+    """Crea índices no agrupados en Azure SQL/SQLite y las 4 Vistas Ejecutivas legibles en español en ConsultoriaDB."""
+    # 1. Índices locales SQLite (instantáneos, respetando conexión administrada por db)
+    for idx_sql in [
+        "CREATE INDEX IF NOT EXISTS idx_usr_org_rol ON usuarios(organizacion_id, rol);",
+        "CREATE INDEX IF NOT EXISTS idx_usr_mentor ON usuarios(mentor_id);",
+        "CREATE INDEX IF NOT EXISTS idx_usr_correo ON usuarios(correo);",
+        "CREATE INDEX IF NOT EXISTS idx_prog_usr_curso ON progreso_cursos(usuario_id, curso_id);",
+        "CREATE INDEX IF NOT EXISTS idx_asig_org_mat ON asignacion_material(organizacion_id, material_id);",
+        "CREATE INDEX IF NOT EXISTS idx_act_usr_org ON registro_actividad_tiempo(usuario_id, organizacion_id);",
+        "CREATE INDEX IF NOT EXISTS idx_quiz_usr_org ON quizzes_evaluativos(usuario_id, organizacion_id);",
+    ]:
+        try:
+            db.execute_query(idx_sql, commit=True)
+        except Exception:
+            pass
+
+    # 2. Índices no agrupados y 4 Vistas Ejecutivas en Azure SQL (ConsultoriaDB)
+    if not db.use_azure:
+        return
+    try:
+        conn_az = pyodbc.connect(AZURE_CONN_STR, timeout=10)
+        cur_az = conn_az.cursor()
+
+        indices_azure = [
+            ("IX_usuarios_organizacion_rol", "usuarios", "(organizacion_id, rol)"),
+            ("IX_usuarios_mentor_id", "usuarios", "(mentor_id)"),
+            ("IX_usuarios_correo", "usuarios", "(correo)"),
+            ("IX_progreso_cursos_usuario_curso", "progreso_cursos", "(usuario_id, curso_id)"),
+            ("IX_asignacion_material_org_mat", "asignacion_material", "(organizacion_id, material_id)"),
+            ("IX_reg_act_tiempo_usuario_org", "registro_actividad_tiempo", "(usuario_id, organizacion_id)"),
+            ("IX_quizzes_eval_usuario_org", "quizzes_evaluativos", "(usuario_id, organizacion_id)"),
+        ]
+        for idx_name, tbl_name, cols_sql in indices_azure:
+            try:
+                cur_az.execute(f"""
+                    IF OBJECT_ID(N'dbo.{tbl_name}', N'U') IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'{idx_name}' AND object_id = OBJECT_ID(N'dbo.{tbl_name}'))
+                    BEGIN
+                        CREATE NONCLUSTERED INDEX [{idx_name}] ON dbo.[{tbl_name}] {cols_sql};
+                    END
+                """)
+            except Exception as e_idx:
+                print(f">> [AZURE-INDEX-WARN] {idx_name}: {e_idx}")
+
+        vistas_azure = [
+            """CREATE OR ALTER VIEW dbo.vw_01_Instituciones_Consolidado AS
+               SELECT
+                   o.nombre AS Institucion,
+                   COALESCE(o.tipo_organizacion, 'Institución') AS Tipo_Institucion,
+                   COALESCE(o.licencias_asignadas, 500) AS Cupos_Licencias,
+                   SUM(CASE WHEN u.rol = 'Administrador' THEN 1 ELSE 0 END) AS Total_Administradores,
+                   SUM(CASE WHEN u.rol = 'Mentor' THEN 1 ELSE 0 END) AS Total_Mentores,
+                   SUM(CASE WHEN u.rol = 'Aprendiz' THEN 1 ELSE 0 END) AS Total_Aprendices,
+                   COALESCE((SELECT SUM(COALESCE(p.modulos_completados, 0))
+                             FROM dbo.progreso_cursos p
+                             INNER JOIN dbo.usuarios ua ON ua.id = p.usuario_id
+                             WHERE ua.organizacion_id = o.id AND ua.rol = 'Aprendiz'), 0) AS Modulos_Completados,
+                   COALESCE(o.porcentaje_avance_manual,
+                       ROUND(COALESCE((SELECT AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS FLOAT))
+                                       FROM dbo.progreso_cursos p
+                                       INNER JOIN dbo.usuarios ua ON ua.id = p.usuario_id
+                                       WHERE ua.organizacion_id = o.id AND ua.rol = 'Aprendiz'), 0.0), 1)
+                   ) AS Porcentaje_Avance_Real
+               FROM dbo.organizaciones o
+               LEFT JOIN dbo.usuarios u ON u.organizacion_id = o.id
+               GROUP BY o.id, o.nombre, o.tipo_organizacion, o.licencias_asignadas, o.porcentaje_avance_manual""",
+            """CREATE OR ALTER VIEW dbo.vw_02_Directorio_Institucional_Completo AS
+               SELECT
+                   COALESCE(o.nombre, 'Plataforma Global') AS Institucion,
+                   u.nombre AS Nombre_Completo,
+                   u.correo AS Correo_Electronico,
+                   CASE
+                       WHEN UPPER(COALESCE(u.rol, '')) LIKE '%ADMIN%' AND UPPER(COALESCE(u.rol, '')) NOT LIKE '%SUPER%' THEN 'Administrador'
+                       WHEN UPPER(COALESCE(u.rol, '')) LIKE '%MENTOR%' OR UPPER(COALESCE(u.rol, '')) LIKE '%DOCENT%' THEN 'Mentor'
+                       WHEN UPPER(COALESCE(u.rol, '')) LIKE '%SUPER%' THEN 'Super Administrador'
+                       ELSE 'Aprendiz'
+                   END AS Cargo,
+                   COALESCE(m.nombre, 'Sin Mentor Asignado') AS Mentor_Asignado,
+                   COALESCE(m.correo, '-') AS Correo_Mentor,
+                   'Activo' AS Estado
+               FROM dbo.usuarios u
+               LEFT JOIN dbo.organizaciones o ON o.id = u.organizacion_id
+               LEFT JOIN dbo.usuarios m ON m.id = u.mentor_id
+               WHERE UPPER(COALESCE(u.rol, '')) NOT IN ('BODEGA_LEGAL', 'BODEGA LEGAL')""",
+            """CREATE OR ALTER VIEW dbo.vw_03_Progreso_Academico_Detallado AS
+               SELECT
+                   COALESCE(o.nombre, 'Sin Institución') AS Institucion,
+                   u.nombre AS Aprendiz,
+                   u.correo AS Correo_Aprendiz,
+                   COALESCE(m.nombre, 'Sin Mentor') AS Mentor_Responsable,
+                   COALESCE(mc.titulo, 'Colección Institucional') AS Coleccion_Asignada,
+                   COALESCE(p.modulos_completados, 0) AS Modulos_Hechos,
+                   ROUND(CAST(COALESCE(p.porcentaje_avance, 0) AS FLOAT), 1) AS Porcentaje_Avance,
+                   ROUND(COALESCE((SELECT AVG(CAST(q.calificacion AS FLOAT))
+                                   FROM dbo.quizzes_evaluativos q
+                                   WHERE q.usuario_id = u.id), 0.0), 1) AS Calificacion_Promedio_Quizzes
+               FROM dbo.usuarios u
+               LEFT JOIN dbo.organizaciones o ON o.id = u.organizacion_id
+               LEFT JOIN dbo.usuarios m ON m.id = u.mentor_id
+               LEFT JOIN dbo.progreso_cursos p ON p.usuario_id = u.id
+               LEFT JOIN dbo.material_capacitacion mc ON mc.id = p.curso_id
+               WHERE u.rol = 'Aprendiz'""",
+            """CREATE OR ALTER VIEW dbo.vw_04_Auditoria_Accesos_Tiempos AS
+               SELECT
+                   COALESCE(o.nombre, 'Plataforma Global') AS Institucion,
+                   COALESCE(u.nombre, r.correo) AS Usuario,
+                   COALESCE(r.rol, u.rol, 'Integrante') AS Rol,
+                   r.hora_entrada AS Fecha_Hora_Ingreso,
+                   r.hora_salida AS Fecha_Hora_Salida,
+                   ROUND(CAST(COALESCE(r.duracion_minutos, 0) AS FLOAT), 1) AS Minutos_Totales_Plataforma,
+                   COALESCE(r.detalle, r.tipo_evento) AS Ultima_Accion_Realizada
+               FROM dbo.registro_actividad_tiempo r
+               LEFT JOIN dbo.usuarios u ON u.id = r.usuario_id
+               LEFT JOIN dbo.organizaciones o ON o.id = COALESCE(r.organizacion_id, u.organizacion_id)"""
+        ]
+        for v_sql in vistas_azure:
+            try:
+                cur_az.execute(v_sql)
+            except Exception as e_v:
+                print(f">> [AZURE-VIEW-WARN] {e_v}")
+
+        conn_az.commit()
+        conn_az.close()
+        print(">> [AZURE-PERF] Índices no agrupados y 4 Vistas Ejecutivas (vw_01..vw_04) verificados en ConsultoriaDB.", flush=True)
+    except Exception as e_az_pv:
+        print(f">> [AZURE-PERF-WARN] {e_az_pv}")
+
+
+threading.Thread(target=crear_indices_y_vistas_ejecutivas, daemon=True).start()
 
 def registrar_en_historial_integrantes(
     nombre: str, 
@@ -2466,144 +2631,69 @@ def crear_snapshot_boveda_legal(
         print(f">> [BOVEDA-SNAPSHOT] Error creando copia de seguridad legal: {e}")
         return None
 
-def generar_html_correo_2fa(nombre: str, codigo: str, rol: str = "Integrante Institucional", correo: str = "", institucion_nombre: str = "Plataforma Consultoría EdTech", organizacion_id: Optional[int] = None) -> str:
-    """Plantilla ejecutiva de alta gama para el código de verificación 2FA de 6 dígitos que incluye bienvenida por nombre, cargo (rol), ID de institución e institución"""
+def generar_html_correo_2fa(nombre: str, codigo: str, rol: str = "Integrante Institucional", correo: str = "", institucion_nombre: str = "Consultoría Education Technology", organizacion_id: Optional[int] = None) -> str:
+    """Plantilla HTML oficial de Consultoría Education Technology — Centro de Seguridad para códigos 2FA (10 min)."""
     nombre_seguro = html.escape((nombre or "Usuario").strip())
     rol_seguro = html.escape((rol or "Integrante Institucional").strip())
     correo_seguro = html.escape((correo or "").strip())
-    institucion_segura = html.escape((institucion_nombre or "Plataforma Consultoría EdTech").strip())
-    org_id_txt = f" (ID: {organizacion_id})" if organizacion_id else ""
     codigo_limpio = str(codigo).strip()
     fecha_str = datetime.now().strftime("%d/%m/%Y · %H:%M:%S")
 
-    # Renderizar cada dígito en su propia celda de cristal/ejecutiva para máxima elegancia y legibilidad
     celdas_digitos = "".join([
         f'<td align="center" valign="middle" style="padding: 0 4px;">'
-        f'<div style="width: 46px; height: 58px; line-height: 58px; background: #0f172a; color: #38bdf8; '
-        f'font-family: \'Courier New\', Consolas, monospace; font-size: 30px; font-weight: 800; '
-        f'border-radius: 12px; border: 1.5px solid #0284c7; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18); '
-        f'text-align: center;">{ html.escape(d) }</div></td>'
+        f'<div style="width: 48px; height: 60px; line-height: 60px; background: #0f172a; color: #38bdf8; '
+        f'font-family: \'Courier New\', Consolas, monospace; font-size: 32px; font-weight: 800; '
+        f'border-radius: 12px; border: 1.5px solid #0284c7; text-align: center;">{html.escape(d)}</div></td>'
         for d in codigo_limpio
     ])
-
-    bloque_cuenta = f"""
-    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 24px; overflow: hidden;">
-      <tr>
-        <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; background-color: #f1f5f9;">
-          <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #475569;">🏛️ Institución</span>
-          <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">{institucion_segura}{org_id_txt}</div>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0;">
-          <table width="100%" cellpadding="0" cellspacing="0" border="0">
-            <tr>
-              <td>
-                <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b;">👤 Integrante &amp; Cargo</span>
-                <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">{nombre_seguro}</div>
-              </td>
-              <td align="right">
-                <span style="display: inline-block; background-color: #0284c7; color: #ffffff; font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 999px; letter-spacing: 0.5px; text-transform: uppercase;">
-                  {rol_seguro}
-                </span>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding: 10px 18px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #334155;">
-          <strong>Correo registrado:</strong> <span style="font-family: monospace; color: #0369a1;">{correo_seguro}</span>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding: 9px 18px; font-size: 11px; color: #64748b; background-color: #f8fafc;">
-          🕒 Solicitud registrada el <strong>{fecha_str}</strong> · Conexión Segura TLS/SSL
-        </td>
-      </tr>
-    </table>
-    """
 
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Código de Seguridad 2FA - Consultoría EdTech</title>
+  <title>Código de Seguridad 2FA — Consultoría Education Technology</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #eef2f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
+<body style="margin: 0; padding: 0; background-color: #eef2f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #eef2f6; padding: 32px 12px;">
     <tr>
       <td align="center">
         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px; background-color: #ffffff; border-radius: 20px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 14px 36px rgba(15, 23, 42, 0.10);">
-          
-          <!-- Franja Superior Luminosa -->
           <tr>
             <td style="height: 5px; background: linear-gradient(90deg, #0284c7 0%, #06b6d4 50%, #3b82f6 100%); font-size: 0; line-height: 0;">&nbsp;</td>
           </tr>
-
-          <!-- Cabecera Institucional Ejecutiva -->
           <tr>
-            <td style="background: linear-gradient(135deg, #071324 0%, #0f2744 100%); padding: 30px 28px; text-align: center;">
-              <div style="display: inline-block; background-color: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #38bdf8; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 12px;">
-                🛡️ ESCUDO DE IDENTIDAD 2FA
+            <td style="background: linear-gradient(135deg, #071324 0%, #0f2744 100%); padding: 28px 28px; text-align: center;">
+              <div style="display: inline-block; background-color: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #38bdf8; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 10px;">
+                🛡️ CENTRO DE SEGURIDAD · 2FA
               </div>
-              <h1 style="color: #ffffff; margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.4px;">{institucion_segura}</h1>
-              <p style="color: #94a3b8; margin: 6px 0 0 0; font-size: 13px; font-weight: 500;">Plataforma Institucional Consultoría EdTech</p>
+              <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px;">Consultoría Education Technology</h1>
+              <p style="color: #94a3b8; margin: 6px 0 0 0; font-size: 12px; font-weight: 500;">Centro Oficial de Autenticación y Protección de Cuentas</p>
             </td>
           </tr>
-
-          <!-- Cuerpo Principal -->
           <tr>
-            <td style="padding: 32px 30px 26px 30px;">
-              <p style="margin: 0 0 10px 0; font-size: 17px; color: #0f172a; line-height: 1.5;">
-                ¡Hola, <strong>{nombre_seguro}</strong>! 👋 Te damos la más cordial bienvenida.
-              </p>
+            <td style="padding: 30px 28px 24px 28px;">
+              <p style="margin: 0 0 12px 0; font-size: 16px; color: #0f172a;">Hola, <strong>{nombre_seguro}</strong></p>
               <p style="margin: 0 0 20px 0; font-size: 14px; color: #475569; line-height: 1.6;">
-                Se ha iniciado el proceso de ingreso seguro a tu cuenta institucional en el cargo de <strong>{rol_seguro}</strong>. Utiliza el siguiente <strong>código único de verificación de 6 dígitos</strong> para autorizar tu acceso:
+                Usa el siguiente <strong>código de verificación de 6 dígitos</strong> para autorizar tu acceso seguro como <strong>{rol_seguro}</strong> ({correo_seguro}):
               </p>
-
-              {bloque_cuenta}
-
-              <!-- Tarjeta Central del Código de 6 Dígitos -->
-              <div style="background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%); border: 1.5px solid #bae6fd; border-radius: 16px; padding: 24px 14px; text-align: center; margin-bottom: 24px;">
-                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; color: #0369a1; margin-bottom: 14px;">
-                  CÓDIGO DE AUTORIZACIÓN DE ACCESO
-                </div>
-                <table align="center" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;" title="Código de acceso: {codigo_limpio}">
-                  <tr>
-                    {celdas_digitos}
-                  </tr>
-                </table>
-                <div style="font-size: 0; line-height: 0; color: transparent; height: 0; overflow: hidden;">{codigo_limpio}</div>
-                <div style="margin-top: 14px; font-size: 12px; color: #0284c7; font-weight: 600;">
-                  ⏳ Válido durante los próximos <strong>30 minutos</strong>
-                </div>
-              </div>
-
-              <!-- Aviso de Protección -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fffbeb; border-left: 4px solid #f59e0b; border-radius: 8px; margin-bottom: 8px;">
-                <tr>
-                  <td style="padding: 12px 14px; font-size: 12px; color: #92400e; line-height: 1.45;">
-                    <strong>🔒 Recomendación de Seguridad:</strong> Este código es personal e intransferible. La administración de <strong>{institucion_segura}</strong> nunca te solicitará esta clave por mensaje o llamada.
-                  </td>
-                </tr>
+              <table align="center" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 22px auto;">
+                <tr>{celdas_digitos}</tr>
               </table>
+              <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; text-align: center;">
+                <p style="margin: 0; font-size: 13px; color: #0f172a; font-weight: 700;">⏱️ Vigencia estricta: 10 minutos · Uso único</p>
+                <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b;">Generado el {fecha_str} · Cifrado TLS/SSL</p>
+              </div>
+              <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #991b1b; line-height: 1.5;">
+                <strong>Advertencia de seguridad:</strong> Nunca compartas este código con terceros. Si no solicitaste este acceso, ignora este mensaje o cambia tu contraseña inmediatamente.
+              </div>
             </td>
           </tr>
-
-          <!-- Pie de Página Corporativo -->
           <tr>
-            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 28px; text-align: center;">
-              <p style="margin: 0 0 4px 0; font-size: 12px; font-weight: 700; color: #334155;">
-                {institucion_segura} · Consultoría EdTech
-              </p>
-              <p style="margin: 0; font-size: 11px; color: #94a3b8;">
-                Sistema de Seguridad Perimetral, Cifrado de Identidad y Analítica Académica
-              </p>
+            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; text-align: center;">
+              <p style="margin: 0; font-size: 11px; color: #94a3b8;">Consultoría Education Technology — Centro de Seguridad</p>
             </td>
           </tr>
-
         </table>
       </td>
     </tr>
@@ -3049,25 +3139,20 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
         cod_final = cod_otp_val or "123456"
         codigo_otp = cod_final
 
-        asunto = f"🛡️ [{cod_final}] Código de Seguridad 2FA · {inst_val}"
+        asunto = f"🛡️ [{cod_final}] Código de Seguridad 2FA · Consultoría Education Technology"
         cuerpo_texto = (
-            f"¡Hola, {nom_val}! 👋 Te damos la más cordial bienvenida a Consultoría EdTech.\n\n"
-            f"Información de tu cuenta:\n"
-            f"• Nombre: {nom_val}\n"
-            f"• Cargo / Rol: {rol_val}\n"
-            f"• Institución: {inst_val} (ID: {org_id_val})\n"
-            f"• Correo: {destinatario_limpio}\n\n"
-            f"Tu código de verificación de 6 dígitos para autorizar el ingreso es:\n\n"
+            f"Hola, {nom_val}.\n\n"
+            f"Tu código de verificación de 6 dígitos para iniciar sesión como {rol_val} ({destinatario_limpio}) es:\n\n"
             f"    {cod_final}\n\n"
-            f"Este código es personal, confidencial y válido durante los próximos 10 minutos.\n\n"
-            f"{inst_val} · Consultoría EdTech"
+            f"Vigencia estricta: 10 minutos (uso único). Nunca compartas este código.\n\n"
+            f"Consultoría Education Technology — Centro de Seguridad"
         )
         cuerpo_html = generar_html_correo_2fa(
             nombre=nom_val,
             codigo=cod_final,
             rol=rol_val,
             correo=destinatario_limpio,
-            institucion_nombre=inst_val,
+            institucion_nombre="Consultoría Education Technology",
             organizacion_id=org_id_val
         )
 
@@ -3083,9 +3168,10 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
             return True
         
     try:
+        smtp_username = cfg_smtp.get("username") or CORREO_APP
         msg = EmailMessage()
         msg['Subject'] = asunto
-        msg['From'] = f"Consultoria EdTech <{CORREO_APP}>"
+        msg['From'] = f"Consultoría Education Technology — Centro de Seguridad <{CORREO_APP}>"
         if destinatario_smtp in ("diego.alexander.nino.583@hotmail.com", "diegoalexander.nino.583@hotmail.com"):
             msg['To'] = "diego.alexander.nino.583@hotmail.com, diegoalexander.nino.583@hotmail.com"
         else:
@@ -3142,8 +3228,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                     with smtplib.SMTP_SSL(smtp_server, puerto_actual, timeout=8) as smtp:
                         ehlo_code, _ = smtp.ehlo()
                         print(f">> [SMTP-EHLO] {smtp_server}:{puerto_actual} -> {ehlo_code}", flush=True)
-                        smtp.login(CORREO_APP, CLAVE_APP)
-                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {CORREO_APP}", flush=True)
+                        smtp.login(smtp_username, CLAVE_APP)
+                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {smtp_username}", flush=True)
                         smtp.send_message(msg)
                         print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 else:
@@ -3154,8 +3240,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                         tls_code, _ = smtp.starttls()
                         print(f">> [SMTP-STARTTLS] TLS negociado -> {tls_code}", flush=True)
                         smtp.ehlo()
-                        smtp.login(CORREO_APP, CLAVE_APP)
-                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {CORREO_APP}", flush=True)
+                        smtp.login(smtp_username, CLAVE_APP)
+                        print(f">> [SMTP-LOGIN] Autenticación aceptada por {smtp_server} para {smtp_username}", flush=True)
                         smtp.send_message(msg)
                         print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 enviado = True

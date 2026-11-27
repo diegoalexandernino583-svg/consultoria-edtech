@@ -3615,6 +3615,14 @@ function renderizarTableroJerarquico(data) {
   refrescarIconos();
 }
 
+let _paginaDirectorioTabular = 1;
+const FILAS_DIRECTORIO_POR_PAGINA = 25;
+
+function cambiarPaginaDirectorioTabular(nuevaPag) {
+  _paginaDirectorioTabular = Math.max(1, parseInt(nuevaPag, 10) || 1);
+  if (allHierarchyData) renderizarDirectorioTabular(allHierarchyData);
+}
+
 function renderizarDirectorioTabular(data) {
   const todos = [
     ...(data.administradores || []),
@@ -3632,18 +3640,23 @@ function renderizarDirectorioTabular(data) {
     return;
   }
 
-  tbody.innerHTML = todos.map(u => `
-    <tr class="hover:bg-slate-50 transition-colors">
+  const totalPags = Math.max(1, Math.ceil(todos.length / FILAS_DIRECTORIO_POR_PAGINA));
+  if (_paginaDirectorioTabular > totalPags) _paginaDirectorioTabular = totalPags;
+  const ini = (_paginaDirectorioTabular - 1) * FILAS_DIRECTORIO_POR_PAGINA;
+  const paginaItems = todos.slice(ini, ini + FILAS_DIRECTORIO_POR_PAGINA);
+
+  tbody.innerHTML = paginaItems.map(u => `
+    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
       <td class="py-2.5 text-slate-400 font-mono">#${u.id}</td>
       <td class="py-2.5">
         <div class="flex items-center gap-2.5">
           <div class="w-7 h-7 rounded-full bg-slate-100 text-[#0a192f] font-bold flex items-center justify-center text-[10px] overflow-hidden shrink-0 border border-slate-200 shadow-2xs">
             ${u.foto_perfil ? `<img src="${u.foto_perfil}" alt="${escapeHtml(u.nombre)}" class="w-full h-full object-cover">` : obtenerIniciales(u.nombre)}
           </div>
-          <span class="font-bold text-[#0a192f] text-xs">${u.nombre}</span>
+          <span class="font-bold text-[#0a192f] dark:text-white text-xs">${escapeHtml(u.nombre)}</span>
         </div>
       </td>
-      <td class="py-2.5 font-mono text-cyan-700 text-xs">${u.correo}</td>
+      <td class="py-2.5 font-mono text-cyan-700 dark:text-cyan-400 text-xs">${escapeHtml(u.correo)}</td>
       <td class="py-2.5">
         ${(puedeEditarCargos && u.rol !== 'Super Administrador') ? `
           <select onchange="cambiarCargoUsuarioTiempoReal(${u.id}, this.value)" class="px-2.5 py-1 rounded-lg border border-cyan-300 bg-cyan-50/70 text-[#0a192f] text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500">
@@ -3651,10 +3664,10 @@ function renderizarDirectorioTabular(data) {
             <option value="Mentor" ${u.rol === 'Mentor' ? 'selected' : ''}>🎓 Mentor</option>
             <option value="Aprendiz" ${u.rol === 'Aprendiz' ? 'selected' : ''}>📘 Aprendiz</option>
           </select>
-        ` : `<span class="badge-corp ${obtenerClaseBadgeRol(u.rol)}">${u.rol}</span>`}
+        ` : `<span class="badge-corp ${obtenerClaseBadgeRol(u.rol)}">${escapeHtml(u.rol)}</span>`}
       </td>
-      <td class="py-2.5 text-slate-600 text-xs">${u.organizacion_nombre || 'Sin Institución Asignada'}</td>
-      <td class="py-2.5 text-slate-500 text-xs">${u.mentor_nombre || (u.mentor_id ? `#${u.mentor_id}` : '-')}</td>
+      <td class="py-2.5 text-slate-600 dark:text-slate-300 text-xs">${escapeHtml(u.organizacion_nombre || 'Sin Institución Asignada')}</td>
+      <td class="py-2.5 text-slate-500 dark:text-slate-400 text-xs">${escapeHtml(u.mentor_nombre || (u.mentor_id ? `#${u.mentor_id}` : '-'))}</td>
       <td class="py-2.5 text-right">
         ${puedeEditarCargos ? `
           <div class="flex items-center justify-end space-x-1">
@@ -3670,7 +3683,20 @@ function renderizarDirectorioTabular(data) {
         ` : '-'}
       </td>
     </tr>
-  `).join('');
+  `).join('') + (totalPags > 1 ? `
+    <tr class="bg-slate-50 dark:bg-slate-900/80">
+      <td colspan="7" class="py-2.5 px-3">
+        <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+          <span>Mostrando ${ini + 1}–${Math.min(ini + FILAS_DIRECTORIO_POR_PAGINA, todos.length)} de <strong>${todos.length}</strong> integrantes</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="cambiarPaginaDirectorioTabular(${_paginaDirectorioTabular - 1})" ${_paginaDirectorioTabular <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer">‹ Anterior</button>
+            <span class="px-2 font-bold">Página ${_paginaDirectorioTabular} / ${totalPags}</span>
+            <button type="button" onclick="cambiarPaginaDirectorioTabular(${_paginaDirectorioTabular + 1})" ${_paginaDirectorioTabular >= totalPags ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer">Siguiente ›</button>
+          </div>
+        </div>
+      </td>
+    </tr>
+  ` : '');
 
   refrescarIconos();
 }
@@ -6962,7 +6988,26 @@ async function cargarMetricasPrivadasAprendiz() {
 }
 
 // ---------------------------------------------------------------------
-async function cargarAnaliticaPorOrganizacion(orgId = null) {
+let _analiticaPaginaEstudiantes = 1;
+let _analiticaOrgActiva = 0;
+
+function renderLogoInstitucionHTML(inst, sizeClass = 'w-8 h-8') {
+  const inicial = escapeHtml((inst?.nombre || 'I').charAt(0).toUpperCase());
+  const colorBg = inst?.color_primario || '#0a192f';
+  const logoUrl = (inst?.logo_url || '').trim();
+  if (logoUrl) {
+    return `
+      <span class="${sizeClass} rounded-lg overflow-hidden shrink-0 inline-flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white relative" style="background-color: ${colorBg};">
+        <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(inst?.nombre || 'Logo')}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <span style="display:none; background-color:${colorBg};" class="w-full h-full text-cyan-300 font-black text-xs items-center justify-center">${inicial}</span>
+      </span>
+    `;
+  }
+  return `<span class="${sizeClass} rounded-lg text-cyan-300 font-black text-xs inline-flex items-center justify-center shrink-0 shadow-xs" style="background-color: ${colorBg};">${inicial}</span>`;
+}
+
+async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
+  _analiticaPaginaEstudiantes = Math.max(1, parseInt(paginaEst, 10) || 1);
   try {
     if (currentUser && (currentUser.rol === 'Aprendiz' || currentUser.rol === 'Estudiante')) {
       await cargarMetricasPrivadasAprendiz();
@@ -7021,9 +7066,11 @@ async function cargarAnaliticaPorOrganizacion(orgId = null) {
       selectOrg.value = String(targetOrgId);
     }
 
+    _analiticaOrgActiva = targetOrgId;
+    const qSearchEst = encodeURIComponent(document.getElementById('input-buscar-aprendiz-analitica')?.value?.trim() || '');
     const endpoint = (targetOrgId === 0)
-      ? `${API_BASE}/api/superadmin/analitica-global`
-      : `${API_BASE}/api/superadmin/organizaciones/${targetOrgId}/analitica-colecciones`;
+      ? `${API_BASE}/api/superadmin/analitica-global?page=${_analiticaPaginaEstudiantes}&limit=25&search=${qSearchEst}`
+      : `${API_BASE}/api/superadmin/organizaciones/${targetOrgId}/analitica-colecciones?page=${_analiticaPaginaEstudiantes}&limit=25&search=${qSearchEst}`;
 
     const res = await fetch(endpoint);
     const json = await res.json();
@@ -7039,9 +7086,11 @@ async function cargarAnaliticaPorOrganizacion(orgId = null) {
 
     const badgeModoVista = document.getElementById('badge-modo-vista-metricas');
     if (badgeModoVista) {
-      badgeModoVista.innerText = (targetOrgId === 0)
-        ? `🌐 Vista Consolidada Global (${allOrganizations.length} Instituciones)`
-        : `🏛️ Vista Individual: ${sanitizarNombreInstitucionUI(json.organizacion?.nombre, 'Institución')}`;
+      if (targetOrgId === 0) {
+        badgeModoVista.innerHTML = `🌐 Vista Consolidada Global (${allOrganizations.length} Instituciones)`;
+      } else {
+        badgeModoVista.innerHTML = `<span class="inline-flex items-center gap-2">${renderLogoInstitucionHTML(json.organizacion, 'w-5 h-5')}<span>Vista Individual: ${escapeHtml(sanitizarNombreInstitucionUI(json.organizacion?.nombre, 'Institución'))}</span></span>`;
+      }
     }
 
     const kpiCol = document.getElementById('kpi-org-colecciones');
@@ -7155,10 +7204,10 @@ function renderizarTablaComparativaInstituciones(data) {
     return `
       <tr onclick="mostrarDrillDownInstitucionPorId(${inst.id})" class="hover:bg-cyan-50/50 transition-colors cursor-pointer">
         <td class="py-3 pr-3">
-          <div class="flex items-center gap-2">
-            <span class="w-7 h-7 rounded-lg bg-[#0a192f] text-cyan-400 font-black text-xs flex items-center justify-center shrink-0">${(inst.nombre || 'I').charAt(0).toUpperCase()}</span>
+          <div class="flex items-center gap-2.5">
+            ${renderLogoInstitucionHTML(inst, 'w-8 h-8')}
             <div>
-              <strong class="text-xs font-bold text-[#0a192f] block">${escapeHtml(inst.nombre)}</strong>
+              <strong class="text-xs font-bold text-[#0a192f] dark:text-white block">${escapeHtml(inst.nombre)}</strong>
               <span class="text-[10px] text-slate-400">${escapeHtml(inst.tipo_organizacion || 'Institución')} · ${inst.licencias_asignadas || 500} cupos</span>
             </div>
           </div>
@@ -7770,12 +7819,32 @@ function renderizarTablaEstudiantesAnalitica() {
     });
   });
 
-  tbody.innerHTML = filas.join('');
+  const pagInfo = analiticaOrgActual?.paginacion_estudiantes || { page: 1, limit: 25, total: filtrados.length, total_pages: 1 };
+  const pagHtml = pagInfo.total_pages > 1 ? `
+    <tr class="bg-slate-50 dark:bg-slate-900/80">
+      <td colspan="8" class="py-2.5 px-3">
+        <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+          <span>Mostrando página ${pagInfo.page} de ${pagInfo.total_pages} (<strong>${pagInfo.total}</strong> aprendices en total · 25 por página)</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="cargarAnaliticaPorOrganizacion(_analiticaOrgActiva, ${pagInfo.page - 1})" ${pagInfo.page <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer">‹ Anterior</button>
+            <span class="px-2 font-bold">${pagInfo.page} / ${pagInfo.total_pages}</span>
+            <button type="button" onclick="cargarAnaliticaPorOrganizacion(_analiticaOrgActiva, ${pagInfo.page + 1})" ${pagInfo.page >= pagInfo.total_pages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer">Siguiente ›</button>
+          </div>
+        </div>
+      </td>
+    </tr>
+  ` : '';
+
+  tbody.innerHTML = filas.join('') + pagHtml;
   refrescarIconos();
 }
 
+let _debounceBuscarEstAnalitica = null;
 function filtrarTablaEstudiantesAnalitica() {
-  renderizarTablaEstudiantesAnalitica();
+  if (_debounceBuscarEstAnalitica) clearTimeout(_debounceBuscarEstAnalitica);
+  _debounceBuscarEstAnalitica = setTimeout(() => {
+    cargarAnaliticaPorOrganizacion(_analiticaOrgActiva, 1);
+  }, 250);
 }
 
 function abrirModalSimularProgreso(usuarioId, nombre, cursoId, cursoTitulo, modulosActuales, totalModulos) {
