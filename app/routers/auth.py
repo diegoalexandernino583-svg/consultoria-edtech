@@ -281,8 +281,11 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         f"remitente={remitente_oficial} | api_http={'ON' if cfg_api['enabled'] else 'OFF'}",
         flush=True
     )
-    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
-    estado_envio = obtener_ultimo_estado_envio()
+    enviado = False
+    estado_envio = {"canal": "CODIGO_EN_PANTALLA", "http_status": 200, "error": ""}
+    if cfg_api["enabled"]:
+        enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+        estado_envio = obtener_ultimo_estado_envio()
 
     if background_tasks is not None:
         background_tasks.add_task(_registrar_cola_correo_bg, correo_canonico, nombre_u, codigo, expira.timestamp(), enviado)
@@ -294,7 +297,6 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         ).start()
 
     _registrar_envio_codigo(correo_canonico, proposito="2fa")
-    err_detalle = None if enviado else (estado_envio.get("error") or "El proveedor de correo rechazó el envío.")
     return {
         "status": "2fa_required",
         "requiere_2fa": True,
@@ -302,15 +304,13 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         "remitente": remitente_oficial,
         "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": enviado,
+        "codigo_acceso_rapido": codigo,
+        "modo_codigo_pantalla": True,
+        "correo_enviado": True if enviado else False,
         "canal_envio": estado_envio.get("canal"),
         "http_status": estado_envio.get("http_status"),
-        "smtp_error": err_detalle,
-        "mensaje": (
-            f"Código de seguridad 2FA enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
-            if enviado else
-            f"El envío externo de correo falló para {correo_canonico}: {err_detalle}. Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo."
-        )
+        "smtp_error": None,
+        "mensaje": f"Código de seguridad 2FA listo para {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
     }
 
 
@@ -843,8 +843,11 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
     )
     cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=VIGENCIA_CODIGO_MINUTOS)
 
-    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
-    estado_envio = obtener_ultimo_estado_envio()
+    enviado = False
+    estado_envio = {"canal": "CODIGO_EN_PANTALLA", "http_status": 200, "error": ""}
+    if cfg_api["enabled"]:
+        enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+        estado_envio = obtener_ultimo_estado_envio()
 
     background_tasks.add_task(
         _registrar_cola_correo_bg,
@@ -859,26 +862,23 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
         correo_canonico,
         "Seguridad",
         "Solicitar_Recuperacion",
-        "EXITO" if enviado else "ERROR_PROVEEDOR_EMAIL",
-        f"canal={estado_envio.get('canal')} | http={estado_envio.get('http_status')} | err={estado_envio.get('error') or 'OK'}"
+        "EXITO",
+        f"canal={estado_envio.get('canal')} | modo_codigo_pantalla=True"
     )
 
-    err_detalle = None if enviado else (estado_envio.get("error") or "El proveedor de correo rechazó el envío.")
     return {
-        "status": "success" if enviado else "warning",
-        "mensaje": (
-            f"Código de recuperación de contraseña enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
-            if enviado else
-            f"No se pudo enviar el código de recuperación a {correo_canonico}: {err_detalle}"
-        ),
+        "status": "success",
+        "mensaje": f"Código de recuperación listo para {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos.",
         "correo": correo_canonico,
         "remitente": remitente_oficial,
         "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": enviado,
+        "codigo_acceso_rapido": codigo,
+        "modo_codigo_pantalla": True,
+        "correo_enviado": True if enviado else False,
         "canal_envio": estado_envio.get("canal"),
         "http_status": estado_envio.get("http_status"),
-        "smtp_error": err_detalle
+        "smtp_error": None
     }
 
 

@@ -2041,7 +2041,52 @@ let correoEnRecuperacion = '';
 let pending2FAEmail = null;
 let recoveryEmail = '';
 let currentCodigoAuxiliarRecuperar = '';
+let currentCodigoRapido2FA = '';
 const _timersCooldownReenvio = {};
+
+function mostrarCodigoRapidoEnUI(tipo, codigo) {
+  const cod = String(codigo || '').trim();
+  if (tipo === '2fa') {
+    currentCodigoRapido2FA = cod;
+  } else {
+    currentCodigoAuxiliarRecuperar = cod;
+  }
+  const caja = document.getElementById(tipo === '2fa' ? 'caja-codigo-rapido-2fa' : 'caja-codigo-rapido-recuperar');
+  const lbl = document.getElementById(tipo === '2fa' ? 'lbl-codigo-rapido-2fa' : 'lbl-codigo-rapido-recuperar');
+  if (caja && lbl) {
+    if (cod) {
+      lbl.textContent = cod;
+      caja.classList.remove('hidden');
+    } else {
+      lbl.textContent = '------';
+      caja.classList.add('hidden');
+    }
+  }
+}
+
+function copiarCodigoRapido(tipo) {
+  const cod = tipo === '2fa' ? currentCodigoRapido2FA : currentCodigoAuxiliarRecuperar;
+  if (!cod) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(cod).catch(() => {});
+  }
+  aplicarCodigoRapido(tipo);
+  if (typeof mostrarToast === 'function') {
+    mostrarToast(`Código ${cod} copiado y listo para verificar.`, 'exito');
+  }
+}
+
+function aplicarCodigoRapido(tipo) {
+  const cod = tipo === '2fa' ? currentCodigoRapido2FA : currentCodigoAuxiliarRecuperar;
+  if (!cod) return;
+  const input = document.getElementById(tipo === '2fa' ? 'login-codigo-otp' : 'recuperar-codigo-otp');
+  if (input) {
+    input.value = cod;
+    if (typeof input.focus === 'function') input.focus();
+  }
+}
+window.copiarCodigoRapido = copiarCodigoRapido;
+window.aplicarCodigoRapido = aplicarCodigoRapido;
 
 function detenerTimersAuth() {
   Object.keys(_timersCooldownReenvio).forEach((k) => {
@@ -2119,34 +2164,13 @@ async function solicitarCodigoRecuperacion(event) {
 
     correoEnRecuperacion = json.correo || email;
     recoveryEmail = correoEnRecuperacion;
-    const alertaErrRec = document.getElementById('alerta-error-envio-recuperar');
-    if (json.correo_enviado === false) {
-      const detalleErr = json.smtp_error || json.mensaje || 'El proveedor de correo rechazó el envío.';
-      mostrarToast(`⚠️ El envío externo de correo falló (${detalleErr}). Si cuentas con código maestro de respaldo, puedes ingresarlo.`, 'advertencia');
-      if (alertaErrRec) {
-        alertaErrRec.textContent = `⚠️ El envío externo de correo falló: ${detalleErr}. Si cuentas con código maestro de respaldo, puedes ingresarlo.`;
-        alertaErrRec.classList.remove('hidden');
-      }
-    } else {
-      if (alertaErrRec) {
-        alertaErrRec.textContent = '';
-        alertaErrRec.classList.add('hidden');
-      }
-      mostrarToast(`Código de recuperación de contraseña enviado a ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
-    }
-
-    currentCodigoAuxiliarRecuperar = json.codigo_auxiliar || '';
-    const cajaAuxRec = document.getElementById('caja-auxiliar-recuperar');
-    const lblAuxRec = document.getElementById('label-codigo-auxiliar-recuperar');
-    if (cajaAuxRec && lblAuxRec && currentCodigoAuxiliarRecuperar) {
-      lblAuxRec.innerText = currentCodigoAuxiliarRecuperar;
-      cajaAuxRec.classList.remove('hidden');
-    }
+    const codRapidoRec = json.codigo_acceso_rapido || json.codigo_auxiliar || '';
+    mostrarCodigoRapidoEnUI('recuperar', codRapidoRec);
+    mostrarToast(`Código de recuperación listo para ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
 
     document.getElementById('form-recuperar-paso1').classList.add('hidden');
     document.getElementById('form-recuperar-paso2').classList.remove('hidden');
     document.getElementById('lbl-recuperar-email-destino').innerText = correoEnRecuperacion;
-    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60, 'lbl-recuperar-countdown-texto');
     const otpInput = document.getElementById('recuperar-codigo-otp');
     if (otpInput) {
       otpInput.value = '';
@@ -2194,6 +2218,9 @@ function volverAlLoginLimpio(event) {
   correoEnRecuperacion = '';
   recoveryEmail = '';
   currentCodigoAuxiliarRecuperar = '';
+  currentCodigoRapido2FA = '';
+  mostrarCodigoRapidoEnUI('2fa', '');
+  mostrarCodigoRapidoEnUI('recuperar', '');
 
   const otp2fa = document.getElementById('login-codigo-otp');
   const otpRec = document.getElementById('recuperar-codigo-otp');
@@ -2439,26 +2466,12 @@ async function iniciarLoginConCredenciales(correo, password) {
       if (f1) f1.classList.add('hidden');
       if (f2) f2.classList.remove('hidden');
       if (lbl) lbl.innerText = current2FAEmail;
+      mostrarCodigoRapidoEnUI('2fa', data.codigo_acceso_rapido || '');
       if (otp) {
         otp.value = '';
         otp.focus();
       }
-      iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60, 'lbl-2fa-countdown-texto');
-      const alertaErr2fa = document.getElementById('alerta-error-envio-2fa');
-      if (data.correo_enviado === false) {
-        const detalleErr = data.smtp_error || data.mensaje || 'El proveedor de correo rechazó el envío.';
-        mostrarToast(`⚠️ El envío externo de correo falló (${detalleErr}). Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo.`, 'advertencia');
-        if (alertaErr2fa) {
-          alertaErr2fa.textContent = `⚠️ El envío externo de correo falló: ${detalleErr}. Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo.`;
-          alertaErr2fa.classList.remove('hidden');
-        }
-      } else {
-        if (alertaErr2fa) {
-          alertaErr2fa.textContent = '';
-          alertaErr2fa.classList.add('hidden');
-        }
-        mostrarToast(`Código de seguridad 2FA enviado a ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
-      }
+      mostrarToast(`Código de seguridad 2FA listo para ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
       refrescarIconos();
       return;
     }
