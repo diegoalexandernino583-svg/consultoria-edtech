@@ -31,20 +31,21 @@
 html.dark,
 body.tema-oscuro,
 body.dark-mode {
-  --navy-dark: #000000;
-  --navy-sidebar: #000000;
-  --navy-hover: #102A4C;
-  --navy-active-pill: #0B1E38;
-  --navy-active-border: rgba(0, 200, 255, 0.35);
+  --navy-dark: #020203;
+  --navy-sidebar: #020203;
+  --navy-hover: #131318;
+  --navy-active-pill: #0A192F;
+  --navy-active-border: rgba(0, 82, 255, 0.55);
   --cyan-accent: #00C8FF;
   --electric-blue: #0052FF;
-  --text-sidebar-muted: #94A3B8;
-  --bg-main: #050608;
-  --surface-card: #0A0E17;
-  --surface-border: #162033;
-  --text-navy-title: #F8FAFC;
-  --text-muted: #94A3B8;
-  --card-border: #162033;
+  --text-sidebar-muted: #9CA3AF;
+  --bg-main: #08080A;
+  --surface-card: #101014;
+  --surface-card-elevated: #131318;
+  --surface-border: #1E1E26;
+  --text-navy-title: #F4F4F6;
+  --text-muted: #9CA3AF;
+  --card-border: #1E1E26;
   --card-border-hover: #0052FF;
 }
 
@@ -3292,39 +3293,43 @@ body.tema-claro textarea:focus {
   box-shadow: 0 0 0 3px rgba(0, 82, 255, 0.14) !important;
 }
 
-/* ---------- MODO OSCURO NEGRO PROFUNDO + AZULES ULTRA OSCUROS ---------- */
+/* ---------- MODO OSCURO NEGRO MATE ANTI-FATIGA + ACENTOS AZUL OSCURO ESTRATÉGICOS ---------- */
 [data-theme="dark"] body,
 html.dark body,
 body.tema-oscuro,
 body.dark-mode {
-  background-color: #050608 !important;
-  color: #F8FAFC !important;
+  background-color: #08080A !important;
+  color: #F4F4F6 !important;
 }
 
+[data-theme="dark"] #app-layout,
 [data-theme="dark"] #pantalla-auth-fullscreen,
+html.dark #app-layout,
 html.dark #pantalla-auth-fullscreen,
+body.tema-oscuro #app-layout,
 body.tema-oscuro #pantalla-auth-fullscreen,
 body.dark-mode #pantalla-auth-fullscreen {
-  background-color: #050608 !important;
+  background-color: #08080A !important;
 }
 
 [data-theme="dark"] #auth-card-container,
 html.dark #auth-card-container,
 body.tema-oscuro #auth-card-container,
 body.dark-mode #auth-card-container {
-  background-color: #0A0E17 !important;
-  border: 1px solid #162033 !important;
-  color: #F8FAFC !important;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72) !important;
+  background-color: #101014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75) !important;
 }
 
+/* Sidebar y Navbar en Negro Mate Profundo (#020203 / #050507) mimetizando al 100% logo-consultoria.png */
 [data-theme="dark"] header,
 html.dark header,
 body.tema-oscuro header,
 body.dark-mode header {
-  background-color: #000000 !important;
-  border-bottom: 1px solid #141820 !important;
-  color: #F8FAFC !important;
+  background-color: #050507 !important;
+  border-bottom: 1px solid #141418 !important;
+  color: #F4F4F6 !important;
   backdrop-filter: none !important;
 }
 
@@ -3332,9 +3337,9 @@ body.dark-mode header {
 html.dark .sidebar-container,
 body.tema-oscuro .sidebar-container,
 body.dark-mode .sidebar-container {
-  background-color: #000000 !important;
-  border-right: 1px solid #141820 !important;
-  color: #F8FAFC !important;
+  background-color: #020203 !important;
+  border-right: 1px solid #141418 !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] #sidebar-user-title,
@@ -3343,26 +3348,26 @@ html.dark #sidebar-user-title,
 html.dark #sidebar-org-nombre,
 body.tema-oscuro #sidebar-user-title,
 body.tema-oscuro #sidebar-org-nombre {
-  color: #F8FAFC !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] #sidebar-user-role,
 html.dark #sidebar-user-role,
 body.tema-oscuro #sidebar-user-role {
-  color: #94A3B8 !important;
+  color: #9CA3AF !important;
 }
 
 [data-theme="dark"] .sidebar-org-card,
 html.dark .sidebar-org-card,
 body.tema-oscuro .sidebar-org-card {
-  background-color: #0A0E17 !important;
-  border: 1px solid #162033 !important;
+  background-color: #101014 !important;
+  border: 1px solid #1E1E26 !important;
 }
 
 [data-theme="dark"] .sidebar-footer-container,
 html.dark .sidebar-footer-container,
 body.tema-oscuro .sidebar-footer-container {
-  border-top: 1px solid #141820 !important;
+  border-top: 1px solid #141418 !important;
 }
 
 [data-theme="dark"] .btn-sidebar-collapse,
@@ -3371,9 +3376,9 @@ html.dark .btn-sidebar-collapse,
 html.dark .btn-sidebar-icon-close,
 body.tema-oscuro .btn-sidebar-collapse,
 body.tema-oscuro .btn-sidebar-icon-close {
-  background-color: #0A0E17 !important;
-  border: 1px solid #162033 !important;
-  color: #F8FAFC !important;
+  background-color: #101014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] .btn-sidebar-collapse:hover,
@@ -3382,7 +3387,7 @@ html.dark .btn-sidebar-collapse:hover,
 html.dark .btn-sidebar-icon-close:hover,
 body.tema-oscuro .btn-sidebar-collapse:hover,
 body.tema-oscuro .btn-sidebar-icon-close:hover {
-  background-color: #102A4C !important;
+  background-color: #0F294A !important;
   border-color: #00C8FF !important;
   color: #00C8FF !important;
 }
@@ -3391,24 +3396,25 @@ body.tema-oscuro .btn-sidebar-icon-close:hover {
 html.dark .sidebar-link,
 body.tema-oscuro .sidebar-link,
 body.dark-mode .sidebar-link {
-  color: #94A3B8 !important;
+  color: #9CA3AF !important;
 }
 
 [data-theme="dark"] .sidebar-link:hover,
 html.dark .sidebar-link:hover,
 body.tema-oscuro .sidebar-link:hover,
 body.dark-mode .sidebar-link:hover {
-  background-color: #102A4C !important;
-  color: #F8FAFC !important;
+  background-color: #131318 !important;
+  color: #F4F4F6 !important;
 }
 
+/* Acento estratégico azul oscuro (#0A192F / #0F294A) + #0052FF / #00C8FF SOLO en ítem activo */
 [data-theme="dark"] .sidebar-link.active,
 html.dark .sidebar-link.active,
 body.tema-oscuro .sidebar-link.active,
 body.dark-mode .sidebar-link.active {
-  background-color: #0B1E38 !important;
+  background: linear-gradient(90deg, #0A192F 0%, #0F294A 100%) !important;
   color: #00C8FF !important;
-  border: 1px solid rgba(0, 200, 255, 0.35) !important;
+  border: 1px solid rgba(0, 82, 255, 0.55) !important;
   box-shadow: 0 0 14px rgba(0, 82, 255, 0.22) !important;
 }
 
@@ -3425,6 +3431,7 @@ body.tema-oscuro .avatar-sa {
   color: #FFFFFF !important;
 }
 
+/* Tarjetas generales en Negro Carbón Mate (#101014 / #131318) con bordes #1E1E26 */
 [data-theme="dark"] .nodo-card,
 [data-theme="dark"] .corp-card,
 [data-theme="dark"] .jerarquia-col,
@@ -3441,10 +3448,10 @@ body.tema-oscuro .jerarquia-col,
 body.tema-oscuro .card-jerarquia,
 body.tema-oscuro .chart-container-card,
 body.dark-mode .corp-card {
-  background-color: #0A0E17 !important;
-  border: 1px solid #162033 !important;
-  color: #F8FAFC !important;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55) !important;
+  background-color: #101014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.50) !important;
 }
 
 [data-theme="dark"] .nodo-card:hover,
@@ -3456,32 +3463,81 @@ html.dark .card-jerarquia:hover,
 body.tema-oscuro .nodo-card:hover,
 body.tema-oscuro .corp-card:hover,
 body.tema-oscuro .card-jerarquia:hover {
-  background-color: #0E1524 !important;
+  background-color: #131318 !important;
   border-color: #0052FF !important;
-  box-shadow: 0 10px 28px rgba(0, 82, 255, 0.18) !important;
+  box-shadow: 0 10px 28px rgba(0, 82, 255, 0.16) !important;
 }
 
+/* Acento estratégico azul oscuro (#0A192F / #0F294A) en Tarjeta "Nueva Institución / Crear Entorno" */
+[data-theme="dark"] .nodo-card-crear,
+[data-theme="dark"] .card-aprovisionar,
+[data-theme="dark"] .nodo-card.border-dashed,
+html.dark .nodo-card-crear,
+html.dark .card-aprovisionar,
+html.dark .nodo-card.border-dashed,
+body.tema-oscuro .nodo-card-crear,
+body.tema-oscuro .card-aprovisionar,
+body.tema-oscuro .nodo-card.border-dashed {
+  background: linear-gradient(145deg, #0A192F 0%, #0F294A 100%) !important;
+  border: 1.5px dashed #0052FF !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 8px 26px rgba(0, 82, 255, 0.16) !important;
+}
+
+[data-theme="dark"] .nodo-card-crear:hover,
+[data-theme="dark"] .card-aprovisionar:hover,
+[data-theme="dark"] .nodo-card.border-dashed:hover,
+html.dark .nodo-card-crear:hover,
+html.dark .card-aprovisionar:hover,
+html.dark .nodo-card.border-dashed:hover,
+body.tema-oscuro .nodo-card-crear:hover,
+body.tema-oscuro .card-aprovisionar:hover,
+body.tema-oscuro .nodo-card.border-dashed:hover {
+  background: linear-gradient(145deg, #0F294A 0%, #12345E 100%) !important;
+  border-color: #00C8FF !important;
+  box-shadow: 0 12px 30px rgba(0, 200, 255, 0.22) !important;
+}
+
+[data-theme="dark"] .nodo-avatar-crear,
+[data-theme="dark"] .nodo-badge-crear,
+html.dark .nodo-avatar-crear,
+html.dark .nodo-badge-crear,
+body.tema-oscuro .nodo-avatar-crear,
+body.tema-oscuro .nodo-badge-crear {
+  background-color: rgba(0, 82, 255, 0.22) !important;
+  border-color: rgba(0, 200, 255, 0.45) !important;
+  color: #00C8FF !important;
+}
+
+/* Botones principales y CTA con azul oscuro profundo + azul eléctrico */
 [data-theme="dark"] #btn-login-submit,
 [data-theme="dark"] #btn-recuperar-solicitar,
+[data-theme="dark"] .btn-corp-primario,
 html.dark #btn-login-submit,
 html.dark #btn-recuperar-solicitar,
+html.dark .btn-corp-primario,
 body.tema-oscuro #btn-login-submit,
-body.tema-oscuro #btn-recuperar-solicitar {
-  background: linear-gradient(135deg, #0052FF 0%, #0B1E38 100%) !important;
-  border: 1px solid rgba(0, 200, 255, 0.35) !important;
-  color: #F8FAFC !important;
+body.tema-oscuro #btn-recuperar-solicitar,
+body.tema-oscuro .btn-corp-primario {
+  background: linear-gradient(135deg, #0A192F 0%, #0052FF 100%) !important;
+  border: 1px solid rgba(0, 200, 255, 0.40) !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] #btn-login-submit:hover,
 [data-theme="dark"] #btn-recuperar-solicitar:hover,
+[data-theme="dark"] .btn-corp-primario:hover,
 html.dark #btn-login-submit:hover,
 html.dark #btn-recuperar-solicitar:hover,
+html.dark .btn-corp-primario:hover,
 body.tema-oscuro #btn-login-submit:hover,
-body.tema-oscuro #btn-recuperar-solicitar:hover {
+body.tema-oscuro #btn-recuperar-solicitar:hover,
+body.tema-oscuro .btn-corp-primario:hover {
   background: linear-gradient(135deg, #0052FF 0%, #00C8FF 100%) !important;
   color: #FFFFFF !important;
 }
 
+/* Inputs en Negro Mate Profundo (#0B0B0E) con foco Cian */
 [data-theme="dark"] #panel-auth-login input,
 [data-theme="dark"] #panel-auth-recuperar input,
 [data-theme="dark"] .corp-input,
@@ -3491,9 +3547,9 @@ html.dark .corp-input,
 body.tema-oscuro #panel-auth-login input,
 body.tema-oscuro #panel-auth-recuperar input,
 body.tema-oscuro .corp-input {
-  background-color: #050608 !important;
-  border: 1px solid #162033 !important;
-  color: #F8FAFC !important;
+  background-color: #0B0B0E !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] #panel-auth-login input:focus,
@@ -3509,6 +3565,7 @@ body.tema-oscuro .corp-input:focus {
   box-shadow: 0 0 0 3px rgba(0, 200, 255, 0.16) !important;
 }
 
+/* Panel de información 2FA / Recuperación (acento azul oscuro sutil) */
 [data-theme="dark"] #panel-auth-login .bg-sky-50,
 [data-theme="dark"] #panel-auth-recuperar .bg-sky-50,
 [data-theme="dark"] #panel-auth-recuperar .bg-slate-50,
@@ -3518,32 +3575,21 @@ html.dark #panel-auth-recuperar .bg-slate-50,
 body.tema-oscuro #panel-auth-login .bg-sky-50,
 body.tema-oscuro #panel-auth-recuperar .bg-sky-50,
 body.tema-oscuro #panel-auth-recuperar .bg-slate-50 {
-  background-color: #0B1E38 !important;
-  border-color: #162033 !important;
-  color: #F8FAFC !important;
+  background-color: #0A192F !important;
+  border-color: rgba(0, 82, 255, 0.45) !important;
+  color: #F4F4F6 !important;
 }
 
+/* Modales en Negro Carbón Mate (#101014) sin azul marino en el fondo */
 [data-theme="dark"] .modal-backdrop-corp > div,
-[data-theme="dark"] #modal-editar-usuario > div,
-[data-theme="dark"] #modal-crear-material > div,
-[data-theme="dark"] #modal-enviar-coleccion-org > div,
-[data-theme="dark"] #modal-organizar-grupos > div,
-[data-theme="dark"] #modal-expediente-usuario > div,
+[data-theme="dark"] [id^="modal-"] > div,
 html.dark .modal-backdrop-corp > div,
-html.dark #modal-editar-usuario > div,
-html.dark #modal-crear-material > div,
-html.dark #modal-enviar-coleccion-org > div,
-html.dark #modal-organizar-grupos > div,
-html.dark #modal-expediente-usuario > div,
+html.dark [id^="modal-"] > div,
 body.tema-oscuro .modal-backdrop-corp > div,
-body.tema-oscuro #modal-editar-usuario > div,
-body.tema-oscuro #modal-crear-material > div,
-body.tema-oscuro #modal-enviar-coleccion-org > div,
-body.tema-oscuro #modal-organizar-grupos > div,
-body.tema-oscuro #modal-expediente-usuario > div {
-  background-color: #0A0E17 !important;
-  border-color: #162033 !important;
-  color: #F8FAFC !important;
+body.tema-oscuro [id^="modal-"] > div {
+  background-color: #101014 !important;
+  border-color: #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 [data-theme="dark"] .text-slate-500,
@@ -3552,7 +3598,7 @@ html.dark .text-slate-500,
 html.dark .text-slate-400,
 body.tema-oscuro .text-slate-500,
 body.tema-oscuro .text-slate-400 {
-  color: #94A3B8 !important;
+  color: #9CA3AF !important;
 }
 
 [data-theme="dark"] .bg-slate-50,
@@ -3561,19 +3607,20 @@ html.dark .bg-slate-50,
 html.dark .bg-slate-100,
 body.tema-oscuro .bg-slate-50,
 body.tema-oscuro .bg-slate-100 {
-  background-color: #0A0E17 !important;
-  border-color: #162033 !important;
+  background-color: #131318 !important;
+  border-color: #1E1E26 !important;
 }
 
 [data-theme="dark"] table thead,
 html.dark table thead,
 body.tema-oscuro table thead {
-  background-color: #0B1E38 !important;
-  color: #F8FAFC !important;
+  background-color: #131318 !important;
+  color: #F4F4F6 !important;
+  border-bottom: 1px solid #1E1E26 !important;
 }
 
 [data-theme="dark"] table tbody tr:hover,
 html.dark table tbody tr:hover,
 body.tema-oscuro table tbody tr:hover {
-  background-color: #102A4C !important;
+  background-color: #0A192F !important;
 }

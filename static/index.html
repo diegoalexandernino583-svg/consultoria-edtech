@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_brand_v13">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_brand_v13">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_matte_v14">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_matte_v14">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -43,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_brand_v13">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_matte_v14">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -54,7 +54,7 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] dark:bg-[#050608] text-[#07101E] dark:text-[#F8FAFC] antialiased min-h-screen w-full overflow-x-hidden">
+<body class="bg-[#F8FAFC] dark:bg-[#08080A] text-[#07101E] dark:text-[#F4F4F6] antialiased min-h-screen w-full overflow-x-hidden">
   <script>
     try {
       const esOscuroBody = localStorage.getItem('edtech_tema_visual') === 'oscuro';
@@ -74,25 +74,25 @@
        1. PANTALLA COMPLETA DE INICIO / LOGIN (SIN VENTANA FLOTANTE)
        SE MUESTRA CUANDO NO HAY SESIÓN ACTIVA
        ===================================================================== -->
-  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#050608] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
+  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#08080A] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
     
     <!-- Selector rápido de Modo Claro / Oscuro en Login y Recuperación -->
     <div class="fixed top-4 right-4 z-50">
-      <button type="button" onclick="aplicarTemaYLogos(document.body.classList.contains('tema-oscuro') ? 'claro' : 'oscuro')" class="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#0A0E17] border border-[#E2E8F0] dark:border-[#162033] text-[#07101E] dark:text-[#F8FAFC] text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer" title="Alternar Modo Claro / Oscuro">
+      <button type="button" onclick="aplicarTemaYLogos(document.body.classList.contains('tema-oscuro') ? 'claro' : 'oscuro')" class="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#101014] border border-[#E2E8F0] dark:border-[#1E1E26] text-[#07101E] dark:text-[#F4F4F6] text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer" title="Alternar Modo Claro / Oscuro">
         <i data-lucide="moon" class="w-3.5 h-3.5 text-[#0052FF] dark:text-[#00C8FF]"></i>
         <span>Modo Claro / Oscuro</span>
       </button>
     </div>
 
-    <div id="auth-card-container" class="max-w-md w-full bg-white dark:bg-[#0A0E17] p-8 rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-[#162033] transition-colors duration-200">
+    <div id="auth-card-container" class="max-w-md w-full bg-white dark:bg-[#101014] p-8 rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-[#1E1E26] transition-colors duration-200">
       
       <!-- Cabecera Institucional (Logo Dinámico Claro/Oscuro sin recuadros) -->
       <div class="text-center mb-6">
         <div class="logo-consultoria-wrap inline-flex items-center justify-center mx-auto mb-2.5">
-          <img id="logo-auth-consultoria" src="/static/logo-consultoria-light.png?v=20261208_brand_v13" alt="Consultoría Education Technology" style="max-height: 110px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
+          <img id="logo-auth-consultoria" src="/static/logo-consultoria-light.png" alt="Consultoría Education Technology" style="max-height: 110px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
         </div>
         <h1 class="sr-only">Consultoría Education Technology</h1>
-        <p class="text-xs text-slate-500 dark:text-[#94A3B8] font-medium mt-1">Centro de Comando & Gobernanza Institucional</p>
+        <p class="text-xs text-slate-500 dark:text-[#9CA3AF] font-medium mt-1">Centro de Comando & Gobernanza Institucional</p>
       </div>
 
       <!-- PANEL: INICIAR SESIÓN -->
@@ -307,7 +307,7 @@
       <div class="flex-1 overflow-y-auto pr-1">
         <!-- Logo Oficial de Consultoría Education Technology (Dinámico Claro/Oscuro, sin recuadros, todos los roles) -->
         <div id="sidebar-logo-consultoria" class="logo-consultoria-wrap mb-4 px-2 py-2 flex items-center justify-center">
-          <img id="logo-sidebar-consultoria" src="/static/logo-consultoria-light.png?v=20261208_brand_v13" alt="Consultoría Education Technology" style="max-height: 62px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
+          <img id="logo-sidebar-consultoria" src="/static/logo-consultoria-light.png" alt="Consultoría Education Technology" style="max-height: 62px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
         </div>
 
         <!-- Cabecera de Usuario / Rol -->
@@ -3607,7 +3607,7 @@
   
   <!-- MODAL: AÑADIR DOCUMENTO PDF AL ADMINISTRADOR INSTITUCIONAL LEGAL -->
   <div id="modal-subir-cualquier-archivo-bodega" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#0c1322] p-6 sm:p-7 rounded-3xl max-w-lg w-full shadow-2xl border border-amber-500/30 dark:border-amber-500/40 transition-all">
+    <div class="bg-white dark:bg-[#101014] p-6 sm:p-7 rounded-3xl max-w-lg w-full shadow-2xl border border-amber-500/30 dark:border-amber-500/40 transition-all">
       <div class="flex items-center justify-between pb-3.5 border-b border-slate-200 dark:border-slate-800/80">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center">
@@ -3701,7 +3701,7 @@
 
   <!-- MODAL: CAMBIAR CONTRASEÑA ADMINISTRADOR INSTITUCIONAL LEGAL -->
   <div id="modal-cambiar-clave-bodega" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#0c1322] p-6 sm:p-7 rounded-3xl max-w-md w-full shadow-2xl border border-amber-500/35 dark:border-amber-500/45 transition-all">
+    <div class="bg-white dark:bg-[#101014] p-6 sm:p-7 rounded-3xl max-w-md w-full shadow-2xl border border-amber-500/35 dark:border-amber-500/45 transition-all">
       <div class="flex items-center justify-between pb-3.5 border-b border-slate-200 dark:border-slate-800/80">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center">
@@ -3753,7 +3753,7 @@
 
   <!-- MODAL: ELIMINAR INSTITUCIÓN CON ADVERTENCIA -->
   <div id="modal-confirmar-eliminar" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="w-12 h-12 rounded-2xl bg-rose-100 flex items-center justify-center mx-auto mb-3 text-rose-600">
         <i data-lucide="alert-triangle" class="w-6 h-6"></i>
       </div>
@@ -3770,7 +3770,7 @@
 
   <!-- MODAL: APROVISIONAR NUEVA INSTITUCIÓN -->
   <div id="modal-crear-org" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div>
           <p class="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Aprovisionamiento</p>
@@ -3862,7 +3862,7 @@
 
   <!-- MODAL: EDITAR INSTITUCIÓN & AJUSTAR LICENCIAS / CUPOS -->
   <div id="modal-editar-org" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div>
           <p class="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Modificar Configuración</p>
@@ -3952,7 +3952,7 @@
 
   <!-- MODAL: EDITAR USUARIO / MODIFICAR CARGOS DUPLICADOS -->
   <div id="modal-editar-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div>
           <p class="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">Gobernanza de Cuentas</p>
@@ -3999,7 +3999,7 @@
 
   <!-- MODAL: CONFIRMAR ELIMINACIÓN DE USUARIO (DUPLICADOS) -->
   <div id="modal-confirmar-eliminar-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="w-12 h-12 rounded-2xl bg-rose-100 flex items-center justify-center mx-auto mb-3 text-rose-600">
         <i data-lucide="trash-2" class="w-6 h-6"></i>
       </div>
@@ -4016,7 +4016,7 @@
 
   <!-- MODAL: CREAR O EDITAR MATERIAL / COLECCIÓN -->
   <div id="modal-crear-material" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <h3 id="modal-crear-material-titulo" class="font-bold text-[#0a192f] dark:text-white text-base">Crear / Guardar Colección en Catálogo</h3>
         <button onclick="cerrarModal('modal-crear-material')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -4080,7 +4080,7 @@
        MODAL: EVALUACIÓN DE CONOCIMIENTO (TEST INTERACTIVO DE COLECCIÓN)
        =============================================================== -->
   <div id="modal-test-conocimiento" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[90vh] dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[90vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       
       <!-- Cabecera del Test -->
       <div class="flex items-start justify-between pb-4 border-b border-slate-100">
@@ -4173,7 +4173,7 @@
        MODAL: DESGLOSE DE PROGRESO Y TESTS DEL APRENDIZ (SUPERADMIN & MENTOR - SOLO LECTURA)
        =============================================================== -->
   <div id="modal-detalle-progreso-aprendiz" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       
       <div class="flex items-start justify-between pb-4 border-b border-slate-100">
         <div class="flex items-center space-x-3.5">
@@ -4260,7 +4260,7 @@
        MODAL: DETALLE DE CAPACITACIONES Y RENDIMIENTO DEL MENTOR (ADMIN & SUPERADMIN)
        =============================================================== -->
   <div id="modal-detalle-mentor-capacitaciones" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       
       <div class="flex items-start justify-between pb-4 border-b border-slate-100">
         <div class="flex items-center space-x-3.5">
@@ -4328,7 +4328,7 @@
        MODAL: CONFIRMAR ELIMINAR COLECCIÓN / MATERIAL
        =============================================================== -->
   <div id="modal-confirmar-eliminar-material" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 text-center dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 text-center dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
         <i data-lucide="trash-2" class="w-6 h-6"></i>
       </div>
@@ -4351,7 +4351,7 @@
        MODAL: CONFIRMAR ELIMINAR INTEGRANTE DEL HISTORIAL
        =============================================================== -->
   <div id="modal-confirmar-eliminar-integrante" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-6 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-6 rounded-2xl max-w-sm w-full shadow-2xl border border-rose-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="w-12 h-12 rounded-2xl bg-rose-100 flex items-center justify-center mx-auto mb-3 text-rose-600">
         <i data-lucide="trash-2" class="w-6 h-6"></i>
       </div>
@@ -4384,7 +4384,7 @@
        MODAL: CARGAR EXCEL EN CONVENIO ADMIN (COLEGIO / EMPRESA)
        =============================================================== -->
   <div id="modal-cargar-excel-convenio" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-3">
         <div>
           <p class="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Convenio Institucional</p>
@@ -4469,7 +4469,7 @@
        MODAL: ORGANIZAR GRUPOS DE TRABAJO (MENTORES & APRENDICES)
        =============================================================== -->
   <div id="modal-organizar-grupos" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[92vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[92vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       
       <!-- Encabezado del Modal -->
       <div class="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -4539,7 +4539,7 @@
       <div class="flex-1 overflow-hidden p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50 dark:bg-[#090d16]">
         
         <!-- PANEL IZQUIERDO: Lista de Mentores + Buscador + Paginación (4 cols) -->
-        <div class="lg:col-span-4 flex flex-col bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
+        <div class="lg:col-span-4 flex flex-col bg-white dark:bg-[#131318] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
           <div class="p-3 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 space-y-2">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -4562,7 +4562,7 @@
         </div>
 
         <!-- PANEL DERECHO: Detalle del Mentor Seleccionado y sus Aprendices con Reasignar 1-Clic (8 cols) -->
-        <div class="lg:col-span-8 flex flex-col bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
+        <div class="lg:col-span-8 flex flex-col bg-white dark:bg-[#131318] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden max-h-[62vh]">
           <div id="header-detalle-mentor-grupos" class="p-3.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="user-check" class="w-4 h-4 text-cyan-600 dark:text-cyan-400"></i>
@@ -4578,7 +4578,7 @@
       </div>
 
       <!-- Pie del modal -->
-      <div class="p-3 bg-white dark:bg-[#0b1329] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div class="p-3 bg-white dark:bg-[#101014] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <span class="flex items-center gap-1">
           <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-600"></i>
           Los cambios en las asignaciones se guardan al instante en Azure SQL.
@@ -4593,7 +4593,7 @@
 
   <!-- MODAL: EXPEDIENTE DETALLADO DE ACTIVIDAD POR USUARIO (AZURE SQL) -->
   <div id="modal-expediente-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/75 dark:bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#0b1329] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100">
+    <div class="bg-white dark:bg-[#101014] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100">
       <div class="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between">
         <div>
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Expediente de Actividad · Azure SQL</span>
@@ -4614,7 +4614,7 @@
        MODAL: SUBIR APRENDICES VÍA EXCEL PARA UN MENTOR ESPECÍFICO
        =============================================================== -->
   <div id="modal-subir-excel-mentor" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2.5">
           <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
@@ -4679,7 +4679,7 @@
        MODAL: LIMPIEZA DE BASE DE DATOS Y OPTIMIZACIÓN DE TRÁFICO
        =============================================================== -->
   <div id="modal-limpiar-base-datos" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2.5">
           <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
@@ -4785,7 +4785,7 @@
        MODAL: ENVIAR COLECCIÓN A ORGANIZACIÓN CON ALERTA DE DUPLICADOS
        =============================================================== -->
   <div id="modal-enviar-coleccion-org" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2.5">
           <div class="w-10 h-10 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center">
@@ -4945,7 +4945,7 @@
        MODAL: SIMULAR / ACTUALIZAR PROGRESO DE MÓDULOS DEL APRENDIZ
        =============================================================== -->
   <div id="modal-simular-modulos" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-6 rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-6 rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between mb-3">
         <h3 class="font-bold text-[#0a192f] text-base">Actualizar Avance de Módulos</h3>
         <button onclick="cerrarModal('modal-simular-modulos')" class="text-slate-400 hover:text-slate-600">
@@ -4995,7 +4995,7 @@
        MODAL: GUÍA DE INTEGRACIÓN CON MICROSOFT POWER BI
        =============================================================== -->
   <div id="modal-guia-powerbi" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 space-y-4 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white p-7 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 space-y-4 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between pb-2 border-b border-slate-100">
         <div class="flex items-center gap-2.5">
           <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm">
@@ -5056,7 +5056,7 @@
        (Estudiante / Mentor / Administrador)
        =============================================================== -->
   <div id="modal-crear-integrante-manual" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="corp-card max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150 bg-white rounded-2xl shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="corp-card max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150 bg-white rounded-2xl shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-black">
@@ -5173,7 +5173,7 @@
        MODAL: CAMBIAR CONTRASEÑA EN SESIÓN (TODOS LOS USUARIOS)
        =============================================================== -->
   <div id="modal-cambiar-password-interno" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="corp-card max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150 bg-white rounded-2xl shadow-2xl border border-slate-200 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="corp-card max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150 bg-white rounded-2xl shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold">
@@ -5238,7 +5238,7 @@
        MODAL: CREAR QUIZ O EVALUACIÓN (EXCLUSIVO PARA MENTORES)
        =============================================================== -->
   <div id="modal-crear-quiz-mentor" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="p-5 bg-gradient-to-r from-purple-800 to-indigo-900 text-white flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-lg">
@@ -5318,7 +5318,7 @@
        MODAL: RESOLVER QUIZ / EVALUACIÓN (INTERACTIVO PARA APRENDICES)
        =============================================================== -->
   <div id="modal-resolver-quiz" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <!-- Cabecera del Jugador de Quiz -->
       <div class="p-5 bg-[#0a192f] text-white flex items-center justify-between border-b border-slate-800">
         <div class="flex items-center gap-3">
@@ -5416,7 +5416,7 @@
 
   <!-- MODAL: CREAR / EDITAR SUGERENCIA DE DISEÑO TEMÁTICO -->
   <div id="modal-editar-diseno-tema" class="fixed inset-0 z-50 bg-[#0a192f]/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold">
@@ -5473,7 +5473,7 @@
        MODAL: CONTROL MANUAL DE AVANCE / MODO DE PRUEBAS (EXCLUSIVO SUPERADMIN)
        ===================================================================== -->
   <div id="modal-control-avance-pruebas" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
-    <div class="corp-card max-w-3xl w-full p-6 border-2 border-amber-400 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto dark:bg-[#0b1329] dark:border-slate-800 dark:text-slate-100">
+    <div class="corp-card max-w-3xl w-full p-6 border-2 border-amber-400 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-md shrink-0">
@@ -5653,7 +5653,7 @@
        MODAL: VIDEOJUEGO DE MATEMÁTICAS (DIAGRAMA DE SECUENCIA)
        =============================================================== -->
   <div id="modal-videojuego-matematicas" class="hidden fixed inset-0 z-50 bg-slate-900/80 dark:bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-    <div class="bg-white dark:bg-[#0c1322] w-full max-w-4xl rounded-3xl shadow-2xl border border-emerald-500/30 overflow-hidden flex flex-col max-h-[92vh] transition-all">
+    <div class="bg-white dark:bg-[#101014] w-full max-w-4xl rounded-3xl shadow-2xl border border-emerald-500/30 overflow-hidden flex flex-col max-h-[92vh] transition-all">
       
       <!-- CABECERA DEL JUEGO -->
       <div class="px-6 py-4 bg-gradient-to-r from-emerald-900 via-teal-900 to-[#0a192f] text-white flex items-center justify-between border-b border-emerald-700/40">
@@ -5857,6 +5857,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_brand_v13"></script>
+  <script src="/static/app.js?v=20261208_matte_v14"></script>
 </body>
 </html>

@@ -1229,8 +1229,8 @@ function inicializarIdiomaApp() {
 // ---------------------------------------------------------------------
 // SELECCIÓN Y GESTIÓN DE MODOS VISUALES Y LOGOS OFICIALES (CLARO / OSCURO)
 // ---------------------------------------------------------------------
-const LOGO_CONSULTORIA_DARK = '/static/logo-consultoria.png?v=20261208_brand_v13';
-const LOGO_CONSULTORIA_LIGHT = '/static/logo-consultoria-light.png?v=20261208_brand_v13';
+const LOGO_CONSULTORIA_DARK = '/static/logo-consultoria.png';
+const LOGO_CONSULTORIA_LIGHT = '/static/logo-consultoria-light.png';
 
 function aplicarTemaYLogos(tema) {
   const esOscuro = (tema === 'oscuro' || tema === 'dark');
@@ -1288,8 +1288,8 @@ function aplicarTemaYLogos(tema) {
   const btnPerfilOscuro = document.getElementById('btn-perfil-modo-oscuro');
   if (btnPerfilClaro && btnPerfilOscuro) {
     if (esOscuro) {
-      btnPerfilOscuro.className = 'px-4 py-3 rounded-xl border-2 border-[#00C8FF] bg-[#0B1E38] text-[#00C8FF] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ring-2 ring-[#0052FF]/30';
-      btnPerfilClaro.className = 'px-4 py-3 rounded-xl border border-[#162033] bg-[#0A0E17] text-[#94A3B8] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer opacity-80 hover:opacity-100';
+      btnPerfilOscuro.className = 'px-4 py-3 rounded-xl border-2 border-[#00C8FF] bg-[#0A192F] text-[#00C8FF] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ring-2 ring-[#0052FF]/30';
+      btnPerfilClaro.className = 'px-4 py-3 rounded-xl border border-[#1E1E26] bg-[#101014] text-[#9CA3AF] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer opacity-80 hover:opacity-100';
     } else {
       btnPerfilClaro.className = 'px-4 py-3 rounded-xl border-2 border-[#0052FF] bg-[#EEF4FF] text-[#07101E] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ring-2 ring-[#0052FF]/20';
       btnPerfilOscuro.className = 'px-4 py-3 rounded-xl border border-[#E2E8F0] bg-white text-[#475569] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer opacity-85 hover:opacity-100';
@@ -1308,7 +1308,7 @@ function alternarTemaVisualRapido() {
   const actual = localStorage.getItem('edtech_tema_visual') || 'claro';
   const nuevo = (actual === 'oscuro') ? 'claro' : 'oscuro';
   aplicarTemaYLogos(nuevo);
-  mostrarToast(nuevo === 'oscuro' ? '🌙 Modo Oscuro (Negro Profundo) activado' : '☀️ Modo Claro (Blanco Corporativo) activado', 'info');
+  mostrarToast(nuevo === 'oscuro' ? '🌙 Modo Oscuro (Negro Mate) activado' : '☀️ Modo Claro (Blanco Puro) activado', 'info');
 }
 
 function actualizarVisibilidadTemasSegunRol() {
@@ -10742,6 +10742,13 @@ async function restablecerColoresOrg() {
 
 function aplicarColoresInstitucion(org) {
   if (!org) return;
+  // Conservar el negro mate del Modo Oscuro y el blanco puro del Modo Claro sin sobrescribir el sidebar
+  const modoActual = localStorage.getItem('edtech_tema_visual') || 'claro';
+  if (modoActual === 'oscuro' || modoActual === 'claro') {
+    document.documentElement.style.removeProperty('--navy-sidebar');
+    document.documentElement.style.removeProperty('--navy-hover');
+    return;
+  }
   const p = org.color_primario || '#0a192f';
   const s = org.color_secundario || '#0f273f';
   const a = org.color_acento || '#00b4d8';
