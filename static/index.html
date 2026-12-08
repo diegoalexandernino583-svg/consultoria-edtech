@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_logo_v12">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_logo_v12">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_brand_v13">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_brand_v13">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -30,10 +30,12 @@
     };
     // Sincronización inmediata del tema antes de pintar el DOM
     try {
-      if (localStorage.getItem('edtech_tema_visual') === 'oscuro') {
-        document.documentElement.classList.add('dark');
+      const esOscuroInit = localStorage.getItem('edtech_tema_visual') === 'oscuro';
+      document.documentElement.setAttribute('data-theme', esOscuroInit ? 'dark' : 'light');
+      if (esOscuroInit) {
+        document.documentElement.classList.add('dark', 'dark-mode');
       } else {
-        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.remove('dark', 'dark-mode');
       }
     } catch(e) {}
   </script>
@@ -41,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_logo_v12">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_brand_v13">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -52,12 +54,18 @@
     }
   </style>
 </head>
-<body class="bg-[#f8fafc] dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 antialiased min-h-screen w-full overflow-x-hidden">
+<body class="bg-[#F8FAFC] dark:bg-[#050608] text-[#07101E] dark:text-[#F8FAFC] antialiased min-h-screen w-full overflow-x-hidden">
   <script>
     try {
-      if (localStorage.getItem('edtech_tema_visual') === 'oscuro') {
-        document.documentElement.classList.add('dark');
-        document.body.classList.add('tema-oscuro', 'dark');
+      const esOscuroBody = localStorage.getItem('edtech_tema_visual') === 'oscuro';
+      document.documentElement.setAttribute('data-theme', esOscuroBody ? 'dark' : 'light');
+      if (esOscuroBody) {
+        document.documentElement.classList.add('dark', 'dark-mode');
+        document.body.classList.add('tema-oscuro', 'dark', 'dark-mode');
+        document.body.classList.remove('tema-claro');
+      } else {
+        document.body.classList.add('tema-claro');
+        document.body.classList.remove('tema-oscuro', 'dark', 'dark-mode');
       }
     } catch(e) {}
   </script>
@@ -66,25 +74,25 @@
        1. PANTALLA COMPLETA DE INICIO / LOGIN (SIN VENTANA FLOTANTE)
        SE MUESTRA CUANDO NO HAY SESIÓN ACTIVA
        ===================================================================== -->
-  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#f8fafc] dark:bg-[#0b0f19] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
+  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#050608] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
     
     <!-- Selector rápido de Modo Claro / Oscuro en Login y Recuperación -->
     <div class="fixed top-4 right-4 z-50">
-      <button type="button" onclick="seleccionarTemaVisual(document.body.classList.contains('tema-oscuro') ? 'claro' : 'oscuro')" class="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-[#121824] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer" title="Alternar Modo Claro / Oscuro">
-        <i data-lucide="moon" class="w-3.5 h-3.5 text-cyan-500"></i>
+      <button type="button" onclick="aplicarTemaYLogos(document.body.classList.contains('tema-oscuro') ? 'claro' : 'oscuro')" class="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#0A0E17] border border-[#E2E8F0] dark:border-[#162033] text-[#07101E] dark:text-[#F8FAFC] text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer" title="Alternar Modo Claro / Oscuro">
+        <i data-lucide="moon" class="w-3.5 h-3.5 text-[#0052FF] dark:text-[#00C8FF]"></i>
         <span>Modo Claro / Oscuro</span>
       </button>
     </div>
 
-    <div class="max-w-md w-full bg-white dark:bg-[#0b1329] p-8 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 transition-colors duration-200">
+    <div id="auth-card-container" class="max-w-md w-full bg-white dark:bg-[#0A0E17] p-8 rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-[#162033] transition-colors duration-200">
       
-      <!-- Cabecera Institucional -->
+      <!-- Cabecera Institucional (Logo Dinámico Claro/Oscuro sin recuadros) -->
       <div class="text-center mb-6">
-        <div class="inline-flex items-center justify-center mx-auto mb-3.5 px-5 py-3 shadow-lg border border-slate-800/80" style="background-color: #000000; border-radius: 14px;">
-          <img src="/static/logo-consultoria.png?v=20261208_logo_v12" alt="Consultoría Education Technology" style="max-height: 110px; object-fit: contain;" class="w-auto block">
+        <div class="logo-consultoria-wrap inline-flex items-center justify-center mx-auto mb-2.5">
+          <img id="logo-auth-consultoria" src="/static/logo-consultoria-light.png?v=20261208_brand_v13" alt="Consultoría Education Technology" style="max-height: 110px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
         </div>
-        <h1 class="text-2xl font-extrabold text-[#0a192f] dark:text-white tracking-tight">Consultoría EdTech</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Centro de Comando & Gobernanza Institucional</p>
+        <h1 class="sr-only">Consultoría Education Technology</h1>
+        <p class="text-xs text-slate-500 dark:text-[#94A3B8] font-medium mt-1">Centro de Comando & Gobernanza Institucional</p>
       </div>
 
       <!-- PANEL: INICIAR SESIÓN -->
@@ -297,9 +305,9 @@
     <!-- SIDEBAR LATERAL IZQUIERDO -->
     <aside id="main-sidebar" class="sidebar-container p-5 sticky top-0 h-screen overflow-hidden flex flex-col justify-between">
       <div class="flex-1 overflow-y-auto pr-1">
-        <!-- Logo Oficial de Consultoría Education Technology (Todos los roles) -->
-        <div id="sidebar-logo-consultoria" class="mb-4 px-3 py-2.5 flex items-center justify-center border border-white/10 shadow-md" style="background-color: #000000; border-radius: 14px;">
-          <img src="/static/logo-consultoria.png?v=20261208_logo_v12" alt="Consultoría Education Technology" style="max-height: 54px; object-fit: contain;" class="w-auto block">
+        <!-- Logo Oficial de Consultoría Education Technology (Dinámico Claro/Oscuro, sin recuadros, todos los roles) -->
+        <div id="sidebar-logo-consultoria" class="logo-consultoria-wrap mb-4 px-2 py-2 flex items-center justify-center">
+          <img id="logo-sidebar-consultoria" src="/static/logo-consultoria-light.png?v=20261208_brand_v13" alt="Consultoría Education Technology" style="max-height: 62px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
         </div>
 
         <!-- Cabecera de Usuario / Rol -->
@@ -5849,6 +5857,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_logo_v12"></script>
+  <script src="/static/app.js?v=20261208_brand_v13"></script>
 </body>
 </html>
