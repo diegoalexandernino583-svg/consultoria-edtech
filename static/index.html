@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_matte_v14">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_matte_v14">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_synergy_v15">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_synergy_v15">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -43,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_matte_v14">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_synergy_v15">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -313,7 +313,7 @@
         <!-- Cabecera de Usuario / Rol -->
         <div class="flex items-center justify-between mb-4 px-1">
           <div class="flex items-center space-x-3 overflow-hidden">
-            <div id="sidebar-avatar" class="avatar-sa shadow-md shrink-0">SA</div>
+            <div id="sidebar-avatar" class="avatar-sa avatar-usuario-unificado shadow-md shrink-0">SA</div>
             <div class="overflow-hidden">
               <h2 id="sidebar-user-title" class="text-sm font-bold text-white tracking-tight leading-tight truncate">Centro de Comando</h2>
               <p id="sidebar-user-role" class="text-xs text-[#8fa3b7] font-medium mt-0.5 truncate">SuperAdmin</p>
@@ -430,7 +430,7 @@
 
           <!-- Botón de Perfil con Foto/Avatar y Nombre (lleva a Configuración & Cuenta) -->
           <button onclick="navegarVista('configuraciones')" class="flex items-center space-x-2 p-1 sm:pr-3 rounded-full hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200" title="Ver mi cuenta y configuración">
-            <div id="top-user-avatar-container" class="w-8 h-8 rounded-full bg-[#0a192f] text-cyan-400 font-bold text-xs flex items-center justify-center overflow-hidden border border-slate-200 shadow-2xs">
+            <div id="top-user-avatar-container" class="avatar-usuario-unificado w-8 h-8 rounded-full font-extrabold text-xs flex items-center justify-center overflow-hidden shadow-2xs shrink-0">
               <span id="top-user-avatar-text">SA</span>
             </div>
             <div class="text-left hidden md:block">
@@ -2883,7 +2883,7 @@
               <div class="corp-card p-6 flex flex-col items-center text-center justify-between border border-slate-200">
                 <div class="space-y-4 w-full flex flex-col items-center">
                   <div class="relative group">
-                    <div id="cfg-perfil-avatar-preview" class="w-28 h-28 rounded-full bg-[#0a192f] text-cyan-400 font-black text-2xl flex items-center justify-center border-4 border-slate-100 shadow-lg overflow-hidden">
+                    <div id="cfg-perfil-avatar-preview" class="avatar-usuario-unificado w-28 h-28 rounded-full font-black text-2xl flex items-center justify-center shadow-lg overflow-hidden">
                       <span id="cfg-perfil-avatar-iniciales">SA</span>
                     </div>
                   </div>
@@ -5857,6 +5857,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_matte_v14"></script>
+  <script src="/static/app.js?v=20261208_synergy_v15"></script>
 </body>
 </html>

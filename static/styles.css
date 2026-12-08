@@ -907,7 +907,7 @@ body.tema-oscuro #sidebar-backdrop,
   -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
 }
 
-/* Modales: Cajas Flotantes en Modo Oscuro */
+/* Modales: Cajas Flotantes en Modo Oscuro (Negro Carbón Mate) */
 body.tema-oscuro div[id^="modal-"] > div:not([class*="fixed"]),
 .dark div[id^="modal-"] > div:not([class*="fixed"]),
 body.tema-oscuro .modal-container,
@@ -915,11 +915,11 @@ body.tema-oscuro .modal-content,
 body.tema-oscuro .modal-box,
 body.tema-oscuro .corp-modal,
 body.tema-oscuro .bg-white.rounded-2xl {
-  background-color: #0b1329 !important;
-  border: 1px solid #1e293b !important;
-  color: #f8fafc !important;
+  background-color: #0F1014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
   border-radius: 1.25rem !important;
-  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
 }
 
 /* Encabezados y títulos en modales en Modo Oscuro */
@@ -958,15 +958,15 @@ body.tema-oscuro div[id^="modal-"] .bg-slate-50,
 .dark div[id^="modal-"] .bg-slate-50,
 body.tema-oscuro div[id^="modal-"] .bg-slate-100,
 .dark div[id^="modal-"] .bg-slate-100 {
-  background-color: #070d18 !important;
-  border-color: #1e293b !important;
-  color: #e2e8f0 !important;
+  background-color: #09090B !important;
+  border-color: #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 body.tema-oscuro div[id^="modal-"] .bg-white,
 .dark div[id^="modal-"] .bg-white {
-  background-color: #0b1329 !important;
-  color: #f8fafc !important;
+  background-color: #0F1014 !important;
+  color: #F4F4F6 !important;
 }
 
 body.tema-oscuro div[id^="modal-"] .border-slate-100,
@@ -975,7 +975,7 @@ body.tema-oscuro div[id^="modal-"] .border-slate-300,
 .dark div[id^="modal-"] .border-slate-100,
 .dark div[id^="modal-"] .border-slate-200,
 .dark div[id^="modal-"] .border-slate-300 {
-  border-color: #1e293b !important;
+  border-color: #1E1E26 !important;
 }
 
 body.tema-oscuro div[id^="modal-"] input:not([type="checkbox"]):not([type="radio"]),
@@ -984,9 +984,9 @@ body.tema-oscuro div[id^="modal-"] textarea,
 .dark div[id^="modal-"] input:not([type="checkbox"]):not([type="radio"]),
 .dark div[id^="modal-"] select,
 .dark div[id^="modal-"] textarea {
-  background-color: #070d18 !important;
-  border: 1px solid #1e293b !important;
-  color: #f8fafc !important;
+  background-color: #09090B !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 body.tema-oscuro table thead {
@@ -2420,65 +2420,65 @@ body.tema-oscuro .border-slate-200 {
 }
 
 /* ==========================================================================
-   ARMONIZACIÓN MODO OSCURO: DRILLDOWN DE MÉTRICAS, CARDS Y AVISOS ELEGANTES
+   ARMONIZACIÓN MODO OSCURO: DRILLDOWN DE MÉTRICAS, CARDS Y AVISOS (NEGRO MATE)
    ========================================================================== */
 body.tema-oscuro .aviso-drilldown-banner,
 .dark .aviso-drilldown-banner {
-  background-color: #0f172a !important;
-  border-color: #1e293b !important;
-  color: #cbd5e1 !important;
+  background-color: #0F1014 !important;
+  border-color: #1E1E26 !important;
+  color: #F4F4F6 !important;
 }
 
 body.tema-oscuro .aviso-drilldown-banner i,
 .dark .aviso-drilldown-banner i {
-  color: #38bdf8 !important;
+  color: #0EA5E9 !important;
 }
 
 body.tema-oscuro #badge-modo-vista-metricas,
 .dark #badge-modo-vista-metricas {
-  background-color: #1e293b !important;
-  border: 1px solid #334155 !important;
-  color: #38bdf8 !important;
+  background-color: #061A33 !important;
+  border: 1px solid rgba(14, 165, 233, 0.5) !important;
+  color: #0EA5E9 !important;
 }
 
 body.tema-oscuro #badge-grafica-barras-org,
 .dark #badge-grafica-barras-org {
-  background-color: #1e293b !important;
-  border: 1px solid #334155 !important;
-  color: #38bdf8 !important;
+  background-color: #061A33 !important;
+  border: 1px solid rgba(14, 165, 233, 0.45) !important;
+  color: #0EA5E9 !important;
 }
 
 body.tema-oscuro #badge-grafica-dona-org,
 .dark #badge-grafica-dona-org {
-  background-color: #1e293b !important;
-  border: 1px solid #334155 !important;
+  background-color: #0F1014 !important;
+  border: 1px solid #1E1E26 !important;
   color: #c084fc !important;
 }
 
 body.tema-oscuro #panel-drilldown-metricas,
 .dark #panel-drilldown-metricas {
-  background: #0f172a !important;
-  border: 1px solid #1e293b !important;
-  color: #f1f5f9 !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6) !important;
+  background: #0F1014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
 }
 
 body.tema-oscuro #panel-drilldown-metricas h3,
 .dark #panel-drilldown-metricas h3 {
-  color: #f8fafc !important;
+  color: #F4F4F6 !important;
 }
 
 body.tema-oscuro #panel-drilldown-metricas p,
 .dark #panel-drilldown-metricas p {
-  color: #94a3b8 !important;
+  color: #9CA3AF !important;
 }
 
 body.tema-oscuro #drilldown-contenido-dinamico > div,
 .dark #drilldown-contenido-dinamico > div {
-  background-color: #1e293b !important;
-  border: 1px solid #334155 !important;
-  color: #f1f5f9 !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+  background-color: #131318 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
 }
 
 body.tema-oscuro #drilldown-contenido-dinamico > div span,
@@ -3622,5 +3622,257 @@ body.tema-oscuro table thead {
 [data-theme="dark"] table tbody tr:hover,
 html.dark table tbody tr:hover,
 body.tema-oscuro table tbody tr:hover {
-  background-color: #0A192F !important;
+  background-color: #061A33 !important;
+}
+
+/* =====================================================================
+   SINERGIA TOTAL DEL ENTORNO OSCURO (TODAS LAS VISTAS + MICRO-INTERACCIONES)
+   Y COMPONENTE UNIFICADO DE AVATAR (SIDEBAR + NAVBAR)
+   ===================================================================== */
+
+/* 1. Extensión Negro Mate (#050507 / #09090B) a todo el canvas principal y vistas internas */
+[data-theme="dark"] #app-layout,
+[data-theme="dark"] #app-layout > div,
+[data-theme="dark"] main,
+[data-theme="dark"] .vista-seccion,
+html.dark #app-layout,
+html.dark #app-layout > div,
+html.dark main,
+html.dark .vista-seccion,
+body.tema-oscuro #app-layout,
+body.tema-oscuro #app-layout > div,
+body.tema-oscuro main,
+body.tema-oscuro .vista-seccion,
+body.dark-mode main {
+  background-color: #09090B !important;
+  color: #F4F4F6 !important;
+}
+
+/* Eliminar cualquier fondo azul marino residual en tarjetas, contenedores, tablas y vista legal */
+[data-theme="dark"] main .bg-white,
+[data-theme="dark"] .vista-seccion .bg-white,
+[data-theme="dark"] .vista-seccion [class*="dark:bg-slate-9"],
+[data-theme="dark"] .vista-seccion [class*="dark:bg-slate-8"],
+[data-theme="dark"] #dropdown-header-idioma-menu,
+html.dark main .bg-white,
+html.dark .vista-seccion .bg-white,
+html.dark .vista-seccion [class*="dark:bg-slate-9"],
+html.dark .vista-seccion [class*="dark:bg-slate-8"],
+html.dark #dropdown-header-idioma-menu,
+body.tema-oscuro main .bg-white,
+body.tema-oscuro .vista-seccion .bg-white,
+body.tema-oscuro .vista-seccion [class*="dark:bg-slate-9"],
+body.tema-oscuro .vista-seccion [class*="dark:bg-slate-8"],
+body.tema-oscuro #dropdown-header-idioma-menu {
+  background-color: #0F1014 !important;
+  border-color: #1E1E26 !important;
+  color: #F4F4F6 !important;
+}
+
+/* 2. Micro-interacciones unificadas (Reposo #0F1014 -> Hover/Activo #061A33 + borde luminoso #0EA5E9 / #0052FF) */
+[data-theme="dark"] .nodo-card,
+[data-theme="dark"] .corp-card,
+[data-theme="dark"] .card-jerarquia,
+[data-theme="dark"] .jerarquia-col,
+[data-theme="dark"] .chart-container-card,
+[data-theme="dark"] .opcion-destino-card,
+html.dark .nodo-card,
+html.dark .corp-card,
+html.dark .card-jerarquia,
+html.dark .jerarquia-col,
+html.dark .chart-container-card,
+html.dark .opcion-destino-card,
+body.tema-oscuro .nodo-card,
+body.tema-oscuro .corp-card,
+body.tema-oscuro .card-jerarquia,
+body.tema-oscuro .jerarquia-col,
+body.tema-oscuro .chart-container-card,
+body.tema-oscuro .opcion-destino-card {
+  background-color: #0F1014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.2s ease !important;
+}
+
+[data-theme="dark"] .nodo-card:hover,
+[data-theme="dark"] .card-jerarquia:hover,
+[data-theme="dark"] .opcion-destino-card:hover,
+[data-theme="dark"] .opcion-destino-card.seleccionado,
+html.dark .nodo-card:hover,
+html.dark .card-jerarquia:hover,
+html.dark .opcion-destino-card:hover,
+html.dark .opcion-destino-card.seleccionado,
+body.tema-oscuro .nodo-card:hover,
+body.tema-oscuro .card-jerarquia:hover,
+body.tema-oscuro .opcion-destino-card:hover,
+body.tema-oscuro .opcion-destino-card.seleccionado {
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 18px rgba(14, 165, 233, 0.20), 0 8px 24px rgba(0, 82, 255, 0.16) !important;
+}
+
+/* Botones secundarios, selectores, controles de barra superior y pestañas en Modo Oscuro */
+[data-theme="dark"] .btn-corp-secundario,
+[data-theme="dark"] .btn-header-menu,
+[data-theme="dark"] #btn-header-idioma,
+[data-theme="dark"] #btn-header-modo-toggle,
+[data-theme="dark"] button[id^="tab-btn-"],
+[data-theme="dark"] button[id^="btn-subtab-"],
+[data-theme="dark"] main select,
+html.dark .btn-corp-secundario,
+html.dark .btn-header-menu,
+html.dark #btn-header-idioma,
+html.dark #btn-header-modo-toggle,
+html.dark button[id^="tab-btn-"],
+html.dark button[id^="btn-subtab-"],
+html.dark main select,
+body.tema-oscuro .btn-corp-secundario,
+body.tema-oscuro .btn-header-menu,
+body.tema-oscuro #btn-header-idioma,
+body.tema-oscuro #btn-header-modo-toggle,
+body.tema-oscuro button[id^="tab-btn-"],
+body.tema-oscuro button[id^="btn-subtab-"],
+body.tema-oscuro main select {
+  background-color: #0F1014 !important;
+  border: 1px solid #1E1E26 !important;
+  color: #F4F4F6 !important;
+  transition: all 0.2s ease !important;
+}
+
+[data-theme="dark"] .btn-corp-secundario:hover,
+[data-theme="dark"] .btn-header-menu:hover,
+[data-theme="dark"] #btn-header-idioma:hover,
+[data-theme="dark"] #btn-header-modo-toggle:hover,
+[data-theme="dark"] button[id^="tab-btn-"]:hover,
+[data-theme="dark"] button[id^="btn-subtab-"]:hover,
+[data-theme="dark"] main select:hover,
+[data-theme="dark"] main select:focus,
+html.dark .btn-corp-secundario:hover,
+html.dark .btn-header-menu:hover,
+html.dark #btn-header-idioma:hover,
+html.dark #btn-header-modo-toggle:hover,
+html.dark button[id^="tab-btn-"]:hover,
+html.dark button[id^="btn-subtab-"]:hover,
+html.dark main select:hover,
+html.dark main select:focus,
+body.tema-oscuro .btn-corp-secundario:hover,
+body.tema-oscuro .btn-header-menu:hover,
+body.tema-oscuro #btn-header-idioma:hover,
+body.tema-oscuro #btn-header-modo-toggle:hover,
+body.tema-oscuro button[id^="tab-btn-"]:hover,
+body.tema-oscuro button[id^="btn-subtab-"]:hover,
+body.tema-oscuro main select:hover,
+body.tema-oscuro main select:focus {
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #0EA5E9 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Estados activos en pestañas, ítems del menú lateral y botones principales */
+[data-theme="dark"] .sidebar-link.active,
+[data-theme="dark"] button[id^="tab-btn-"].border-cyan-600,
+[data-theme="dark"] button[id^="tab-btn-"].text-cyan-700,
+[data-theme="dark"] button[id^="btn-subtab-"].bg-\[\#091b2c\],
+[data-theme="dark"] .btn-corp-primario,
+html.dark .sidebar-link.active,
+html.dark button[id^="tab-btn-"].border-cyan-600,
+html.dark button[id^="tab-btn-"].text-cyan-700,
+html.dark .btn-corp-primario,
+body.tema-oscuro .sidebar-link.active,
+body.tema-oscuro button[id^="tab-btn-"].border-cyan-600,
+body.tema-oscuro button[id^="tab-btn-"].text-cyan-700,
+body.tema-oscuro .btn-corp-primario {
+  background: #061A33 !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #38BDF8 !important;
+  box-shadow: 0 0 16px rgba(0, 82, 255, 0.28), inset 0 0 0 1px rgba(14, 165, 233, 0.25) !important;
+}
+
+[data-theme="dark"] .btn-corp-primario:hover,
+html.dark .btn-corp-primario:hover,
+body.tema-oscuro .btn-corp-primario:hover {
+  background: linear-gradient(135deg, #0052FF 0%, #0EA5E9 100%) !important;
+  border-color: #38BDF8 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 20px rgba(14, 165, 233, 0.35) !important;
+}
+
+/* 3. COMPONENTE UNIFICADO DE AVATAR (SIDEBAR + BARRA SUPERIOR + PERFIL) */
+.avatar-usuario-unificado {
+  border-radius: 9999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  overflow: hidden !important;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease !important;
+}
+
+/* Modo Claro: Círculo blanco puro (#FFFFFF) con borde sutil (#CBD5E1) y letras azul marino (#07101E) */
+[data-theme="light"] .avatar-usuario-unificado:not(.avatar-con-foto),
+[data-theme="light"] #sidebar-avatar.avatar-usuario-unificado:not(.avatar-con-foto),
+[data-theme="light"] #top-user-avatar-container.avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-claro .avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-claro #sidebar-avatar.avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-claro #top-user-avatar-container.avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-predeterminado .avatar-usuario-unificado:not(.avatar-con-foto) {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  border: 1.5px solid #CBD5E1 !important;
+  color: #07101E !important;
+  box-shadow: 0 1px 4px rgba(7, 16, 30, 0.08) !important;
+}
+
+[data-theme="light"] .avatar-usuario-unificado:not(.avatar-con-foto) span,
+body.tema-claro .avatar-usuario-unificado:not(.avatar-con-foto) span,
+body.tema-predeterminado .avatar-usuario-unificado:not(.avatar-con-foto) span {
+  color: #07101E !important;
+}
+
+/* Modo Oscuro: Círculo con degradado azul eléctrico/cian y letras blancas en negrita (#FFFFFF) */
+[data-theme="dark"] .avatar-usuario-unificado:not(.avatar-con-foto),
+[data-theme="dark"] #sidebar-avatar.avatar-usuario-unificado:not(.avatar-con-foto),
+[data-theme="dark"] #top-user-avatar-container.avatar-usuario-unificado:not(.avatar-con-foto),
+html.dark .avatar-usuario-unificado:not(.avatar-con-foto),
+html.dark #sidebar-avatar.avatar-usuario-unificado:not(.avatar-con-foto),
+html.dark #top-user-avatar-container.avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-oscuro .avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-oscuro #sidebar-avatar.avatar-usuario-unificado:not(.avatar-con-foto),
+body.tema-oscuro #top-user-avatar-container.avatar-usuario-unificado:not(.avatar-con-foto),
+body.dark-mode .avatar-usuario-unificado:not(.avatar-con-foto) {
+  background: linear-gradient(135deg, #0052FF 0%, #00B4E6 100%) !important;
+  border: 1.5px solid rgba(14, 165, 233, 0.55) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 12px rgba(0, 82, 255, 0.35) !important;
+}
+
+[data-theme="dark"] .avatar-usuario-unificado:not(.avatar-con-foto) span,
+html.dark .avatar-usuario-unificado:not(.avatar-con-foto) span,
+body.tema-oscuro .avatar-usuario-unificado:not(.avatar-con-foto) span {
+  color: #FFFFFF !important;
+}
+
+/* Foto de perfil personalizada: colores e imagen 100% intactos sin filtros de tema */
+.avatar-usuario-unificado.avatar-con-foto,
+#sidebar-avatar.avatar-con-foto,
+#top-user-avatar-container.avatar-con-foto {
+  background: transparent !important;
+  background-color: transparent !important;
+  padding: 0 !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.38) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18) !important;
+}
+
+.avatar-usuario-unificado.avatar-con-foto img,
+.avatar-usuario-foto {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 9999px !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+  opacity: 1 !important;
+  display: block !important;
 }

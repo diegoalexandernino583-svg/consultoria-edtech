@@ -428,6 +428,25 @@ function obtenerIniciales(nombre) {
   return String(nombre).trim().substring(0, 2).toUpperCase();
 }
 
+function renderizarAvatarUnificado(el, iniciales, fotoUrl, spanId = null) {
+  if (!el) return;
+  el.classList.add('avatar-usuario-unificado');
+  const urlLimpia = String(fotoUrl || '').trim();
+  if (urlLimpia) {
+    el.classList.add('avatar-con-foto');
+    el.innerHTML = `<img src="${urlLimpia}" alt="Foto de perfil" class="avatar-usuario-foto w-full h-full object-cover rounded-full">`;
+  } else {
+    el.classList.remove('avatar-con-foto');
+    const txt = String(iniciales || 'US').toUpperCase();
+    if (spanId) {
+      el.innerHTML = `<span id="${spanId}">${txt}</span>`;
+    } else {
+      el.textContent = txt;
+    }
+  }
+}
+window.renderizarAvatarUnificado = renderizarAvatarUnificado;
+
 function actualizarPerfilSidebar() {
   if (!currentUser) return;
 
@@ -438,24 +457,12 @@ function actualizarPerfilSidebar() {
   const topAvatarContainer = document.getElementById('top-user-avatar-container');
   const topNameText = document.getElementById('top-user-name-text');
 
-  const partes = currentUser.nombre.split(' ');
-  const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : currentUser.nombre.substring(0, 2).toUpperCase();
+  const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
+  const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
+  const fotoPerfil = currentUser.foto_perfil || currentUser.avatar_url || currentUser.foto_url || '';
 
-  if (avatar) {
-    if (currentUser.foto_perfil) {
-      avatar.innerHTML = `<img src="${currentUser.foto_perfil}" class="w-full h-full object-cover rounded-full">`;
-    } else {
-      avatar.innerText = iniciales;
-    }
-  }
-
-  if (topAvatarContainer) {
-    if (currentUser.foto_perfil) {
-      topAvatarContainer.innerHTML = `<img src="${currentUser.foto_perfil}" class="w-full h-full object-cover rounded-full">`;
-    } else {
-      topAvatarContainer.innerHTML = `<span id="top-user-avatar-text">${iniciales}</span>`;
-    }
-  }
+  renderizarAvatarUnificado(avatar, iniciales, fotoPerfil);
+  renderizarAvatarUnificado(topAvatarContainer, iniciales, fotoPerfil, 'top-user-avatar-text');
 
 function esUsuarioBodegaLegal() {
   if (!currentUser) return false;
@@ -10319,15 +10326,10 @@ function inicializarVistaConfiguraciones(subTabApertura = null) {
     dispRol.className = 'badge-corp font-bold mt-2 inline-block ' + obtenerClaseBadgeRol(currentUser.rol);
   }
 
-  const partes = currentUser.nombre.split(' ');
-  const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : currentUser.nombre.substring(0, 2).toUpperCase();
-  if (avatarPrev) {
-    if (currentUser.foto_perfil) {
-      avatarPrev.innerHTML = `<img src="${currentUser.foto_perfil}" class="w-full h-full object-cover rounded-full">`;
-    } else {
-      avatarPrev.innerHTML = `<span id="cfg-perfil-avatar-iniciales">${iniciales}</span>`;
-    }
-  }
+  const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
+  const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
+  const fotoPerfilCfg = currentUser.foto_perfil || currentUser.avatar_url || currentUser.foto_url || '';
+  renderizarAvatarUnificado(avatarPrev, iniciales, fotoPerfilCfg, 'cfg-perfil-avatar-iniciales');
 
   // Ocultar siempre Conectividad, Papelera, Power BI y pestañas extra
   const tabsOcultas = ['personalizacion', 'conectividad', 'backups', 'papelera', 'powerbi'];
