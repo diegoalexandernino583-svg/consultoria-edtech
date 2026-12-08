@@ -2041,24 +2041,36 @@ let correoEnRecuperacion = '';
 let currentCodigoAuxiliarRecuperar = '';
 const _timersCooldownReenvio = {};
 
-function iniciarCooldownReenvio(btnId, segundos = 60) {
+function iniciarCooldownReenvio(btnId, segundos = 60, lblCountdownId = null) {
   const btn = document.getElementById(btnId);
-  if (!btn) return;
+  const lbl = lblCountdownId ? document.getElementById(lblCountdownId) : null;
+  if (!btn && !lbl) return;
   if (_timersCooldownReenvio[btnId]) {
     clearInterval(_timersCooldownReenvio[btnId]);
   }
   let restante = Math.max(1, parseInt(segundos, 10) || 60);
-  btn.disabled = true;
-  btn.textContent = `Reenviar código (${restante}s)`;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Reenviar código (${restante}s)`;
+  }
+  if (lbl) {
+    lbl.textContent = `Podrás solicitar un nuevo código en ${restante}s.`;
+  }
   _timersCooldownReenvio[btnId] = setInterval(() => {
     restante -= 1;
     if (restante <= 0) {
       clearInterval(_timersCooldownReenvio[btnId]);
       delete _timersCooldownReenvio[btnId];
-      btn.disabled = false;
-      btn.textContent = 'Reenviar código';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Reenviar código';
+      }
+      if (lbl) {
+        lbl.textContent = 'Ya puedes solicitar un nuevo código.';
+      }
     } else {
-      btn.textContent = `Reenviar código (${restante}s)`;
+      if (btn) btn.textContent = `Reenviar código (${restante}s)`;
+      if (lbl) lbl.textContent = `Podrás solicitar un nuevo código en ${restante}s.`;
     }
   }, 1000);
 }
@@ -2086,7 +2098,21 @@ async function solicitarCodigoRecuperacion(event) {
     if (!res.ok) throw new Error(json.detail || 'Error al solicitar código');
 
     correoEnRecuperacion = json.correo || email;
-    mostrarToast(json.mensaje || '✓ Código de recuperación enviado a tu correo.', 'exito');
+    const alertaErrRec = document.getElementById('alerta-error-envio-recuperar');
+    if (json.correo_enviado === false) {
+      const detalleErr = json.smtp_error || json.mensaje || 'El proveedor de correo rechazó el envío.';
+      mostrarToast(`⚠️ Error enviando correo de recuperación: ${detalleErr}`, 'error');
+      if (alertaErrRec) {
+        alertaErrRec.textContent = `⚠️ El proveedor de correo rechazó el envío: ${detalleErr}`;
+        alertaErrRec.classList.remove('hidden');
+      }
+    } else {
+      if (alertaErrRec) {
+        alertaErrRec.textContent = '';
+        alertaErrRec.classList.add('hidden');
+      }
+      mostrarToast(`Código de recuperación de contraseña enviado a ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
+    }
 
     currentCodigoAuxiliarRecuperar = json.codigo_auxiliar || '';
     const cajaAuxRec = document.getElementById('caja-auxiliar-recuperar');
@@ -2099,7 +2125,7 @@ async function solicitarCodigoRecuperacion(event) {
     document.getElementById('form-recuperar-paso1').classList.add('hidden');
     document.getElementById('form-recuperar-paso2').classList.remove('hidden');
     document.getElementById('lbl-recuperar-email-destino').innerText = correoEnRecuperacion;
-    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60);
+    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60, 'lbl-recuperar-countdown-texto');
     const otpInput = document.getElementById('recuperar-codigo-otp');
     if (otpInput) {
       otpInput.value = '';
@@ -2132,8 +2158,22 @@ async function reenviarCodigoRecuperacion() {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al reenviar código');
-    mostrarToast('✓ Nuevo código de recuperación enviado. El código anterior fue invalidado.', 'exito');
-    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60);
+    const alertaErrRec = document.getElementById('alerta-error-envio-recuperar');
+    if (json.correo_enviado === false) {
+      const detalleErr = json.smtp_error || json.mensaje || 'El proveedor de correo rechazó el envío.';
+      mostrarToast(`⚠️ Error reenviando código: ${detalleErr}`, 'error');
+      if (alertaErrRec) {
+        alertaErrRec.textContent = `⚠️ El proveedor de correo rechazó el envío: ${detalleErr}`;
+        alertaErrRec.classList.remove('hidden');
+      }
+    } else {
+      if (alertaErrRec) {
+        alertaErrRec.textContent = '';
+        alertaErrRec.classList.add('hidden');
+      }
+      mostrarToast(`Código de recuperación de contraseña enviado a ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
+    }
+    iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60, 'lbl-recuperar-countdown-texto');
   } catch (err) {
     mostrarToast(err.message, 'error');
   }
@@ -2319,8 +2359,22 @@ async function iniciarLoginConCredenciales(correo, password) {
         otp.value = '';
         otp.focus();
       }
-      iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60);
-      mostrarToast(data.mensaje || 'Código 2FA de 6 dígitos enviado a tu correo.', 'exito');
+      iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60, 'lbl-2fa-countdown-texto');
+      const alertaErr2fa = document.getElementById('alerta-error-envio-2fa');
+      if (data.correo_enviado === false) {
+        const detalleErr = data.smtp_error || data.mensaje || 'El proveedor de correo rechazó el envío.';
+        mostrarToast(`⚠️ Error enviando código 2FA: ${detalleErr}`, 'error');
+        if (alertaErr2fa) {
+          alertaErr2fa.textContent = `⚠️ El proveedor de correo rechazó el envío: ${detalleErr}`;
+          alertaErr2fa.classList.remove('hidden');
+        }
+      } else {
+        if (alertaErr2fa) {
+          alertaErr2fa.textContent = '';
+          alertaErr2fa.classList.add('hidden');
+        }
+        mostrarToast(`Código de acceso 2FA enviado a ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
+      }
       refrescarIconos();
       return;
     }
@@ -2386,8 +2440,22 @@ async function reenviarCodigo2FA() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'No se pudo reenviar el código.');
-    mostrarToast('✓ Nuevo código 2FA enviado. El código anterior fue invalidado.', 'exito');
-    iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60);
+    const alertaErr2fa = document.getElementById('alerta-error-envio-2fa');
+    if (data.correo_enviado === false) {
+      const detalleErr = data.smtp_error || data.mensaje || 'El proveedor de correo rechazó el envío.';
+      mostrarToast(`⚠️ Error reenviando código 2FA: ${detalleErr}`, 'error');
+      if (alertaErr2fa) {
+        alertaErr2fa.textContent = `⚠️ El proveedor de correo rechazó el envío: ${detalleErr}`;
+        alertaErr2fa.classList.remove('hidden');
+      }
+    } else {
+      if (alertaErr2fa) {
+        alertaErr2fa.textContent = '';
+        alertaErr2fa.classList.add('hidden');
+      }
+      mostrarToast(`Código de acceso 2FA enviado a ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
+    }
+    iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60, 'lbl-2fa-countdown-texto');
   } catch (err) {
     mostrarToast(err.message, 'error');
   }

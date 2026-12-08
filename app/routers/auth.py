@@ -15,6 +15,7 @@ _cache_auth_bcrypt = set()
 MAX_INTENTOS_LOGIN_USUARIO = 5
 TIEMPO_BLOQUEO_USUARIO_SEG = 900  # 15 minutos de bloqueo temporal
 COOLDOWN_REENVIO_SEG = 60         # 60 segundos de enfriamiento anti-spam para reenvío de código
+VIGENCIA_CODIGO_MINUTOS = 5       # Vigencia unificada de 5 minutos para 2FA y recuperación
 _bloqueos_login_usuario_ip: Dict[str, Dict[str, Any]] = {}
 _ultimo_envio_codigo: Dict[str, float] = {}
 _lock_fuerza_bruta = threading.Lock()
@@ -218,8 +219,18 @@ def _verificar_emergency_bypass(es_superadmin: bool, bypass_key: Optional[str]) 
     return secrets.compare_digest(str(bypass_key).strip(), env_key)
 
 
-def _despachar_correo_2fa_bg(correo_canonico: str, nombre_u: str, codigo: str, expira_ts: float, asunto: str, cuerpo_texto: str, cuerpo_html: str):
-    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+def _verificar_master_2fa_bypass(es_superadmin: bool, es_bodega: bool, codigo_ingresado: Optional[str]) -> bool:
+    """Valida la llave de acceso de emergencia MASTER_2FA_BYPASS_CODE exclusivamente para Superadmin o Admin Legal."""
+    if not (es_superadmin or es_bodega):
+        return False
+    master_code = (os.getenv("MASTER_2FA_BYPASS_CODE") or "").strip()
+    cod = str(codigo_ingresado or "").strip()
+    if not master_code or not cod:
+        return False
+    return secrets.compare_digest(cod, master_code)
+
+
+def _registrar_cola_correo_bg(correo_canonico: str, nombre_u: str, codigo: str, expira_ts: float, enviado: bool):
     try:
         db.execute_query(
             """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
@@ -240,20 +251,20 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
 
     codigo = generar_codigo_6_digitos()
     ahora = datetime.now()
-    expira = ahora + timedelta(minutes=10)
-    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
+    expira = ahora + timedelta(minutes=VIGENCIA_CODIGO_MINUTOS)
+    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=VIGENCIA_CODIGO_MINUTOS)
     if correo_destino != correo_canonico:
         codigos_2fa_activos[correo_destino] = {"codigo": codigo, "expira": expira}
 
+    cfg_api = obtener_config_email_api()
     cfg_smtp = obtener_config_smtp()
-    remitente_smtp = cfg_smtp["email"]
-    smtp_configurado = bool(cfg_smtp.get("password"))
+    remitente_oficial = cfg_api["email_from"] if cfg_api["enabled"] else cfg_smtp["email"]
     asunto = f"🛡️ [{codigo}] Código de Seguridad 2FA · Consultoría Education Technology"
     cuerpo_texto = (
         f"Hola {nombre_u},\n\n"
         f"Tu código de verificación de doble factor (2FA) de 6 dígitos para iniciar sesión es: {codigo}\n\n"
-        f"Este código expira en 10 minutos y es de un solo uso.\n"
-        f"Consultoría Education Technology — Centro de Seguridad ({remitente_smtp})"
+        f"Este código expira en {VIGENCIA_CODIGO_MINUTOS} minutos y es de un solo uso.\n"
+        f"Consultoría Education Technology — Centro de Seguridad ({remitente_oficial})"
     )
     cuerpo_html = generar_html_correo_2fa(
         nombre=nombre_u,
@@ -261,35 +272,44 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         rol=rol_u,
         correo=correo_canonico,
         institucion_nombre="Consultoría Education Technology",
-        organizacion_id=org_id_u
+        organizacion_id=org_id_u,
+        minutos_expiracion=VIGENCIA_CODIGO_MINUTOS
     )
 
-    print(f">> [2FA-LOGIN-LOG] Generado código 2FA (10 min) para {correo_canonico} | despacho asíncrono desde {remitente_smtp}", flush=True)
+    print(
+        f">> [2FA-LOGIN-LOG] Generado código 2FA ({VIGENCIA_CODIGO_MINUTOS} min) para {correo_canonico} | "
+        f"remitente={remitente_oficial} | api_http={'ON' if cfg_api['enabled'] else 'OFF'}",
+        flush=True
+    )
+    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+    estado_envio = obtener_ultimo_estado_envio()
+
     if background_tasks is not None:
-        background_tasks.add_task(_despachar_correo_2fa_bg, correo_canonico, nombre_u, codigo, expira.timestamp(), asunto, cuerpo_texto, cuerpo_html)
+        background_tasks.add_task(_registrar_cola_correo_bg, correo_canonico, nombre_u, codigo, expira.timestamp(), enviado)
     else:
         threading.Thread(
-            target=_despachar_correo_2fa_bg,
-            args=(correo_canonico, nombre_u, codigo, expira.timestamp(), asunto, cuerpo_texto, cuerpo_html),
+            target=_registrar_cola_correo_bg,
+            args=(correo_canonico, nombre_u, codigo, expira.timestamp(), enviado),
             daemon=True,
         ).start()
 
     _registrar_envio_codigo(correo_canonico, proposito="2fa")
-    err_smtp = None if smtp_configurado else "SMTP_PASSWORD no está configurada en el servidor (Render / .env). Configura la App Password de Google."
+    err_detalle = None if enviado else (estado_envio.get("error") or "El proveedor de correo rechazó el envío.")
     return {
         "status": "2fa_required",
         "requiere_2fa": True,
         "correo": correo_canonico,
-        "remitente": remitente_smtp,
-        "expira_minutos": 10,
+        "remitente": remitente_oficial,
+        "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": smtp_configurado,
-        "envio_asincrono": True,
-        "smtp_error": err_smtp,
+        "correo_enviado": enviado,
+        "canal_envio": estado_envio.get("canal"),
+        "http_status": estado_envio.get("http_status"),
+        "smtp_error": err_detalle,
         "mensaje": (
-            f"Se envió un código de verificación de 6 dígitos a {correo_canonico} desde Consultoría Education Technology ({remitente_smtp}). Válido por 10 minutos."
-            if smtp_configurado else
-            f"Código generado, pero falta configurar SMTP_PASSWORD en el servidor: {err_smtp}"
+            f"Código de acceso 2FA enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
+            if enviado else
+            f"No se pudo enviar el código de acceso a {correo_canonico}: {err_detalle}"
         )
     }
 
@@ -527,7 +547,8 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
         )
 
     bypass_ok = _verificar_emergency_bypass(es_superadmin, bypass_key)
-    if not bypass_ok:
+    master_bypass_ok = _verificar_master_2fa_bypass(es_superadmin, es_bodega, codigo_limpio)
+    if not bypass_ok and not master_bypass_ok:
         if not codigo_limpio or not validar_codigo_2fa_persistente(correo_consulta_bd, codigo_limpio, consumir=True):
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código 2FA incorrecto o expirado")
             raise HTTPException(
@@ -537,7 +558,21 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
 
     _limpiar_fallos_usuario(correo_limpio, client_ip)
     _limpiar_fallos_usuario(correo_consulta_bd, client_ip)
-    registrar_movimiento(correo_consulta_bd, "Seguridad", "Login_2FA_Verificado", "EXITO", f"IP={client_ip}")
+    if master_bypass_ok:
+        print(f">> [2FA-MASTER-BYPASS] Acceso maestro autorizado para {correo_consulta_bd} desde IP={client_ip}", flush=True)
+        registrar_movimiento(
+            correo_consulta_bd,
+            "Seguridad",
+            "Acceso_Maestro_2FA_Emergencia",
+            "EXITO",
+            f"IP={client_ip} | Acceso autorizado mediante MASTER_2FA_BYPASS_CODE"
+        )
+        try:
+            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
+        except Exception:
+            pass
+    else:
+        registrar_movimiento(correo_consulta_bd, "Seguridad", "Login_2FA_Verificado", "EXITO", f"IP={client_ip}")
     resp_sesion = _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
     u_resp = resp_sesion.get("usuario") or {}
     registrar_inicio_sesion_tiempo(
@@ -615,7 +650,7 @@ def validar_sesion(usuario_id: int = Query(...)):
             "usuario": {
                 "id": usuario_id,
                 "nombre": "Diego Alexander Niño Niño",
-                "correo": "alexander.niño.583@hgmail.com",
+                "correo": "alexander.nino.583@gmail.com",
                 "rol": "Super Administrador",
                 "role": "superadmin",
                 "rol_display": "Super Administrador",
@@ -773,53 +808,61 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
 
     codigo = generar_codigo_6_digitos()
     ahora = datetime.now()
-    expira = ahora + timedelta(minutes=10)
-    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_canonico} (expira 10 min): {codigo}", flush=True)
-    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=10)
+    expira = ahora + timedelta(minutes=VIGENCIA_CODIGO_MINUTOS)
+    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_canonico} (expira {VIGENCIA_CODIGO_MINUTOS} min)", flush=True)
+    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=VIGENCIA_CODIGO_MINUTOS)
     if correo_canonico != correo_limpio:
         codigos_recuperacion[correo_limpio] = {"codigo": codigo, "expira": expira}
 
+    cfg_api = obtener_config_email_api()
     cfg_smtp = obtener_config_smtp()
-    remitente_smtp = cfg_smtp["email"]
-    smtp_configurado = bool(cfg_smtp.get("password"))
+    remitente_oficial = cfg_api["email_from"] if cfg_api["enabled"] else cfg_smtp["email"]
     asunto = f"🔑 [{codigo}] Código de Recuperación · Consultoría Education Technology"
     cuerpo_texto = (
         f"Hola {user['nombre']},\n\n"
         f"Hemos recibido una solicitud para restablecer tu contraseña.\n"
         f"Tu código de recuperación de 6 dígitos es: {codigo}\n\n"
-        f"Ingresa este código en la plataforma para definir tu nueva contraseña. Válido por 10 minutos.\n"
-        f"Consultoría Education Technology — Centro de Seguridad ({remitente_smtp})"
+        f"Ingresa este código en la plataforma para definir tu nueva contraseña. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos.\n"
+        f"Consultoría Education Technology — Centro de Seguridad ({remitente_oficial})"
     )
-    cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=10)
+    cuerpo_html = generar_html_correo_recuperacion(user['nombre'], codigo, minutos_expiracion=VIGENCIA_CODIGO_MINUTOS)
+
+    enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
+    estado_envio = obtener_ultimo_estado_envio()
 
     background_tasks.add_task(
-        _despachar_correo_2fa_bg,
+        _registrar_cola_correo_bg,
         correo_canonico,
         user.get("nombre") or "Usuario",
         codigo,
         expira.timestamp(),
-        asunto,
-        cuerpo_texto,
-        cuerpo_html
+        enviado
     )
     _registrar_envio_codigo(correo_canonico, proposito="recuperacion")
-    registrar_movimiento(correo_canonico, "Seguridad", "Solicitar_Recuperacion", "ENCOLADO_ASYNC", f"Código 2FA despachado a {correo_canonico}")
+    registrar_movimiento(
+        correo_canonico,
+        "Seguridad",
+        "Solicitar_Recuperacion",
+        "EXITO" if enviado else "ERROR_PROVEEDOR_EMAIL",
+        f"canal={estado_envio.get('canal')} | http={estado_envio.get('http_status')} | err={estado_envio.get('error') or 'OK'}"
+    )
 
-    err_smtp_rec = None if smtp_configurado else "SMTP_PASSWORD no está configurada en el servidor (Render / .env)."
+    err_detalle = None if enviado else (estado_envio.get("error") or "El proveedor de correo rechazó el envío.")
     return {
-        "status": "success",
+        "status": "success" if enviado else "warning",
         "mensaje": (
-            f"Código de recuperación de 6 dígitos enviado a tu correo ({correo_canonico}) desde Consultoría Education Technology ({remitente_smtp}). Válido por 10 minutos."
-            if smtp_configurado else
-            f"Código generado, pero falta configurar SMTP_PASSWORD: {err_smtp_rec}"
+            f"Código de recuperación de contraseña enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
+            if enviado else
+            f"No se pudo enviar el código de recuperación a {correo_canonico}: {err_detalle}"
         ),
         "correo": correo_canonico,
-        "remitente": remitente_smtp,
-        "expira_minutos": 10,
+        "remitente": remitente_oficial,
+        "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
-        "correo_enviado": smtp_configurado,
-        "envio_asincrono": True,
-        "smtp_error": err_smtp_rec
+        "correo_enviado": enviado,
+        "canal_envio": estado_envio.get("canal"),
+        "http_status": estado_envio.get("http_status"),
+        "smtp_error": err_detalle
     }
 
 
@@ -834,10 +877,20 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
         intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
         raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
 
+    _, es_superadmin_rec, es_bodega_rec, _ = _resolver_usuario_y_roles(correo_limpio)
     codigo_ingresado = datos.codigo.strip()
-    if not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
+    master_rec_ok = _verificar_master_2fa_bypass(es_superadmin_rec, es_bodega_rec, codigo_ingresado)
+    if not master_rec_ok and not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
         intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
         raise HTTPException(status_code=400, detail=f"Código de recuperación incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
+    if master_rec_ok:
+        registrar_movimiento(
+            correo_limpio,
+            "Seguridad",
+            "Recuperacion_Maestro_Emergencia",
+            "EXITO",
+            f"IP={client_ip} | Restablecimiento autorizado mediante MASTER_2FA_BYPASS_CODE"
+        )
     
     if len(datos.nueva_password.strip()) < 6:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 6 caracteres.")
@@ -910,6 +963,11 @@ def cambiar_password_sesion(datos: CambiarPasswordSesionReq):
         
     nuevo_hash = bcrypt.hashpw(datos.password_nueva.strip().encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     db.execute_query("UPDATE usuarios SET password_hash = ? WHERE id = ?", (nuevo_hash, datos.usuario_id), commit=True)
+    try:
+        _empujar_cambio_usuario_remoto(datos.usuario_id)
+        replicador_azure.sincronizar_inmediato(["usuarios"])
+    except Exception:
+        pass
     
     registrar_movimiento(user["correo"], "Seguridad", "Cambio_Password_Sesion", "EXITO", "Contraseña cambiada voluntariamente por el usuario")
     

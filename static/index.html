@@ -39,7 +39,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261126_perf_v9">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_2fa_api_v10">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -144,9 +144,10 @@
               <span>Verificación en Dos Pasos (2FA)</span>
             </div>
             <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Enviamos un código de 6 dígitos (válido 10 min) a:
+              Enviamos un código de 6 dígitos (válido por 5 minutos). <span id="lbl-2fa-countdown-texto" class="font-semibold text-sky-700 dark:text-sky-300">Podrás solicitar un nuevo código en 60s.</span>
             </p>
             <p id="lbl-2fa-email-destino" class="font-bold text-[#0a192f] dark:text-white font-mono text-xs break-all"></p>
+            <div id="alerta-error-envio-2fa" class="hidden mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-900 dark:text-amber-200 font-medium leading-snug"></div>
           </div>
 
           <div>
@@ -210,9 +211,12 @@
 
         <!-- Paso 2: Ingresar Código y Nueva Contraseña -->
         <form id="form-recuperar-paso2" onsubmit="ejecutarCambioPassword(event)" class="hidden space-y-3.5">
-          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200">
-            <p class="text-slate-500 dark:text-slate-400 text-[11px]">Código enviado a:</p>
-            <p id="lbl-recuperar-email-destino" class="font-bold text-[#0a192f] dark:text-white font-mono"></p>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+            <p class="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">
+              Enviamos un código de 6 dígitos (válido por 5 minutos). <span id="lbl-recuperar-countdown-texto" class="font-semibold text-sky-700 dark:text-sky-300">Podrás solicitar un nuevo código en 60s.</span>
+            </p>
+            <p id="lbl-recuperar-email-destino" class="font-bold text-[#0a192f] dark:text-white font-mono break-all"></p>
+            <div id="alerta-error-envio-recuperar" class="hidden mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-900 dark:text-amber-200 font-medium leading-snug"></div>
           </div>
 
           <div>
@@ -5823,7 +5827,7 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- CLIENT SCRIPT -->
-  <script src="/static/i18n_auto.js?v=20261126_perf_v9"></script>
-  <script src="/static/app.js?v=20261126_perf_v9"></script>
+  <script src="/static/i18n_auto.js?v=20261208_2fa_api_v10"></script>
+  <script src="/static/app.js?v=20261208_2fa_api_v10"></script>
 </body>
 </html>

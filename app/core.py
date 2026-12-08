@@ -112,6 +112,44 @@ AZURE_CONN_STR = (
     f"Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
 )
 
+def obtener_config_email_api() -> Dict[str, Any]:
+    """Lee la configuración de API HTTP transaccional (Resend / Brevo por HTTPS 443) desde variables de entorno."""
+    api_key = (os.getenv("EMAIL_API_KEY") or "").strip()
+    email_from = (
+        os.getenv("EMAIL_FROM")
+        or os.getenv("SMTP_EMAIL")
+        or os.getenv("EMAIL_APP")
+        or "alexander.nino.583@gmail.com"
+    ).strip()
+    provider = (os.getenv("EMAIL_PROVIDER") or "").strip().lower()
+    if not provider and api_key:
+        if api_key.startswith("xkeysib-"):
+            provider = "brevo"
+        elif api_key.startswith("re_"):
+            provider = "resend"
+        else:
+            provider = "resend"
+    return {
+        "api_key": api_key,
+        "email_from": email_from,
+        "provider": provider or "resend",
+        "enabled": bool(api_key),
+    }
+
+
+ultimo_canal_envio: str = "NINGUNO"
+ultimo_http_status: Optional[int] = None
+
+
+def obtener_ultimo_estado_envio() -> Dict[str, Any]:
+    """Devuelve el último canal, código HTTP y error del motor de correo para trazabilidad en UI/API."""
+    return {
+        "canal": ultimo_canal_envio,
+        "http_status": ultimo_http_status,
+        "error": ultimo_error_smtp or "",
+    }
+
+
 def obtener_config_smtp() -> Dict[str, Any]:
     """Lee la configuración SMTP desde variables de entorno (sin credenciales quemadas en código)."""
     server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip()
@@ -121,12 +159,13 @@ def obtener_config_smtp() -> Dict[str, Any]:
     except ValueError:
         port = 587
     email = (
-        os.getenv("SMTP_EMAIL")
+        os.getenv("EMAIL_FROM")
+        or os.getenv("SMTP_EMAIL")
         or os.getenv("EMAIL_APP")
         or os.getenv("CORREO_APP")
         or "alexander.nino.583@gmail.com"
     ).strip()
-    username = (os.getenv("SMTP_USERNAME") or email).strip()
+    username = (os.getenv("SMTP_USERNAME") or os.getenv("SMTP_EMAIL") or email).strip()
     password = (
         os.getenv("SMTP_PASSWORD")
         or os.getenv("EMAIL_PASS")
@@ -216,8 +255,8 @@ def invalidar_codigo_2fa_persistente(correo: str):
         print(f">> [2FA-DB] Aviso invalidando códigos previos para {correo}: {e_inv}", flush=True)
 
 
-def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10):
-    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (10 min, UTC) en BD local y Azure SQL."""
+def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (5 min, UTC) en BD local y Azure SQL."""
     correo_l = (correo or "").strip().lower()
     ahora_utc = datetime.now(timezone.utc)
     expira_utc = ahora_utc + timedelta(minutes=minutos)
@@ -2631,8 +2670,8 @@ def crear_snapshot_boveda_legal(
         print(f">> [BOVEDA-SNAPSHOT] Error creando copia de seguridad legal: {e}")
         return None
 
-def generar_html_correo_2fa(nombre: str, codigo: str, rol: str = "Integrante Institucional", correo: str = "", institucion_nombre: str = "Consultoría Education Technology", organizacion_id: Optional[int] = None) -> str:
-    """Plantilla HTML oficial de Consultoría Education Technology — Centro de Seguridad para códigos 2FA (10 min)."""
+def generar_html_correo_2fa(nombre: str, codigo: str, rol: str = "Integrante Institucional", correo: str = "", institucion_nombre: str = "Consultoría Education Technology", organizacion_id: Optional[int] = None, minutos_expiracion: int = 5) -> str:
+    """Plantilla HTML oficial de Consultoría Education Technology — Centro de Seguridad para códigos 2FA (5 min)."""
     nombre_seguro = html.escape((nombre or "Usuario").strip())
     rol_seguro = html.escape((rol or "Integrante Institucional").strip())
     correo_seguro = html.escape((correo or "").strip())
@@ -2681,7 +2720,7 @@ def generar_html_correo_2fa(nombre: str, codigo: str, rol: str = "Integrante Ins
                 <tr>{celdas_digitos}</tr>
               </table>
               <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; text-align: center;">
-                <p style="margin: 0; font-size: 13px; color: #0f172a; font-weight: 700;">⏱️ Vigencia estricta: 10 minutos · Uso único</p>
+                <p style="margin: 0; font-size: 13px; color: #0f172a; font-weight: 700;">⏱️ Vigencia estricta: {minutos_expiracion} minutos · Uso único</p>
                 <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b;">Generado el {fecha_str} · Cifrado TLS/SSL</p>
               </div>
               <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #991b1b; line-height: 1.5;">
@@ -2837,8 +2876,8 @@ def generar_html_correo_bienvenida(
 </body>
 </html>"""
 
-def generar_html_correo_recuperacion(nombre: str, codigo: str, minutos_expiracion: int = 10) -> str:
-    """Genera plantilla de correo corporativa para recuperación de contraseña"""
+def generar_html_correo_recuperacion(nombre: str, codigo: str, minutos_expiracion: int = 5) -> str:
+    """Genera plantilla de correo corporativa para recuperación de contraseña (5 min)"""
     return f"""
     <!DOCTYPE html>
     <html lang="es">
@@ -3087,21 +3126,114 @@ def _enviar_via_puente_https(destinatario: str, asunto: str, cuerpo_texto: str, 
 
 _enviar_por_puente_https = _enviar_via_puente_https
 
+def _enviar_via_api_http(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo_html: Optional[str] = None) -> bool:
+    """Envía correo transaccional vía API HTTP (Resend / Brevo por HTTPS puerto 443) evitando bloqueos SMTP en Render."""
+    global ultimo_error_smtp, ultimo_canal_envio, ultimo_http_status
+    cfg_api = obtener_config_email_api()
+    if not cfg_api["enabled"]:
+        return False
+
+    api_key = cfg_api["api_key"]
+    email_from = cfg_api["email_from"]
+    provider = cfg_api["provider"]
+    sender_name = "Consultoría Education Technology — Centro de Seguridad"
+
+    if provider == "brevo":
+        endpoint = "https://api.brevo.com/v3/smtp/email"
+        headers = {
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "ConsultoriaEdTech/2.0",
+        }
+        payload_dict = {
+            "sender": {"name": sender_name, "email": email_from},
+            "to": [{"email": destinatario}],
+            "subject": asunto,
+            "htmlContent": cuerpo_html or cuerpo_texto,
+            "textContent": cuerpo_texto,
+        }
+    else:
+        provider = "resend"
+        endpoint = "https://api.resend.com/emails"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "ConsultoriaEdTech/2.0",
+        }
+        payload_dict = {
+            "from": f"{sender_name} <{email_from}>",
+            "to": [destinatario],
+            "subject": asunto,
+            "html": cuerpo_html or cuerpo_texto,
+            "text": cuerpo_texto,
+        }
+
+    print(
+        f">> [EMAIL-API-{provider.upper()}] Enviando correo vía HTTPS 443 | from={email_from} | to={destinatario} | asunto={asunto[:60]}",
+        flush=True
+    )
+    try:
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload_dict).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            status_code = getattr(resp, "status", 200)
+            body_resp = resp.read().decode("utf-8", errors="replace")[:250]
+            ultimo_http_status = int(status_code)
+            ultimo_canal_envio = f"API_HTTP_{provider.upper()}"
+            if status_code in (200, 201, 202):
+                ultimo_error_smtp = ""
+                print(
+                    f">> [EMAIL-API-{provider.upper()}] HTTP {status_code} OK -> Correo entregado a {destinatario} | resp={body_resp}",
+                    flush=True
+                )
+                return True
+            ultimo_error_smtp = f"API {provider.upper()} respondió HTTP {status_code}: {body_resp}"
+            print(f">> [EMAIL-API-{provider.upper()}-ERROR] {ultimo_error_smtp}", flush=True)
+            return False
+    except urllib.error.HTTPError as e_http:
+        body_err = ""
+        try:
+            body_err = e_http.read().decode("utf-8", errors="replace")[:300]
+        except Exception:
+            body_err = str(e_http)
+        ultimo_http_status = int(e_http.code)
+        ultimo_canal_envio = f"API_HTTP_{provider.upper()}"
+        ultimo_error_smtp = f"Proveedor {provider.upper()} rechazó envío (HTTP {e_http.code}): {body_err}"
+        print(f">> [EMAIL-API-{provider.upper()}-ERROR] {ultimo_error_smtp}", flush=True)
+        return False
+    except Exception as e_net:
+        ultimo_http_status = None
+        ultimo_canal_envio = f"API_HTTP_{provider.upper()}"
+        ultimo_error_smtp = f"Error de red con API {provider.upper()}: {type(e_net).__name__}: {e_net}"
+        print(f">> [EMAIL-API-{provider.upper()}-ERROR] {ultimo_error_smtp}", flush=True)
+        return False
+
+
 def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo_html: Optional[str] = None, evitar_relay: bool = False, codigo_otp: Optional[str] = None) -> bool:
-    """Envía correo mediante SMTP (TLS/SSL en puerto 587 o 465 usando variables de entorno) y Puente HTTPS 443."""
-    global CORREO_APP, CLAVE_APP, ultimo_error_smtp
+    """Envía correo con prioridad 1: API HTTP transaccional (Resend/Brevo 443) y respaldo secundario SMTP (587/465)."""
+    global CORREO_APP, CLAVE_APP, ultimo_error_smtp, ultimo_canal_envio, ultimo_http_status
+    cfg_api = obtener_config_email_api()
     cfg_smtp = obtener_config_smtp()
     smtp_server = cfg_smtp["server"]
     smtp_port = cfg_smtp["port"]
-    correo_remitente = cfg_smtp["email"]
+    correo_remitente = cfg_api["email_from"] if cfg_api["enabled"] else cfg_smtp["email"]
     clave_remitente = cfg_smtp["password"]
     CORREO_APP = correo_remitente
     CLAVE_APP = clave_remitente
+    ultimo_error_smtp = ""
+    ultimo_http_status = None
+    ultimo_canal_envio = "NINGUNO"
 
     destinatario_limpio = (destinatario or "").strip().lower()
     if not destinatario_limpio or "@" not in destinatario_limpio:
         ultimo_error_smtp = f"Correo inválido: '{destinatario_limpio}'"
-        print(f">> [SMTP-LOG] Destinatario inválido rechazado: '{destinatario_limpio}'", flush=True)
+        print(f">> [EMAIL-LOG] Destinatario inválido rechazado: '{destinatario_limpio}'", flush=True)
         return False
 
     # Normalizar destinatario físico para alias con @hgmail.com o 'ñ' en Gmail hacia el buzón real alexander.nino.583@gmail.com
@@ -3134,7 +3266,6 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
     if usuario_registrado and not es_correo_recuperacion and (cod_otp_val or (isinstance(asunto, str) and ("2fa" in asunto.lower() or "código" in asunto.lower()))):
         nom_val = usuario_registrado.get("nombre") or "Usuario"
         rol_val = usuario_registrado.get("rol") or "Integrante"
-        inst_val = usuario_registrado.get("institucion_nombre") or "Plataforma Global EdTech"
         org_id_val = usuario_registrado.get("organizacion_id")
         cod_final = cod_otp_val or "123456"
         codigo_otp = cod_final
@@ -3144,7 +3275,7 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
             f"Hola, {nom_val}.\n\n"
             f"Tu código de verificación de 6 dígitos para iniciar sesión como {rol_val} ({destinatario_limpio}) es:\n\n"
             f"    {cod_final}\n\n"
-            f"Vigencia estricta: 10 minutos (uso único). Nunca compartas este código.\n\n"
+            f"Vigencia estricta: 5 minutos (uso único). Nunca compartas este código.\n\n"
             f"Consultoría Education Technology — Centro de Seguridad"
         )
         cuerpo_html = generar_html_correo_2fa(
@@ -3153,12 +3284,22 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
             rol=rol_val,
             correo=destinatario_limpio,
             institucion_nombre="Consultoría Education Technology",
-            organizacion_id=org_id_val
+            organizacion_id=org_id_val,
+            minutos_expiracion=5
         )
 
+    # PRIORIDAD 1: API HTTP Transaccional (Resend / Brevo por HTTPS puerto 443)
+    if cfg_api["enabled"]:
+        if _enviar_via_api_http(destinatario_smtp, asunto, cuerpo_texto, cuerpo_html):
+            return True
+        if not CLAVE_APP:
+            return False
+        print(f">> [EMAIL-FALLBACK] API HTTP falló ({ultimo_error_smtp}). Intentando respaldo SMTP...", flush=True)
+
     if not CORREO_APP or not CLAVE_APP:
-        ultimo_error_smtp = "Credenciales SMTP no configuradas en el entorno."
-        print(f">> [SMTP] Credenciales no configuradas. Simulación para: {destinatario_limpio}")
+        ultimo_error_smtp = "No hay proveedor de correo configurado en el servidor (define EMAIL_API_KEY de Resend/Brevo o SMTP_PASSWORD en Render)."
+        ultimo_canal_envio = "NO_CONFIGURADO"
+        print(f">> [EMAIL-ERROR] {ultimo_error_smtp} Destino: {destinatario_limpio}", flush=True)
         return False
 
     # Si estamos en Render Cloud (donde los puertos 465/587 están bloqueados por red), usar primero el Puente HTTPS 443
@@ -3246,6 +3387,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                         print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 enviado = True
                 ultimo_error_smtp = ""
+                ultimo_canal_envio = f"SMTP_{modo}_{puerto_actual}"
+                ultimo_http_status = 250
                 print(f">> [SMTP-{modo}-{puerto_actual}] Correo entregado exitosamente a {destinatario_smtp}", flush=True)
             except smtplib.SMTPAuthenticationError as e_auth:
                 ultimo_error_smtp = f"Autenticación SMTP rechazada ({modo} {puerto_actual}): Verifica SMTP_EMAIL y la App Password de Google en SMTP_PASSWORD ({e_auth})"
