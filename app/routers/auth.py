@@ -307,9 +307,9 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         "http_status": estado_envio.get("http_status"),
         "smtp_error": err_detalle,
         "mensaje": (
-            f"Código de acceso 2FA enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
+            f"Código de seguridad 2FA enviado a {correo_canonico}. Válido por {VIGENCIA_CODIGO_MINUTOS} minutos."
             if enviado else
-            f"No se pudo enviar el código de acceso a {correo_canonico}: {err_detalle}"
+            f"El envío externo de correo falló para {correo_canonico}: {err_detalle}. Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo."
         )
     }
 
@@ -449,7 +449,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
 @router.post("/api/auth/iniciar-login")
 @router.post("/api/auth/iniciar-sesion")
 async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, request: Request = None):
-    """Paso 1 de Login blindado: valida usuario/clave en BD, bloquea al 5to fallo por correo/IP y emite código 2FA de 6 dígitos (10 min)."""
+    """Paso 1 de Login blindado: valida usuario/clave en BD, bloquea al 5to fallo por correo/IP y emite código 2FA de 6 dígitos (5 min)."""
     correo_raw = ""
     pwd_raw = ""
     bypass_key = ""
@@ -504,7 +504,7 @@ async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, req
         registrar_movimiento("alexander.nino.583@gmail.com", "Seguridad", "Emergency_Bypass_Login", "EXITO", f"IP={client_ip}")
         return _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
 
-    # 4. NO emitir token aún: generar código 2FA criptográfico (6 dígitos, 10 min) y enviarlo asíncronamente (<200ms)
+    # 4. NO emitir token aún: generar código 2FA criptográfico (6 dígitos, 5 min) y enviarlo vía API HTTP / SMTP
     return _emitir_y_enviar_codigo_2fa(correo_consulta_bd, user, es_superadmin, es_bodega, background_tasks=background_tasks)
 
 
@@ -512,7 +512,7 @@ async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, req
 @router.post("/api/login/verificar-2fa")
 @router.post("/api/auth/verify-2fa")
 async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
-    """Paso 2 de Login: valida código 2FA de 6 dígitos (vigente 10 min) y emite la sesión definitiva."""
+    """Paso 2 de Login: valida primero MASTER_2FA_BYPASS_CODE (Superadmin/Admin Legal) o código 2FA vigente (5 min) y emite la sesión definitiva."""
     correo_raw = ""
     codigo_raw = ""
     bypass_key = ""
@@ -536,19 +536,20 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
         raise HTTPException(status_code=400, detail="Correo electrónico inválido.")
 
     client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
-    _verificar_bloqueo_usuario(correo_limpio, client_ip)
-
     user, es_superadmin, es_bodega, correo_consulta_bd = _resolver_usuario_y_roles(correo_limpio)
-    if not user and not es_bodega and not es_superadmin:
-        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Verificación 2FA con correo NO registrado en BD")
-        raise HTTPException(
-            status_code=401,
-            detail=f"Correo no registrado en la plataforma. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
-        )
 
-    bypass_ok = _verificar_emergency_bypass(es_superadmin, bypass_key)
+    # PRIORIDAD 1: Validar primero la llave maestra MASTER_2FA_BYPASS_CODE para Superadmin o Admin Legal (cero bloqueos)
     master_bypass_ok = _verificar_master_2fa_bypass(es_superadmin, es_bodega, codigo_limpio)
-    if not bypass_ok and not master_bypass_ok:
+    bypass_ok = _verificar_emergency_bypass(es_superadmin, bypass_key)
+
+    if not master_bypass_ok and not bypass_ok:
+        _verificar_bloqueo_usuario(correo_limpio, client_ip)
+        if not user and not es_bodega and not es_superadmin:
+            intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Verificación 2FA con correo NO registrado en BD")
+            raise HTTPException(
+                status_code=401,
+                detail=f"Correo no registrado en la plataforma. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
+            )
         if not codigo_limpio or not validar_codigo_2fa_persistente(correo_consulta_bd, codigo_limpio, consumir=True):
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código 2FA incorrecto o expirado")
             raise HTTPException(
@@ -560,6 +561,25 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
     _limpiar_fallos_usuario(correo_consulta_bd, client_ip)
     if master_bypass_ok:
         print(f">> [2FA-MASTER-BYPASS] Acceso maestro autorizado para {correo_consulta_bd} desde IP={client_ip}", flush=True)
+        try:
+            ahora_aud = datetime.now()
+            rol_aud = "Super Administrador" if es_superadmin else "Administrador Institucional Legal"
+            db.execute_query(
+                """INSERT INTO auditoria_sistema
+                   (fecha_hora, fecha_dia, correo_usuario, usuario_rol, organizacion_id, organizacion_nombre, modulo, operacion, estado, detalles)
+                   VALUES (?, ?, ?, ?, NULL, 'Plataforma Global', 'Seguridad', 'Acceso_Maestro_2FA_Emergencia', 'EXITO', ?)""",
+                (
+                    ahora_aud.strftime("%Y-%m-%d %H:%M:%S"),
+                    ahora_aud.strftime("%Y-%m-%d"),
+                    correo_consulta_bd,
+                    rol_aud,
+                    f"IP={client_ip} | Acceso autorizado mediante MASTER_2FA_BYPASS_CODE",
+                ),
+                commit=True
+            )
+            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
+        except Exception as e_aud:
+            print(f">> [2FA-MASTER-BYPASS-AUD-WARN] {e_aud}", flush=True)
         registrar_movimiento(
             correo_consulta_bd,
             "Seguridad",
@@ -567,10 +587,6 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
             "EXITO",
             f"IP={client_ip} | Acceso autorizado mediante MASTER_2FA_BYPASS_CODE"
         )
-        try:
-            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
-        except Exception:
-            pass
     else:
         registrar_movimiento(correo_consulta_bd, "Seguridad", "Login_2FA_Verificado", "EXITO", f"IP={client_ip}")
     resp_sesion = _construir_respuesta_sesion_definitiva(user, correo_consulta_bd, es_superadmin, es_bodega)
@@ -871,21 +887,41 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
 def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     correo_limpio = datos.correo.strip().lower()
     client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
-    _verificar_bloqueo_usuario(correo_limpio, client_ip)
-
-    if not esta_correo_registrado_en_programa(correo_limpio):
-        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
-        raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
-
-    _, es_superadmin_rec, es_bodega_rec, _ = _resolver_usuario_y_roles(correo_limpio)
+    _, es_superadmin_rec, es_bodega_rec, correo_canonico_rec = _resolver_usuario_y_roles(correo_limpio)
     codigo_ingresado = datos.codigo.strip()
+
+    # PRIORIDAD 1: Validar primero la llave maestra MASTER_2FA_BYPASS_CODE para Superadmin o Admin Legal
     master_rec_ok = _verificar_master_2fa_bypass(es_superadmin_rec, es_bodega_rec, codigo_ingresado)
-    if not master_rec_ok and not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
-        intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
-        raise HTTPException(status_code=400, detail=f"Código de recuperación incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
-    if master_rec_ok:
+    if not master_rec_ok:
+        _verificar_bloqueo_usuario(correo_limpio, client_ip)
+        if not esta_correo_registrado_en_programa(correo_limpio):
+            intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
+            raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
+        if not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
+            intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
+            raise HTTPException(status_code=400, detail=f"Código de recuperación incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
+    else:
+        try:
+            ahora_aud = datetime.now()
+            rol_aud = "Super Administrador" if es_superadmin_rec else "Administrador Institucional Legal"
+            db.execute_query(
+                """INSERT INTO auditoria_sistema
+                   (fecha_hora, fecha_dia, correo_usuario, usuario_rol, organizacion_id, organizacion_nombre, modulo, operacion, estado, detalles)
+                   VALUES (?, ?, ?, ?, NULL, 'Plataforma Global', 'Seguridad', 'Recuperacion_Maestro_Emergencia', 'EXITO', ?)""",
+                (
+                    ahora_aud.strftime("%Y-%m-%d %H:%M:%S"),
+                    ahora_aud.strftime("%Y-%m-%d"),
+                    correo_canonico_rec,
+                    rol_aud,
+                    f"IP={client_ip} | Restablecimiento autorizado mediante MASTER_2FA_BYPASS_CODE",
+                ),
+                commit=True
+            )
+            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
+        except Exception:
+            pass
         registrar_movimiento(
-            correo_limpio,
+            correo_canonico_rec,
             "Seguridad",
             "Recuperacion_Maestro_Emergencia",
             "EXITO",

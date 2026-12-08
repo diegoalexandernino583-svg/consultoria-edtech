@@ -314,7 +314,7 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
 
 
 def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True) -> bool:
-    """Valida el código vigente (10 min) contra caché/BD local/Azure SQL y lo invalida si consumir=True."""
+    """Valida el código vigente (5 min) contra caché/BD local/Azure SQL y lo invalida si consumir=True."""
     correo_l = (correo or "").strip().lower()
     cod_l = str(codigo or "").strip()
     if not correo_l or not cod_l:
@@ -3073,26 +3073,22 @@ def _enviar_via_puente_https(destinatario: str, asunto: str, cuerpo_texto: str, 
         cod_final = cod_otp_val or "123456"
         codigo_otp = cod_final
 
-        asunto = f"🛡️ [{cod_final}] Código de Seguridad 2FA · {inst_val}"
+        asunto = f"🛡️ [{cod_final}] Código de Seguridad 2FA · Consultoría Education Technology"
         cuerpo_texto = (
-            f"¡Hola, {nom_val}! 👋 Te damos la más cordial bienvenida a Consultoría EdTech.\n\n"
-            f"Información de tu cuenta:\n"
-            f"• Nombre: {nom_val}\n"
-            f"• Cargo / Rol: {rol_val}\n"
-            f"• Institución: {inst_val}\n"
-            f"• Correo: {corr_l}\n\n"
-            f"Tu código de verificación de 6 dígitos para autorizar el ingreso es:\n\n"
+            f"Hola, {nom_val}.\n\n"
+            f"Tu código de verificación de 6 dígitos para iniciar sesión como {rol_val} ({corr_l}) es:\n\n"
             f"    {cod_final}\n\n"
-            f"Este código es personal, confidencial y válido durante los próximos 10 minutos.\n\n"
-            f"{inst_val} · Consultoría EdTech"
+            f"Vigencia estricta: 5 minutos (uso único). Nunca compartas este código.\n\n"
+            f"Consultoría Education Technology — Centro de Seguridad"
         )
         cuerpo_html = generar_html_correo_2fa(
             nombre=nom_val,
             codigo=cod_final,
             rol=rol_val,
             correo=corr_l,
-            institucion_nombre=inst_val,
-            organizacion_id=org_id_val
+            institucion_nombre="Consultoría Education Technology",
+            organizacion_id=org_id_val,
+            minutos_expiracion=5
         )
 
     urls_puente = _obtener_urls_puente_https()

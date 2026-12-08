@@ -1,0 +1,1 @@
+Siempre que finalices cambios en el código de consultoria_visual, ejecuta obligatoriamente git add ., git commit -m 'chore: auto-deploy render' y git push origin main para desplegar en Render.
