@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_polish_v16">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_polish_v16">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_clean_v17">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_clean_v17">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -43,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_polish_v16">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_clean_v17">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -404,10 +404,10 @@
             </div>
           </div>
 
-          <!-- Botón de Control Manual de Avance / Modo Pruebas (Exclusivo SuperAdmin · Estilo sobrio con borde) -->
-          <button id="btn-header-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden btn-exec-amber px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Control Manual de Progreso y Modo de Pruebas en Tiempo Real (Azure SQL)">
-            <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
-            <span data-i18n="btn_modo_pruebas">🎛️ Control de Avance / Pruebas</span>
+          <!-- Botón de Control Manual de Avance / Modo Pruebas (Exclusivo SuperAdmin · Negro mate sobrio + ícono ámbar) -->
+          <button id="btn-header-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-[#07101E] border border-[#CBD5E1] font-bold text-xs items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Control Manual de Progreso y Modo de Pruebas en Tiempo Real (Azure SQL)">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-[#F59E0B] shrink-0"></i>
+            <span data-i18n="btn_modo_pruebas">Control de Avance / Pruebas</span>
           </button>
 
           <!-- Indicador de Sincronización en Tiempo Real Multi-Tenant (WebSockets / SSE) -->
@@ -419,9 +419,9 @@
             <span id="lbl-status-tiempo-real">Enlace en Vivo</span>
           </div>
 
-          <!-- Botón Rápido de Modo Oscuro / Claro en Barra Superior (Luna en Claro / Sol en Oscuro) -->
-          <button id="btn-header-modo-toggle" onclick="alternarTemaVisualRapido()" class="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 hover:border-slate-300 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Alternar entre Modo Claro (Blanco) y Modo Oscuro (Negro)">
-            <span id="lbl-header-modo-icono" class="text-sm">🌙</span>
+          <!-- Botón Rápido de Modo Oscuro / Claro en Barra Superior (Luna en Claro / Sol SVG en Oscuro) -->
+          <button id="btn-header-modo-toggle" onclick="alternarTemaVisualRapido()" class="group px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 hover:border-slate-300 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Alternar entre Modo Claro (Blanco) y Modo Oscuro (Negro)">
+            <span id="lbl-header-modo-icono" class="inline-flex items-center justify-center text-sm leading-none transition-transform duration-200 group-hover:scale-110">🌙</span>
             <span id="lbl-header-modo" class="hidden sm:inline">Modo Oscuro</span>
           </button>
 
@@ -454,22 +454,9 @@
              VISTA 1: GESTOR DE NODOS INSTITUCIONALES (SOLO SUPERADMIN)
              =============================================================== -->
         <section id="vista-nodos" class="vista-seccion hidden space-y-6">
-          <div class="pb-2 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p class="text-xs font-bold text-cyan-600 tracking-[0.16em] uppercase mb-1" data-i18n="v_nodos_cat">ENTORNOS & COMUNIDADES</p>
-              <h1 class="text-3xl font-extrabold text-[#0a192f] tracking-tight" data-i18n="v_nodos_tit">Creador de Entornos</h1>
-              <p class="text-xs text-slate-500 mt-0.5 font-medium" data-i18n="v_nodos_desc">Gestión integral de colegios, empresas aliadas, comunidades y asignación de licencias en Azure SQL.</p>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <button id="btn-nodos-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden btn-exec-amber px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
-                <i data-lucide="sliders" class="w-4 h-4 text-amber-700 dark:text-amber-400"></i>
-                <span data-i18n="btn_modo_pruebas">🎛️ Control de Avance / Pruebas</span>
-              </button>
-              <button id="btn-nodos-ver-metricas" onclick="navegarVista('metricas')" class="btn-exec-cyan px-3.5 py-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border border-cyan-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
-                <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-700 dark:text-sky-400"></i>
-                <span data-i18n="v_nodos_btn_metricas_globales">📊 Ver Consolidado & Métricas</span>
-              </button>
-            </div>
+          <div class="pb-3 border-b border-slate-200/70">
+            <p class="text-xs font-bold text-cyan-600 tracking-[0.16em] uppercase mb-1" data-i18n="v_nodos_cat">ENTORNOS & COMUNIDADES</p>
+            <h1 class="text-3xl font-extrabold text-[#0a192f] tracking-tight" data-i18n="v_nodos_tit">Creador de Entornos</h1>
           </div>
 
           <!-- Entornos / Instituciones Registradas -->
@@ -5857,6 +5844,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_polish_v16"></script>
+  <script src="/static/app.js?v=20261208_clean_v17"></script>
 </body>
 </html>

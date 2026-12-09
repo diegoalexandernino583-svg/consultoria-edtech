@@ -4038,20 +4038,100 @@ body.tema-oscuro .opcion-destino-card.seleccionado {
   box-shadow: 0 0 14px rgba(14, 165, 233, 0.22), 0 8px 24px rgba(0, 82, 255, 0.14) !important;
 }
 
-/* 3. Botones sobrios con borde fino en Navbar y Cabeceras (sin rellenos sólidos chillones) */
-[data-theme="dark"] .btn-exec-amber,
+/* 3. Botones sobrios con borde fino en Cabeceras y Control de Avance / Pruebas */
 [data-theme="dark"] #btn-header-modo-pruebas,
-[data-theme="dark"] #btn-nodos-modo-pruebas,
+html.dark #btn-header-modo-pruebas,
+body.tema-oscuro #btn-header-modo-pruebas {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #1E2028 !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] #btn-header-modo-pruebas svg,
+html.dark #btn-header-modo-pruebas svg,
+body.tema-oscuro #btn-header-modo-pruebas svg {
+  color: #F59E0B !important;
+}
+
+[data-theme="dark"] #btn-header-modo-pruebas:hover,
+[data-theme="dark"] #btn-header-modo-pruebas:focus-visible,
+html.dark #btn-header-modo-pruebas:hover,
+html.dark #btn-header-modo-pruebas:focus-visible,
+body.tema-oscuro #btn-header-modo-pruebas:hover,
+body.tema-oscuro #btn-header-modo-pruebas:focus-visible {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Etiqueta de Cargo / Rol en Barra Superior (#top-user-pill) sin relleno sólido amarillo/colorido */
+[data-theme="light"] #top-user-pill,
+body.tema-claro #top-user-pill,
+body.tema-predeterminado #top-user-pill {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #07101E !important;
+  box-shadow: 0 1px 2px rgba(7, 16, 30, 0.05) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="light"] #top-user-pill:hover,
+body.tema-claro #top-user-pill:hover,
+body.tema-predeterminado #top-user-pill:hover {
+  background: #EEF4FF !important;
+  border-color: #0EA5E9 !important;
+  color: #07101E !important;
+  box-shadow: 0 0 10px rgba(14, 165, 233, 0.16) !important;
+}
+
+[data-theme="dark"] #top-user-pill,
+[data-theme="dark"] #top-user-pill.badge-corp-superadmin,
+[data-theme="dark"] #top-user-pill.badge-corp-admin,
+[data-theme="dark"] #top-user-pill.badge-corp-mentor,
+[data-theme="dark"] #top-user-pill.badge-corp-aprendiz,
+html.dark #top-user-pill,
+html.dark #top-user-pill.badge-corp-superadmin,
+html.dark #top-user-pill.badge-corp-admin,
+html.dark #top-user-pill.badge-corp-mentor,
+html.dark #top-user-pill.badge-corp-aprendiz,
+body.tema-oscuro #top-user-pill,
+body.tema-oscuro #top-user-pill.badge-corp-superadmin,
+body.tema-oscuro #top-user-pill.badge-corp-admin,
+body.tema-oscuro #top-user-pill.badge-corp-mentor,
+body.tema-oscuro #top-user-pill.badge-corp-aprendiz {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] #top-user-pill:hover,
+html.dark #top-user-pill:hover,
+body.tema-oscuro #top-user-pill:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Botones sobrios auxiliares en secciones internas */
+[data-theme="dark"] .btn-exec-amber,
 [data-theme="dark"] #btn-metricas-modo-pruebas,
 [data-theme="dark"] #btn-drilldown-ajustar-avance,
 html.dark .btn-exec-amber,
-html.dark #btn-header-modo-pruebas,
-html.dark #btn-nodos-modo-pruebas,
 html.dark #btn-metricas-modo-pruebas,
 html.dark #btn-drilldown-ajustar-avance,
 body.tema-oscuro .btn-exec-amber,
-body.tema-oscuro #btn-header-modo-pruebas,
-body.tema-oscuro #btn-nodos-modo-pruebas,
 body.tema-oscuro #btn-metricas-modo-pruebas,
 body.tema-oscuro #btn-drilldown-ajustar-avance {
   background: #14120A !important;
@@ -4063,18 +4143,12 @@ body.tema-oscuro #btn-drilldown-ajustar-avance {
 }
 
 [data-theme="dark"] .btn-exec-amber:hover,
-[data-theme="dark"] #btn-header-modo-pruebas:hover,
-[data-theme="dark"] #btn-nodos-modo-pruebas:hover,
 [data-theme="dark"] #btn-metricas-modo-pruebas:hover,
 [data-theme="dark"] #btn-drilldown-ajustar-avance:hover,
 html.dark .btn-exec-amber:hover,
-html.dark #btn-header-modo-pruebas:hover,
-html.dark #btn-nodos-modo-pruebas:hover,
 html.dark #btn-metricas-modo-pruebas:hover,
 html.dark #btn-drilldown-ajustar-avance:hover,
 body.tema-oscuro .btn-exec-amber:hover,
-body.tema-oscuro #btn-header-modo-pruebas:hover,
-body.tema-oscuro #btn-nodos-modo-pruebas:hover,
 body.tema-oscuro #btn-metricas-modo-pruebas:hover,
 body.tema-oscuro #btn-drilldown-ajustar-avance:hover {
   background: #061A33 !important;
