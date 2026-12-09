@@ -7862,6 +7862,31 @@ function renderizarGraficasOrganizacion(data) {
       const etiquetasMod = ['0 Módulos (Sin iniciar)', '1 Módulo cursado', '2 Módulos cursados', '3+ Módulos (Certificados)'];
       const conteosMod = [c0, c1, c2, c3];
       const todosCeroMod = conteosMod.every(v => v === 0);
+      const esModoOscuroDona = document.body.classList.contains('tema-oscuro') || document.documentElement.classList.contains('dark');
+      const totalEstDona = estudiantes.length;
+      const conAvanceDona = c1 + c2 + c3;
+      const pctPartDona = totalEstDona > 0 ? Math.round((conAvanceDona / totalEstDona) * 100) : 0;
+
+      const pluginCentroDonaOscura = {
+        id: 'centroDonaOscura',
+        afterDraw(chart) {
+          if (!esModoOscuroDona) return;
+          const { ctx: c, chartArea } = chart;
+          if (!chartArea) return;
+          const cx = (chartArea.left + chartArea.right) / 2;
+          const cy = (chartArea.top + chartArea.bottom) / 2;
+          c.save();
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillStyle = '#FFFFFF';
+          c.font = '800 22px "Plus Jakarta Sans", sans-serif';
+          c.fillText(`${totalEstDona}`, cx, cy - 10);
+          c.fillStyle = '#38BDF8';
+          c.font = '700 11px "Plus Jakarta Sans", sans-serif';
+          c.fillText(`${pctPartDona}% activos`, cx, cy + 12);
+          c.restore();
+        }
+      };
 
       chartOrgModulosInstance = new Chart(canvasDona.getContext('2d'), {
         type: 'doughnut',
@@ -7869,14 +7894,19 @@ function renderizarGraficasOrganizacion(data) {
           labels: etiquetasMod,
           datasets: [{
             data: todosCeroMod ? [1, 0, 0, 0] : conteosMod,
-            backgroundColor: ['#cbd5e1', '#38bdf8', '#0284c7', '#059669'],
+            backgroundColor: esModoOscuroDona
+              ? ['#222634', '#0EA5E9', '#3B82F6', '#8B5CF6']
+              : ['#cbd5e1', '#38bdf8', '#0284c7', '#059669'],
             borderWidth: 2,
-            borderColor: '#ffffff'
+            borderColor: esModoOscuroDona ? '#0D0E12' : '#ffffff',
+            hoverOffset: 4
           }]
         },
+        plugins: [pluginCentroDonaOscura],
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          cutout: esModoOscuroDona ? '68%' : '55%',
           onClick: (evt, elements) => {
             if (elements && elements.length > 0) {
               const idx = elements[0].index;
@@ -7897,7 +7927,12 @@ function renderizarGraficasOrganizacion(data) {
           plugins: {
             legend: {
               position: 'bottom',
-              labels: { boxWidth: 12, font: { size: 10, family: 'Plus Jakarta Sans' } }
+              labels: {
+                boxWidth: 12,
+                color: esModoOscuroDona ? '#E4E4E7' : '#475569',
+                padding: 12,
+                font: { size: 10, weight: '600', family: 'Plus Jakarta Sans' }
+              }
             }
           }
         }

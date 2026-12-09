@@ -4436,3 +4436,257 @@ html.dark #contenedor-jerarquia-3col .card-jerarquia .border-t,
 body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .border-t {
   border-color: #1C1D24 !important;
 }
+
+/* =====================================================================
+   REDISEÑO MODAL "ORGANIZACIÓN DE GRUPOS DE TRABAJO" EN MODO OSCURO
+   Paleta estricta: Negro Mate + Azul Eléctrico/Cian + Morado Sutil + Blanco
+   (Modo Claro permanece 100% intacto)
+   ===================================================================== */
+
+/* Contenedor exterior y paneles internos */
+[data-theme="dark"] #modal-organizar-grupos > div,
+html.dark #modal-organizar-grupos > div,
+body.tema-oscuro #modal-organizar-grupos > div {
+  background-color: #09090B !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #modal-organizar-grupos .bg-slate-50,
+[data-theme="dark"] #modal-organizar-grupos .bg-white,
+[data-theme="dark"] #modal-organizar-grupos [class*="dark:bg-[#090d16]"],
+[data-theme="dark"] #modal-organizar-grupos [class*="dark:bg-slate-900"],
+html.dark #modal-organizar-grupos .bg-slate-50,
+html.dark #modal-organizar-grupos .bg-white,
+html.dark #modal-organizar-grupos [class*="dark:bg-[#090d16]"],
+html.dark #modal-organizar-grupos [class*="dark:bg-slate-900"],
+body.tema-oscuro #modal-organizar-grupos .bg-slate-50,
+body.tema-oscuro #modal-organizar-grupos .bg-white,
+body.tema-oscuro #modal-organizar-grupos [class*="dark:bg-[#090d16]"],
+body.tema-oscuro #modal-organizar-grupos [class*="dark:bg-slate-900"] {
+  background-color: #09090B !important;
+  border-color: #1E2028 !important;
+}
+
+[data-theme="dark"] #modal-organizar-grupos .lg\:col-span-4,
+[data-theme="dark"] #modal-organizar-grupos .lg\:col-span-8,
+html.dark #modal-organizar-grupos .lg\:col-span-4,
+html.dark #modal-organizar-grupos .lg\:col-span-8,
+body.tema-oscuro #modal-organizar-grupos .lg\:col-span-4,
+body.tema-oscuro #modal-organizar-grupos .lg\:col-span-8 {
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+}
+
+/* Badges KPI superiores (Mentores, Aprendices, Asignados, Sin Mentor) y contador lateral */
+[data-theme="dark"] #modal-organizar-grupos .bg-purple-50,
+[data-theme="dark"] #modal-organizar-grupos .bg-cyan-50,
+[data-theme="dark"] #modal-organizar-grupos .bg-amber-50,
+[data-theme="dark"] #badge-contador-sin-mentor,
+html.dark #modal-organizar-grupos .bg-purple-50,
+html.dark #modal-organizar-grupos .bg-cyan-50,
+html.dark #modal-organizar-grupos .bg-amber-50,
+html.dark #badge-contador-sin-mentor,
+body.tema-oscuro #modal-organizar-grupos .bg-purple-50,
+body.tema-oscuro #modal-organizar-grupos .bg-cyan-50,
+body.tema-oscuro #modal-organizar-grupos .bg-amber-50,
+body.tema-oscuro #badge-contador-sin-mentor {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #232530 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #modal-organizar-grupos .bg-purple-50 span:first-child,
+[data-theme="dark"] #modal-organizar-grupos .bg-cyan-50 span:first-child,
+[data-theme="dark"] #modal-organizar-grupos .bg-amber-50 span:first-child,
+html.dark #modal-organizar-grupos .bg-purple-50 span:first-child,
+html.dark #modal-organizar-grupos .bg-cyan-50 span:first-child,
+html.dark #modal-organizar-grupos .bg-amber-50 span:first-child,
+body.tema-oscuro #modal-organizar-grupos .bg-purple-50 span:first-child,
+body.tema-oscuro #modal-organizar-grupos .bg-cyan-50 span:first-child,
+body.tema-oscuro #modal-organizar-grupos .bg-amber-50 span:first-child {
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] #metric-grupos-mentores,
+html.dark #metric-grupos-mentores,
+body.tema-oscuro #metric-grupos-mentores {
+  color: #A855F7 !important;
+}
+
+[data-theme="dark"] #metric-grupos-aprendices,
+[data-theme="dark"] #metric-grupos-asignados,
+[data-theme="dark"] #metric-grupos-sin-mentor,
+html.dark #metric-grupos-aprendices,
+html.dark #metric-grupos-asignados,
+html.dark #metric-grupos-sin-mentor,
+body.tema-oscuro #metric-grupos-aprendices,
+body.tema-oscuro #metric-grupos-asignados,
+body.tema-oscuro #metric-grupos-sin-mentor {
+  color: #38BDF8 !important;
+}
+
+/* Botones de acción (Repartir Pendientes, Rebalancear Todo, Ver Expediente, + Excel) */
+[data-theme="dark"] #btn-repartir-pendientes,
+[data-theme="dark"] #btn-rebalancear-todos,
+[data-theme="dark"] #header-detalle-mentor-grupos button,
+[data-theme="dark"] #paginacion-mentores-grupos button,
+html.dark #btn-repartir-pendientes,
+html.dark #btn-rebalancear-todos,
+html.dark #header-detalle-mentor-grupos button,
+html.dark #paginacion-mentores-grupos button,
+body.tema-oscuro #btn-repartir-pendientes,
+body.tema-oscuro #btn-rebalancear-todos,
+body.tema-oscuro #header-detalle-mentor-grupos button,
+body.tema-oscuro #paginacion-mentores-grupos button {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  background-image: none !important;
+  border: 1px solid #27272A !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] #btn-rebalancear-todos,
+html.dark #btn-rebalancear-todos,
+body.tema-oscuro #btn-rebalancear-todos {
+  background: #13111C !important;
+  border-color: rgba(139, 92, 246, 0.55) !important;
+}
+
+[data-theme="dark"] #btn-repartir-pendientes,
+html.dark #btn-repartir-pendientes,
+body.tema-oscuro #btn-repartir-pendientes {
+  background: #061A33 !important;
+  border-color: rgba(14, 165, 233, 0.55) !important;
+}
+
+[data-theme="dark"] #btn-repartir-pendientes:hover,
+[data-theme="dark"] #btn-rebalancear-todos:hover,
+[data-theme="dark"] #header-detalle-mentor-grupos button:hover,
+[data-theme="dark"] #paginacion-mentores-grupos button:hover:not(:disabled),
+html.dark #btn-repartir-pendientes:hover,
+html.dark #btn-rebalancear-todos:hover,
+html.dark #header-detalle-mentor-grupos button:hover,
+body.tema-oscuro #btn-repartir-pendientes:hover,
+body.tema-oscuro #btn-rebalancear-todos:hover,
+body.tema-oscuro #header-detalle-mentor-grupos button:hover {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Lista izquierda: Sin Mentor Asignado (sin naranja/marrón) y Mentores */
+[data-theme="dark"] #lista-mentores-grupos-panel > button,
+html.dark #lista-mentores-grupos-panel > button,
+body.tema-oscuro #lista-mentores-grupos-panel > button {
+  background: #0E0F13 !important;
+  background-color: #0E0F13 !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  --tw-ring-color: transparent !important;
+}
+
+[data-theme="dark"] #lista-mentores-grupos-panel > button p:first-child,
+html.dark #lista-mentores-grupos-panel > button p:first-child,
+body.tema-oscuro #lista-mentores-grupos-panel > button p:first-child {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #lista-mentores-grupos-panel > button span.rounded-full,
+html.dark #lista-mentores-grupos-panel > button span.rounded-full,
+body.tema-oscuro #lista-mentores-grupos-panel > button span.rounded-full {
+  background: #141418 !important;
+  border: 1px solid #27272A !important;
+  color: #38BDF8 !important;
+}
+
+/* Mentor seleccionado: estética morado/azul elegante */
+[data-theme="dark"] #lista-mentores-grupos-panel > button.border-purple-500,
+[data-theme="dark"] #lista-mentores-grupos-panel > button:hover,
+html.dark #lista-mentores-grupos-panel > button.border-purple-500,
+html.dark #lista-mentores-grupos-panel > button:hover,
+body.tema-oscuro #lista-mentores-grupos-panel > button.border-purple-500,
+body.tema-oscuro #lista-mentores-grupos-panel > button:hover {
+  background: #13111C !important;
+  border-color: #8B5CF6 !important;
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.20) !important;
+}
+
+[data-theme="dark"] #lista-mentores-grupos-panel > button.border-purple-500 span.rounded-full,
+html.dark #lista-mentores-grupos-panel > button.border-purple-500 span.rounded-full,
+body.tema-oscuro #lista-mentores-grupos-panel > button.border-purple-500 span.rounded-full {
+  background: #1E1633 !important;
+  border: 1px solid rgba(139, 92, 246, 0.55) !important;
+  color: #E9D5FF !important;
+}
+
+/* Encabezado del mentor seleccionado (avatar morado + texto blanco) */
+[data-theme="dark"] #header-detalle-mentor-grupos .w-8.h-8.rounded-full,
+html.dark #header-detalle-mentor-grupos .w-8.h-8.rounded-full,
+body.tema-oscuro #header-detalle-mentor-grupos .w-8.h-8.rounded-full {
+  background: linear-gradient(135deg, #4C1D95 0%, #7C3AED 100%) !important;
+  border: 1px solid #8B5CF6 !important;
+  color: #FFFFFF !important;
+}
+
+/* Filas de aprendices y selectores (Reasignar:) en el panel derecho */
+[data-theme="dark"] #detalle-mentor-grupos-panel > div,
+html.dark #detalle-mentor-grupos-panel > div,
+body.tema-oscuro #detalle-mentor-grupos-panel > div {
+  background: #0E0F13 !important;
+  background-color: #0E0F13 !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #detalle-mentor-grupos-panel > div:hover,
+html.dark #detalle-mentor-grupos-panel > div:hover,
+body.tema-oscuro #detalle-mentor-grupos-panel > div:hover {
+  border-color: #3B82F6 !important;
+}
+
+[data-theme="dark"] #detalle-mentor-grupos-panel > div button,
+html.dark #detalle-mentor-grupos-panel > div button,
+body.tema-oscuro #detalle-mentor-grupos-panel > div button {
+  background: transparent !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #detalle-mentor-grupos-panel > div p,
+[data-theme="dark"] #detalle-mentor-grupos-panel > div span,
+html.dark #detalle-mentor-grupos-panel > div p,
+html.dark #detalle-mentor-grupos-panel > div span,
+body.tema-oscuro #detalle-mentor-grupos-panel > div p,
+body.tema-oscuro #detalle-mentor-grupos-panel > div span {
+  color: #9CA3AF !important;
+}
+
+[data-theme="dark"] #detalle-mentor-grupos-panel select,
+[data-theme="dark"] #modal-organizar-grupos #select-org-grupos,
+html.dark #detalle-mentor-grupos-panel select,
+html.dark #modal-organizar-grupos #select-org-grupos,
+body.tema-oscuro #detalle-mentor-grupos-panel select,
+body.tema-oscuro #modal-organizar-grupos #select-org-grupos {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #232530 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #detalle-mentor-grupos-panel select:hover,
+[data-theme="dark"] #detalle-mentor-grupos-panel select:focus,
+html.dark #detalle-mentor-grupos-panel select:hover,
+html.dark #detalle-mentor-grupos-panel select:focus,
+body.tema-oscuro #detalle-mentor-grupos-panel select:hover,
+body.tema-oscuro #detalle-mentor-grupos-panel select:focus {
+  border-color: #8B5CF6 !important;
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.25) !important;
+}
