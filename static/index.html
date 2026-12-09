@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_synergy_v15">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_synergy_v15">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_polish_v16">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_polish_v16">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -43,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_synergy_v15">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208_polish_v16">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -404,9 +404,9 @@
             </div>
           </div>
 
-          <!-- Botón de Control Manual de Avance / Modo Pruebas (Exclusivo SuperAdmin) -->
-          <button id="btn-header-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-extrabold text-xs items-center gap-1.5 transition-all shadow-sm cursor-pointer" title="Control Manual de Progreso y Modo de Pruebas en Tiempo Real (Azure SQL)">
-            <i data-lucide="Sliders" class="w-3.5 h-3.5"></i>
+          <!-- Botón de Control Manual de Avance / Modo Pruebas (Exclusivo SuperAdmin · Estilo sobrio con borde) -->
+          <button id="btn-header-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden btn-exec-amber px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Control Manual de Progreso y Modo de Pruebas en Tiempo Real (Azure SQL)">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
             <span data-i18n="btn_modo_pruebas">🎛️ Control de Avance / Pruebas</span>
           </button>
 
@@ -461,12 +461,12 @@
               <p class="text-xs text-slate-500 mt-0.5 font-medium" data-i18n="v_nodos_desc">Gestión integral de colegios, empresas aliadas, comunidades y asignación de licencias en Azure SQL.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <button id="btn-nodos-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
-                <i data-lucide="sliders" class="w-4 h-4 text-amber-700"></i>
+              <button id="btn-nodos-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden btn-exec-amber px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
+                <i data-lucide="sliders" class="w-4 h-4 text-amber-700 dark:text-amber-400"></i>
                 <span data-i18n="btn_modo_pruebas">🎛️ Control de Avance / Pruebas</span>
               </button>
-              <button onclick="navegarVista('metricas')" class="px-3.5 py-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border border-cyan-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
-                <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-700"></i>
+              <button id="btn-nodos-ver-metricas" onclick="navegarVista('metricas')" class="btn-exec-cyan px-3.5 py-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border border-cyan-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
+                <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-700 dark:text-sky-400"></i>
                 <span data-i18n="v_nodos_btn_metricas_globales">📊 Ver Consolidado & Métricas</span>
               </button>
             </div>
@@ -1545,7 +1545,7 @@
               <p id="subtitulo-vista-metricas" class="text-xs text-slate-500 mt-0.5" data-i18n="v_met_desc">Supervisión integral de progreso, avance por módulos y rendimientos académicos de la institución.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <button id="btn-metricas-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
+              <button id="btn-metricas-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden btn-exec-amber px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs items-center gap-1.5 transition-all cursor-pointer shadow-2xs">
                 <i data-lucide="sliders" class="w-4 h-4 text-amber-700"></i>
                 <span data-i18n="btn_modo_pruebas">🎛️ Control de Avance / Pruebas</span>
               </button>
@@ -1698,7 +1698,7 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button id="btn-drilldown-ajustar-avance" type="button" onclick="abrirModalControlAvancePruebas()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                  <button id="btn-drilldown-ajustar-avance" type="button" onclick="abrirModalControlAvancePruebas()" class="btn-exec-amber px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all">
                     <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
                     <span>Ajustar % Manualmente</span>
                   </button>
@@ -2573,7 +2573,7 @@
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button type="button" onclick="abrirModalSubirCualquierArchivoBodega()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-700 to-cyan-800 hover:from-cyan-800 hover:to-cyan-900 text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer">
+              <button type="button" onclick="abrirModalSubirCualquierArchivoBodega()" class="btn-exec-cyan px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-700 to-cyan-800 hover:from-cyan-800 hover:to-cyan-900 text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer">
                 <i data-lucide="plus-circle" class="w-4 h-4 text-cyan-200"></i>
                 <span>+ Añadir PDF</span>
               </button>
@@ -2581,7 +2581,7 @@
                 <i data-lucide="key" class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400"></i>
                 <span>Cambiar Contraseña</span>
               </button>
-              <button type="button" onclick="bloquearBodegaLegalManual()" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/40 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer" title="Bloquear vista manualmente">
+              <button type="button" onclick="bloquearBodegaLegalManual()" class="btn-exec-amber px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/40 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer" title="Bloquear vista manualmente">
                 <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
                 <span>Bloquear Acceso</span>
               </button>
@@ -5857,6 +5857,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_synergy_v15"></script>
+  <script src="/static/app.js?v=20261208_polish_v16"></script>
 </body>
 </html>

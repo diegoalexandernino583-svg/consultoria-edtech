@@ -3876,3 +3876,235 @@ body.tema-oscuro .avatar-usuario-unificado:not(.avatar-con-foto) span {
   opacity: 1 !important;
   display: block !important;
 }
+
+/* =====================================================================
+   UNIFORMIDAD GLOBAL DE INTERACCIONES EN MODO OSCURO
+   Reposo: #0D0E12 + borde 1px solid #1E2028 + texto #F4F4F6
+   Hover / Activo: #061A33 + borde 1px solid #0EA5E9 + glow 0 0 14px rgba(14,165,233,0.22)
+   Modo Claro permanece 100% intacto.
+   ===================================================================== */
+
+/* 1. Regla global de botones interactivos, pestañas, ítems de menú y filas de tabla en Modo Oscuro */
+[data-theme="dark"] header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]),
+[data-theme="dark"] main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]),
+[data-theme="dark"] .btn-corp-secundario,
+[data-theme="dark"] .btn-corp-primario,
+[data-theme="dark"] .btn-header-menu,
+[data-theme="dark"] .btn-sidebar-collapse,
+[data-theme="dark"] .btn-sidebar-icon-close,
+[data-theme="dark"] button[id^="tab-btn-"],
+[data-theme="dark"] button[id^="btn-subtab-"],
+html.dark header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]),
+html.dark main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]),
+html.dark .btn-corp-secundario,
+html.dark .btn-corp-primario,
+html.dark .btn-header-menu,
+html.dark .btn-sidebar-collapse,
+html.dark .btn-sidebar-icon-close,
+html.dark button[id^="tab-btn-"],
+html.dark button[id^="btn-subtab-"],
+body.tema-oscuro header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]),
+body.tema-oscuro main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]),
+body.tema-oscuro .btn-corp-secundario,
+body.tema-oscuro .btn-corp-primario,
+body.tema-oscuro .btn-header-menu,
+body.tema-oscuro .btn-sidebar-collapse,
+body.tema-oscuro .btn-sidebar-icon-close,
+body.tema-oscuro button[id^="tab-btn-"],
+body.tema-oscuro button[id^="btn-subtab-"] {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #F4F4F6 !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]):hover,
+[data-theme="dark"] header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]):focus-visible,
+[data-theme="dark"] main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]):hover,
+[data-theme="dark"] main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]):focus-visible,
+[data-theme="dark"] .btn-corp-secundario:hover,
+[data-theme="dark"] .btn-corp-primario:hover,
+[data-theme="dark"] .btn-header-menu:hover,
+[data-theme="dark"] .btn-sidebar-collapse:hover,
+[data-theme="dark"] .btn-sidebar-icon-close:hover,
+[data-theme="dark"] button[id^="tab-btn-"]:hover,
+[data-theme="dark"] button[id^="btn-subtab-"]:hover,
+[data-theme="dark"] .sidebar-link:hover,
+[data-theme="dark"] .sidebar-link.active,
+html.dark header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]):hover,
+html.dark main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]):hover,
+html.dark .sidebar-link:hover,
+html.dark .sidebar-link.active,
+body.tema-oscuro header button:not(.btn-exec-amber):not(.btn-exec-cyan):not([onclick*="cerrarSesion"]):hover,
+body.tema-oscuro main button:not(.btn-exec-amber):not(.btn-exec-cyan):not(.btn-icon-delete):not([class*="rose"]):not([class*="red"]):not([class*="emerald"]):hover,
+body.tema-oscuro .sidebar-link:hover,
+body.tema-oscuro .sidebar-link.active {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Filas de tablas con el mismo hover luminoso azul ultra oscuro */
+[data-theme="dark"] table tbody tr,
+html.dark table tbody tr,
+body.tema-oscuro table tbody tr {
+  background-color: #0D0E12 !important;
+  border-color: #1E2028 !important;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] table tbody tr:hover,
+html.dark table tbody tr:hover,
+body.tema-oscuro table tbody tr:hover {
+  background-color: #061A33 !important;
+  box-shadow: inset 2px 0 0 #0EA5E9, 0 0 14px rgba(14, 165, 233, 0.14) !important;
+}
+
+/* 2. Tarjeta "Nueva Institución / Crear entorno" Y todas las tarjetas de instituciones activas (UNIMINUTO y futuras) */
+[data-theme="dark"] .nodo-card,
+[data-theme="dark"] .nodo-card-crear,
+[data-theme="dark"] .card-aprovisionar,
+[data-theme="dark"] .nodo-card.border-dashed,
+[data-theme="dark"] .bodega-kpi-card,
+[data-theme="dark"] .card-jerarquia,
+[data-theme="dark"] .opcion-destino-card,
+html.dark .nodo-card,
+html.dark .nodo-card-crear,
+html.dark .card-aprovisionar,
+html.dark .nodo-card.border-dashed,
+html.dark .bodega-kpi-card,
+html.dark .card-jerarquia,
+html.dark .opcion-destino-card,
+body.tema-oscuro .nodo-card,
+body.tema-oscuro .nodo-card-crear,
+body.tema-oscuro .card-aprovisionar,
+body.tema-oscuro .nodo-card.border-dashed,
+body.tema-oscuro .bodega-kpi-card,
+body.tema-oscuro .card-jerarquia,
+body.tema-oscuro .opcion-destino-card {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+}
+
+[data-theme="dark"] .nodo-card-crear,
+[data-theme="dark"] .card-aprovisionar,
+[data-theme="dark"] .nodo-card.border-dashed,
+html.dark .nodo-card-crear,
+html.dark .card-aprovisionar,
+html.dark .nodo-card.border-dashed,
+body.tema-oscuro .nodo-card-crear,
+body.tema-oscuro .card-aprovisionar,
+body.tema-oscuro .nodo-card.border-dashed {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+  border-color: #1E2028 !important;
+}
+
+[data-theme="dark"] .nodo-card:hover,
+[data-theme="dark"] .nodo-card-crear:hover,
+[data-theme="dark"] .card-aprovisionar:hover,
+[data-theme="dark"] .nodo-card.border-dashed:hover,
+[data-theme="dark"] .bodega-kpi-card:hover,
+[data-theme="dark"] .card-jerarquia:hover,
+[data-theme="dark"] .opcion-destino-card:hover,
+[data-theme="dark"] .opcion-destino-card.seleccionado,
+html.dark .nodo-card:hover,
+html.dark .nodo-card-crear:hover,
+html.dark .card-aprovisionar:hover,
+html.dark .nodo-card.border-dashed:hover,
+html.dark .bodega-kpi-card:hover,
+html.dark .card-jerarquia:hover,
+html.dark .opcion-destino-card:hover,
+html.dark .opcion-destino-card.seleccionado,
+body.tema-oscuro .nodo-card:hover,
+body.tema-oscuro .nodo-card-crear:hover,
+body.tema-oscuro .card-aprovisionar:hover,
+body.tema-oscuro .nodo-card.border-dashed:hover,
+body.tema-oscuro .bodega-kpi-card:hover,
+body.tema-oscuro .card-jerarquia:hover,
+body.tema-oscuro .opcion-destino-card:hover,
+body.tema-oscuro .opcion-destino-card.seleccionado {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22), 0 8px 24px rgba(0, 82, 255, 0.14) !important;
+}
+
+/* 3. Botones sobrios con borde fino en Navbar y Cabeceras (sin rellenos sólidos chillones) */
+[data-theme="dark"] .btn-exec-amber,
+[data-theme="dark"] #btn-header-modo-pruebas,
+[data-theme="dark"] #btn-nodos-modo-pruebas,
+[data-theme="dark"] #btn-metricas-modo-pruebas,
+[data-theme="dark"] #btn-drilldown-ajustar-avance,
+html.dark .btn-exec-amber,
+html.dark #btn-header-modo-pruebas,
+html.dark #btn-nodos-modo-pruebas,
+html.dark #btn-metricas-modo-pruebas,
+html.dark #btn-drilldown-ajustar-avance,
+body.tema-oscuro .btn-exec-amber,
+body.tema-oscuro #btn-header-modo-pruebas,
+body.tema-oscuro #btn-nodos-modo-pruebas,
+body.tema-oscuro #btn-metricas-modo-pruebas,
+body.tema-oscuro #btn-drilldown-ajustar-avance {
+  background: #14120A !important;
+  background-image: none !important;
+  border: 1px solid #D97706 !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] .btn-exec-amber:hover,
+[data-theme="dark"] #btn-header-modo-pruebas:hover,
+[data-theme="dark"] #btn-nodos-modo-pruebas:hover,
+[data-theme="dark"] #btn-metricas-modo-pruebas:hover,
+[data-theme="dark"] #btn-drilldown-ajustar-avance:hover,
+html.dark .btn-exec-amber:hover,
+html.dark #btn-header-modo-pruebas:hover,
+html.dark #btn-nodos-modo-pruebas:hover,
+html.dark #btn-metricas-modo-pruebas:hover,
+html.dark #btn-drilldown-ajustar-avance:hover,
+body.tema-oscuro .btn-exec-amber:hover,
+body.tema-oscuro #btn-header-modo-pruebas:hover,
+body.tema-oscuro #btn-nodos-modo-pruebas:hover,
+body.tema-oscuro #btn-metricas-modo-pruebas:hover,
+body.tema-oscuro #btn-drilldown-ajustar-avance:hover {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+[data-theme="dark"] .btn-exec-cyan,
+[data-theme="dark"] #btn-nodos-ver-metricas,
+html.dark .btn-exec-cyan,
+html.dark #btn-nodos-ver-metricas,
+body.tema-oscuro .btn-exec-cyan,
+body.tema-oscuro #btn-nodos-ver-metricas {
+  background: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] .btn-exec-cyan:hover,
+[data-theme="dark"] #btn-nodos-ver-metricas:hover,
+html.dark .btn-exec-cyan:hover,
+html.dark #btn-nodos-ver-metricas:hover,
+body.tema-oscuro .btn-exec-cyan:hover,
+body.tema-oscuro #btn-nodos-ver-metricas:hover {
+  background: #061A33 !important;
+  border-color: #38BDF8 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
+}
