@@ -1542,6 +1542,20 @@ class DatabaseManager:
             );
         """)
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS respaldos_consolidados_mensuales (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                periodo_mes TEXT NOT NULL,
+                institucion_id INTEGER NULL,
+                nombre_archivo TEXT NOT NULL,
+                resumen_json TEXT NULL,
+                archivo_xlsx_base64 TEXT NOT NULL,
+                total_registros INTEGER DEFAULT 0,
+                fecha_generacion TEXT DEFAULT (DATETIME('now', 'localtime')),
+                generado_por TEXT DEFAULT 'Super Administrador'
+            );
+        """)
+
         # Sembrar Quizzes de demostración para Mentores si está vacío
         cursor.execute("SELECT COUNT(*) FROM quizzes_evaluaciones")
         if cursor.fetchone()[0] == 0:

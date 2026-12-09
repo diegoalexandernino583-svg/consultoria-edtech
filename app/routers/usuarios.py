@@ -2511,3 +2511,322 @@ def eliminar_lote_historial_integrantes(datos: EliminarLoteReq):
     registrar_movimiento("SuperAdmin", "Historial_Integrantes", "Eliminar_Lote", "EXITO", msg)
     return {"status": "success", "mensaje": msg, "eliminados": len(datos.ids)}
 
+
+# =====================================================================
+# CONSOLIDADO MENSUAL EN EXCEL (.XLSX) CON DOBLE RESPALDO (LOCAL + AZURE SQL)
+# =====================================================================
+
+class ConsolidadoMensualReq(BaseModel):
+    periodo_mes: str  # Formato YYYY-MM
+    organizacion_id: Optional[int] = None
+    generado_por: Optional[str] = "Super Administrador"
+
+
+def _asegurar_tabla_respaldos_consolidados():
+    db.execute_query("""
+        CREATE TABLE IF NOT EXISTS respaldos_consolidados_mensuales (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            periodo_mes TEXT NOT NULL,
+            institucion_id INTEGER NULL,
+            nombre_archivo TEXT NOT NULL,
+            resumen_json TEXT NULL,
+            archivo_xlsx_base64 TEXT NOT NULL,
+            total_registros INTEGER DEFAULT 0,
+            fecha_generacion TEXT DEFAULT (DATETIME('now', 'localtime')),
+            generado_por TEXT DEFAULT 'Super Administrador'
+        )
+    """, commit=True)
+    if db.use_azure:
+        try:
+            conn_az = pyodbc.connect(AZURE_CONN_STR, timeout=8)
+            cur_az = conn_az.cursor()
+            cur_az.execute("""
+                IF OBJECT_ID(N'dbo.respaldos_consolidados_mensuales', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.respaldos_consolidados_mensuales (
+                        id INT IDENTITY(1,1) PRIMARY KEY,
+                        periodo_mes NVARCHAR(20) NOT NULL,
+                        institucion_id INT NULL,
+                        nombre_archivo NVARCHAR(260) NOT NULL,
+                        resumen_json NVARCHAR(MAX) NULL,
+                        archivo_xlsx_base64 NVARCHAR(MAX) NOT NULL,
+                        total_registros INT DEFAULT 0,
+                        fecha_generacion NVARCHAR(40) NOT NULL,
+                        generado_por NVARCHAR(150) NULL
+                    );
+                END
+            """)
+            conn_az.commit()
+            conn_az.close()
+        except Exception as e_az_t:
+            print(f">> [CONSOLIDADO-AZURE-WARN] No se pudo verificar tabla en Azure SQL: {e_az_t}")
+
+
+def _estilizar_cabecera_xlsx(ws, headers, fill_hex="0A192F"):
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    fill = PatternFill(start_color=fill_hex, end_color=fill_hex, fill_type="solid")
+    font_h = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    thin = Side(border_style="thin", color="CBD5E1")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ws.append(headers)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = fill
+        cell.font = font_h
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = border
+    ws.row_dimensions[1].height = 24
+
+
+def _autoajustar_columnas_xlsx(ws):
+    for col in ws.columns:
+        max_len = 0
+        col_letter = col[0].column_letter
+        for cell in col:
+            val = str(cell.value or "")
+            if len(val) > max_len:
+                max_len = len(val)
+        ws.column_dimensions[col_letter].width = min(46, max(14, max_len + 4))
+
+
+@router.post("/api/consolidado-mensual/exportar")
+def exportar_consolidado_mensual(datos: ConsolidadoMensualReq):
+    """Genera un Excel (.xlsx) ejecutivo de 3 hojas para el mes indicado y guarda respaldo doble (local + Azure SQL)."""
+    import base64
+    import io
+    from openpyxl import Workbook
+
+    periodo = (datos.periodo_mes or "").strip()[:7]
+    if not re.match(r"^\d{4}-\d{2}$", periodo):
+        raise HTTPException(status_code=400, detail="El periodo_mes debe tener el formato YYYY-MM (ej. 2026-12).")
+
+    _asegurar_tabla_respaldos_consolidados()
+    org_id = datos.organizacion_id if (datos.organizacion_id and int(datos.organizacion_id) > 0) else None
+    generado_por = (datos.generado_por or "Super Administrador").strip()[:140]
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # 1. Consultar instituciones
+    if org_id:
+        orgs = db.execute_query("SELECT id, nombre, tipo_organizacion, porcentaje_avance_manual FROM organizaciones WHERE id = ?", (org_id,), fetchall=True) or []
+    else:
+        orgs = db.execute_query("SELECT id, nombre, tipo_organizacion, porcentaje_avance_manual FROM organizaciones ORDER BY nombre ASC", fetchall=True) or []
+
+    # 2. Consultar ingresos del mes en historial_nuevos_integrantes
+    q_hist = """
+        SELECT id, nombre, correo, rol, organizacion_id, organizacion_nombre, origen_registro, fecha_registro, fecha_dia
+        FROM historial_nuevos_integrantes
+        WHERE (SUBSTR(COALESCE(fecha_dia, ''), 1, 7) = ? OR SUBSTR(COALESCE(fecha_registro, ''), 1, 7) = ?)
+    """
+    p_hist: list = [periodo, periodo]
+    if org_id:
+        q_hist += " AND organizacion_id = ?"
+        p_hist.append(org_id)
+    q_hist += " ORDER BY fecha_registro DESC, id DESC"
+    ingresos_mes = db.execute_query(q_hist, tuple(p_hist), fetchall=True) or []
+
+    # Conteo de nuevos ingresos del mes por institución
+    ingresos_por_org: Dict[int, int] = {}
+    for row_h in ingresos_mes:
+        oid_h = row_h.get("organizacion_id")
+        if oid_h:
+            ingresos_por_org[int(oid_h)] = ingresos_por_org.get(int(oid_h), 0) + 1
+
+    # 3. Construir Workbook (3 hojas)
+    wb = Workbook()
+
+    # HOJA 1: Resumen por Institución
+    ws1 = wb.active
+    ws1.title = "Resumen por Institución"
+    _estilizar_cabecera_xlsx(ws1, [
+        "Institución", "Tipo", "Administradores", "Mentores",
+        "Aprendices", "Nuevos Ingresos del Mes", "Módulos Completados", "Avance Promedio (%)"
+    ])
+
+    resumen_orgs = []
+    for o in orgs:
+        oid = o["id"]
+        cnt_row = db.execute_query("""
+            SELECT
+                SUM(CASE WHEN rol = 'Administrador' THEN 1 ELSE 0 END) as admins,
+                SUM(CASE WHEN rol = 'Mentor' THEN 1 ELSE 0 END) as mentores,
+                SUM(CASE WHEN rol = 'Aprendiz' THEN 1 ELSE 0 END) as aprendices
+            FROM usuarios
+            WHERE organizacion_id = ?
+        """, (oid,), fetchone=True) or {}
+        prog_row = db.execute_query("""
+            SELECT
+                COALESCE(SUM(COALESCE(p.modulos_completados, 0)), 0) as mods,
+                COALESCE(AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)), 0.0) as prom
+            FROM progreso_cursos p
+            JOIN usuarios u ON u.id = p.usuario_id
+            WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz'
+        """, (oid,), fetchone=True) or {}
+
+        c_adm = int(cnt_row.get("admins") or 0)
+        c_men = int(cnt_row.get("mentores") or 0)
+        c_apr = int(cnt_row.get("aprendices") or 0)
+        nuevos_m = ingresos_por_org.get(oid, 0)
+        mods_c = int(prog_row.get("mods") or 0)
+        manual_pct = o.get("porcentaje_avance_manual")
+        av_prom = round(float(manual_pct if manual_pct is not None else (prog_row.get("prom") or 0.0)), 1)
+
+        ws1.append([o["nombre"], o.get("tipo_organizacion") or "Institución", c_adm, c_men, c_apr, nuevos_m, mods_c, av_prom])
+        resumen_orgs.append({"institucion": o["nombre"], "aprendices": c_apr, "nuevos_mes": nuevos_m, "avance": av_prom})
+    _autoajustar_columnas_xlsx(ws1)
+
+    # HOJA 2: Métricas y Colecciones Activas
+    ws2 = wb.create_sheet(title="Métricas y Colecciones Activas")
+    _estilizar_cabecera_xlsx(ws2, [
+        "Institución", "Colección Activa", "Total Módulos", "Aprendices con Avance",
+        "Avance Promedio (%)", "Participación (%)"
+    ], fill_hex="061A33")
+
+    for o in orgs:
+        oid = o["id"]
+        tot_apr_o = max(1, int((db.execute_query("SELECT COUNT(*) as c FROM usuarios WHERE organizacion_id = ? AND rol = 'Aprendiz'", (oid,), fetchone=True) or {}).get("c") or 0))
+        cols_o = db.execute_query("""
+            SELECT DISTINCT m.id, m.titulo, COALESCE(m.total_modulos, 3) as total_modulos
+            FROM asignacion_material a
+            JOIN material_capacitacion m ON m.id = a.material_id
+            WHERE a.organizacion_id = ?
+            ORDER BY m.titulo ASC
+        """, (oid,), fetchall=True) or []
+        for c in cols_o:
+            st_c = db.execute_query("""
+                SELECT
+                    COUNT(DISTINCT p.usuario_id) as activos,
+                    COALESCE(AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)), 0.0) as prom
+                FROM progreso_cursos p
+                JOIN usuarios u ON u.id = p.usuario_id
+                WHERE u.organizacion_id = ? AND u.rol = 'Aprendiz' AND p.curso_id = ? AND COALESCE(p.porcentaje_avance, 0) > 0
+            """, (oid, c["id"]), fetchone=True) or {}
+            act_c = int(st_c.get("activos") or 0)
+            prom_c = round(float(st_c.get("prom") or 0.0), 1)
+            part_c = round((act_c / tot_apr_o) * 100.0, 1)
+            ws2.append([o["nombre"], c["titulo"], int(c["total_modulos"] or 3), act_c, prom_c, part_c])
+    _autoajustar_columnas_xlsx(ws2)
+
+    # HOJA 3: Detalle de Ingresos y Actividad Diaria
+    ws3 = wb.create_sheet(title="Detalle Ingresos y Actividad")
+    _estilizar_cabecera_xlsx(ws3, [
+        "Fecha", "Hora", "Nombre Completo", "Correo", "Rol / Cargo", "Institución", "Origen"
+    ], fill_hex="1E1633")
+
+    for r in ingresos_mes:
+        f_reg = str(r.get("fecha_registro") or "")
+        partes_f = f_reg.split(" ")
+        fecha_col = r.get("fecha_dia") or (partes_f[0] if partes_f else "")
+        hora_col = partes_f[1] if len(partes_f) > 1 else "--:--"
+        ws3.append([
+            fecha_col,
+            hora_col,
+            r.get("nombre") or "",
+            r.get("correo") or "",
+            r.get("rol") or "",
+            r.get("organizacion_nombre") or "Plataforma Global",
+            "Excel" if "Excel" in str(r.get("origen_registro") or "") else "Manual",
+        ])
+    _autoajustar_columnas_xlsx(ws3)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    xlsx_bytes = buf.getvalue()
+    xlsx_b64 = base64.b64encode(xlsx_bytes).decode("ascii")
+
+    sufijo_org = f"_org_{org_id}" if org_id else "_global"
+    nombre_archivo = f"Consolidado_Consultoria_{periodo}{sufijo_org}.xlsx"
+    resumen_json = json.dumps({
+        "periodo_mes": periodo,
+        "organizacion_id": org_id,
+        "total_instituciones": len(orgs),
+        "total_ingresos_mes": len(ingresos_mes),
+        "instituciones": resumen_orgs,
+    }, ensure_ascii=False)
+
+    respaldo_id = db.execute_query(
+        """INSERT INTO respaldos_consolidados_mensuales
+           (periodo_mes, institucion_id, nombre_archivo, resumen_json, archivo_xlsx_base64, total_registros, fecha_generacion, generado_por)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (periodo, org_id, nombre_archivo, resumen_json, xlsx_b64, len(ingresos_mes), ahora_str, generado_por),
+        commit=True
+    )
+
+    if db.use_azure:
+        try:
+            conn_az = pyodbc.connect(AZURE_CONN_STR, timeout=8)
+            cur_az = conn_az.cursor()
+            cur_az.execute(
+                """INSERT INTO dbo.respaldos_consolidados_mensuales
+                   (periodo_mes, institucion_id, nombre_archivo, resumen_json, archivo_xlsx_base64, total_registros, fecha_generacion, generado_por)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (periodo, org_id, nombre_archivo, resumen_json, xlsx_b64, len(ingresos_mes), ahora_str, generado_por)
+            )
+            conn_az.commit()
+            conn_az.close()
+        except Exception as e_az_ins:
+            print(f">> [CONSOLIDADO-AZURE-WARN] Error guardando respaldo en Azure SQL: {e_az_ins}")
+
+    registrar_movimiento(generado_por, "Consolidado_Mensual", "Exportar_Y_Respaldar", "EXITO", f"{nombre_archivo} ({len(ingresos_mes)} ingresos)")
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{nombre_archivo}"',
+            "X-Respaldo-Id": str(respaldo_id or ""),
+            "X-Total-Registros": str(len(ingresos_mes)),
+        }
+    )
+
+
+@router.get("/api/consolidado-mensual/historial")
+def listar_historial_consolidados_mensuales():
+    """Lista los respaldos de consolidados mensuales guardados en local y Azure SQL."""
+    _asegurar_tabla_respaldos_consolidados()
+    filas = db.execute_query("""
+        SELECT r.id, r.periodo_mes, r.institucion_id, r.nombre_archivo,
+               r.total_registros, r.fecha_generacion, r.generado_por,
+               COALESCE(o.nombre, 'Todas las instituciones (Global)') as institucion_nombre
+        FROM respaldos_consolidados_mensuales r
+        LEFT JOIN organizaciones o ON o.id = r.institucion_id
+        ORDER BY r.id DESC
+    """, fetchall=True) or []
+    return {"status": "success", "data": filas}
+
+
+@router.get("/api/consolidado-mensual/descargar/{respaldo_id}")
+def descargar_respaldo_consolidado_mensual(respaldo_id: int):
+    """Permite volver a descargar en cualquier momento un Excel mensual archivado en Azure SQL / BD local."""
+    import base64
+
+    _asegurar_tabla_respaldos_consolidados()
+    reg = db.execute_query(
+        "SELECT id, nombre_archivo, archivo_xlsx_base64 FROM respaldos_consolidados_mensuales WHERE id = ?",
+        (respaldo_id,),
+        fetchone=True
+    )
+    if not reg and db.use_azure:
+        try:
+            conn_az = pyodbc.connect(AZURE_CONN_STR, timeout=8)
+            cur_az = conn_az.cursor()
+            cur_az.execute(
+                "SELECT id, nombre_archivo, archivo_xlsx_base64 FROM dbo.respaldos_consolidados_mensuales WHERE id = ?",
+                (respaldo_id,)
+            )
+            row_az = cur_az.fetchone()
+            conn_az.close()
+            if row_az:
+                reg = {"id": row_az[0], "nombre_archivo": row_az[1], "archivo_xlsx_base64": row_az[2]}
+        except Exception:
+            reg = None
+
+    if not reg or not reg.get("archivo_xlsx_base64"):
+        raise HTTPException(status_code=404, detail="Respaldo mensual no encontrado.")
+
+    xlsx_bytes = base64.b64decode(reg["archivo_xlsx_base64"])
+    nombre = reg.get("nombre_archivo") or f"Consolidado_Respaldo_{respaldo_id}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'}
+    )
+

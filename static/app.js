@@ -6963,6 +6963,19 @@ async function refrescarTodosSelectoresOrganizaciones(selectedId = null) {
         });
         selectCelador.innerHTML = htmlC;
       }
+      const selectConsOrg = document.getElementById('select-consolidado-org');
+      if (selectConsOrg) {
+        const curCO = selectConsOrg.value || '';
+        let htmlCO = '<option value="">Todas las instituciones</option>';
+        allOrganizations.forEach(o => {
+          htmlCO += `<option value="${o.id}" ${String(o.id) === String(curCO) ? 'selected' : ''}>🏛️ ${escapeHtml(o.nombre)}</option>`;
+        });
+        selectConsOrg.innerHTML = htmlCO;
+      }
+      const inpMes = document.getElementById('input-consolidado-mes');
+      if (inpMes && !inpMes.value) {
+        inpMes.value = new Date().toISOString().slice(0, 7);
+      }
       const selectAudRes = document.getElementById('select-org-auditoria-resumen');
       if (selectAudRes) {
         const curAR = selectAudRes.value || (allOrganizations[0]?.id ? String(allOrganizations[0].id) : '');
@@ -8681,8 +8694,117 @@ function formatearFechaDiaTexto(fechaStr) {
 }
 
 let historialSeleccionados = new Set();
+const _jornadasExpandidas = new Set();
+
+function toggleAcordeonJornada(dia) {
+  const cuerpo = document.getElementById(`cuerpo-jornada-${dia}`);
+  const icono = document.getElementById(`icono-acordeon-${dia}`);
+  if (!cuerpo) return;
+  const estaOculto = cuerpo.classList.contains('hidden');
+  if (estaOculto) {
+    cuerpo.classList.remove('hidden');
+    _jornadasExpandidas.add(dia);
+    if (icono) icono.style.transform = 'rotate(180deg)';
+  } else {
+    cuerpo.classList.add('hidden');
+    _jornadasExpandidas.delete(dia);
+    if (icono) icono.style.transform = 'rotate(0deg)';
+  }
+}
+window.toggleAcordeonJornada = toggleAcordeonJornada;
+
+async function cargarHistorialConsolidadosMensuales() {
+  const sel = document.getElementById('select-historial-consolidados');
+  if (!sel) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/consolidado-mensual/historial`);
+    const json = await res.json();
+    const lista = json.data || [];
+    if (!res.ok || lista.length === 0) {
+      sel.innerHTML = '<option value="">Sin consolidados archivados aún</option>';
+      return;
+    }
+    sel.innerHTML = lista.map(item => `
+      <option value="${item.id}" data-nombre="${escapeHtml(item.nombre_archivo)}">
+        📅 ${escapeHtml(item.periodo_mes)} · ${escapeHtml(item.institucion_nombre)} (${item.total_registros || 0} reg. · ${escapeHtml(item.fecha_generacion || '')})
+      </option>
+    `).join('');
+  } catch (e) {
+    sel.innerHTML = '<option value="">No se pudo cargar historial de respaldos</option>';
+  }
+}
+window.cargarHistorialConsolidadosMensuales = cargarHistorialConsolidadosMensuales;
+
+async function descargarConsolidadoMensualExcel() {
+  const inpMes = document.getElementById('input-consolidado-mes');
+  const selOrg = document.getElementById('select-consolidado-org');
+  const btn = document.getElementById('btn-descargar-consolidado-mes');
+  const periodo = (inpMes && inpMes.value) ? inpMes.value.trim() : new Date().toISOString().slice(0, 7);
+  const orgId = (selOrg && selOrg.value) ? parseInt(selOrg.value, 10) : null;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Generando Excel y respaldo en Azure...</span>';
+    refrescarIconos();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/consolidado-mensual/exportar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        periodo_mes: periodo,
+        organizacion_id: orgId,
+        generado_por: (currentUser && (currentUser.correo || currentUser.nombre)) || 'Super Administrador'
+      })
+    });
+    if (!res.ok) {
+      let msg = 'Error generando consolidado mensual';
+      try { const j = await res.json(); msg = j.detail || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const matchName = disp.match(/filename="([^"]+)"/);
+    const filename = matchName ? matchName[1] : `Consolidado_Consultoria_${periodo}.xlsx`;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+
+    mostrarToast(`✓ Consolidado ${periodo} descargado y respaldado en Azure SQL.`, 'exito');
+    await cargarHistorialConsolidadosMensuales();
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="download" class="w-3.5 h-3.5"></i><span>Descargar Consolidado del Mes (.xlsx) y Guardar Respaldo</span>';
+      refrescarIconos();
+    }
+  }
+}
+window.descargarConsolidadoMensualExcel = descargarConsolidadoMensualExcel;
+
+function descargarRespaldoConsolidadoSeleccionado() {
+  const sel = document.getElementById('select-historial-consolidados');
+  const respaldoId = sel ? sel.value : '';
+  if (!respaldoId) {
+    return mostrarToast('Selecciona un consolidado guardado en el historial para descargar.', 'advertencia');
+  }
+  window.location.href = `${API_BASE}/api/consolidado-mensual/descargar/${encodeURIComponent(respaldoId)}`;
+}
+window.descargarRespaldoConsolidadoSeleccionado = descargarRespaldoConsolidadoSeleccionado;
 
 async function cargarHistorialIntegrantes() {
+  const inpMes = document.getElementById('input-consolidado-mes');
+  if (inpMes && !inpMes.value) {
+    inpMes.value = new Date().toISOString().slice(0, 7);
+  }
+  cargarHistorialConsolidadosMensuales();
   try {
     const busqueda = document.getElementById('input-buscar-historial-integrantes')?.value.trim() || '';
     const selectDia = document.getElementById('select-filtro-dia-integrantes')?.value || 'TODOS';
@@ -8785,8 +8907,8 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
 
       const esExcel = item.origen_registro && item.origen_registro.includes('Excel');
       const badgeOrigen = esExcel 
-        ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">📊 Excel</span>'
-        : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">✍️ Manual</span>';
+        ? '<span class="badge-origen-minimal px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">📊 Excel</span>'
+        : '<span class="badge-origen-minimal px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">✍️ Manual</span>';
 
       const isChecked = historialSeleccionados.has(item.id);
 
@@ -8825,32 +8947,34 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
       `;
     }).join('');
 
+    const estaExpandido = _jornadasExpandidas.has(dia);
     return `
-      <div id="bloque-dia-${dia}" class="corp-card overflow-hidden shadow-sm border border-slate-200">
-        <!-- Encabezado del Día -->
-        <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div id="bloque-dia-${dia}" class="jornada-acordeon-card corp-card overflow-hidden shadow-sm border border-slate-200">
+        <!-- Cabecera Desplegable Interactiva de la Jornada (colapsada por defecto) -->
+        <div role="button" tabindex="0" onclick="toggleAcordeonJornada('${dia}')" class="jornada-acordeon-header p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none">
           <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold text-sm shadow-xs">
+            <div class="jornada-icono-cal w-9 h-9 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
               <i data-lucide="calendar" class="w-4 h-4 text-cyan-700"></i>
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <i id="icono-acordeon-${dia}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0" style="transform: rotate(${estaExpandido ? '180deg' : '0deg'});"></i>
                 <h3 class="text-sm font-bold text-[#0a192f]">${tituloDia}</h3>
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-50 text-cyan-800 border border-cyan-200">
+                <span class="badge-jornada-conteo px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-50 text-cyan-800 border border-cyan-200">
                   ${totalDia} ${totalDia === 1 ? 'nuevo integrante' : 'nuevos integrantes'}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-500 font-mono mt-0.5">Fecha: ${dia}</p>
+              <p class="text-[11px] text-slate-500 font-mono mt-0.5 pl-6">Fecha: ${dia} · Clic para ${estaExpandido ? 'contraer' : 'desplegar'} registros</p>
             </div>
           </div>
           
-          <!-- Acciones del Día (Marcar día y Limpiar día) -->
-          <div class="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+          <!-- Acciones del Día (Marcar día y Limpiar día sin propagar clic al acordeón) -->
+          <div class="flex items-center gap-2 self-end sm:self-auto flex-wrap" onclick="event.stopPropagation()">
             <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer transition-colors select-none border border-slate-200">
               <input type="checkbox" onchange="toggleSeleccionarDiaHistorial('${dia}', this.checked)" class="rounded text-cyan-600 focus:ring-cyan-500">
               <span>Marcar día</span>
             </label>
-            <button onclick="confirmarLimpiarHistorialDia('${dia}')" 
+            <button type="button" onclick="event.stopPropagation(); confirmarLimpiarHistorialDia('${dia}')" 
                     class="btn-alerta-rose" 
                     title="Eliminar del historial todos los registros correspondientes a esta fecha">
               <i data-lucide="calendar-x" class="w-3.5 h-3.5"></i>
@@ -8859,8 +8983,8 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
           </div>
         </div>
 
-        <!-- Tabla de Integrantes del Día -->
-        <div class="overflow-x-auto">
+        <!-- Tabla de Integrantes del Día (Colapsada por defecto) -->
+        <div id="cuerpo-jornada-${dia}" class="${estaExpandido ? '' : 'hidden'} overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100 bg-white">
               <tr>

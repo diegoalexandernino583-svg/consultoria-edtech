@@ -4734,3 +4734,88 @@ body.tema-oscuro #lista-mentores-grupos-panel .w-8.h-8.rounded-full:not(.avatar-
   background: transparent !important;
   padding: 0 !important;
 }
+
+/* =====================================================================
+   REGISTRO DE ACTIVIDAD EN MODO OSCURO: ACORDEONES + ETIQUETAS MINIMALISTAS
+   (Modo Claro permanece 100% intacto)
+   ===================================================================== */
+
+[data-theme="dark"] #vista-celador .jornada-acordeon-card,
+html.dark #vista-celador .jornada-acordeon-card,
+body.tema-oscuro #vista-celador .jornada-acordeon-card {
+  background-color: #0E0F13 !important;
+  border: 1px solid #1E2028 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #vista-celador .jornada-acordeon-header,
+html.dark #vista-celador .jornada-acordeon-header,
+body.tema-oscuro #vista-celador .jornada-acordeon-header {
+  background-color: #0D0E12 !important;
+  border-color: #1E2028 !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease !important;
+}
+
+[data-theme="dark"] #vista-celador .jornada-acordeon-header:hover,
+html.dark #vista-celador .jornada-acordeon-header:hover,
+body.tema-oscuro #vista-celador .jornada-acordeon-header:hover {
+  background-color: #061A33 !important;
+}
+
+/* Etiquetas oscuras minimalistas en tabla de integrantes (reemplazan badges pastel) */
+[data-theme="dark"] #vista-celador .badge-corp,
+[data-theme="dark"] #vista-celador .badge-corp-admin,
+[data-theme="dark"] #vista-celador .badge-corp-superadmin,
+[data-theme="dark"] #vista-celador .badge-corp-mentor,
+[data-theme="dark"] #vista-celador .badge-corp-aprendiz,
+[data-theme="dark"] #vista-celador .badge-origen-minimal,
+[data-theme="dark"] #vista-celador .badge-jornada-conteo,
+html.dark #vista-celador .badge-corp,
+html.dark #vista-celador .badge-corp-admin,
+html.dark #vista-celador .badge-corp-superadmin,
+html.dark #vista-celador .badge-corp-mentor,
+html.dark #vista-celador .badge-corp-aprendiz,
+html.dark #vista-celador .badge-origen-minimal,
+html.dark #vista-celador .badge-jornada-conteo,
+body.tema-oscuro #vista-celador .badge-corp,
+body.tema-oscuro #vista-celador .badge-corp-admin,
+body.tema-oscuro #vista-celador .badge-corp-superadmin,
+body.tema-oscuro #vista-celador .badge-corp-mentor,
+body.tema-oscuro #vista-celador .badge-corp-aprendiz,
+body.tema-oscuro #vista-celador .badge-origen-minimal,
+body.tema-oscuro #vista-celador .badge-jornada-conteo {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #27272A !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #vista-celador .badge-corp-mentor,
+html.dark #vista-celador .badge-corp-mentor,
+body.tema-oscuro #vista-celador .badge-corp-mentor {
+  color: #C084FC !important;
+}
+
+[data-theme="dark"] #vista-celador .badge-corp-aprendiz,
+[data-theme="dark"] #vista-celador .badge-jornada-conteo,
+html.dark #vista-celador .badge-corp-aprendiz,
+html.dark #vista-celador .badge-jornada-conteo,
+body.tema-oscuro #vista-celador .badge-corp-aprendiz,
+body.tema-oscuro #vista-celador .badge-jornada-conteo {
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] #vista-celador .jornada-icono-cal,
+html.dark #vista-celador .jornada-icono-cal,
+body.tema-oscuro #vista-celador .jornada-icono-cal {
+  background-color: #121318 !important;
+  border: 1px solid #27272A !important;
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] #vista-celador .jornada-icono-cal svg,
+html.dark #vista-celador .jornada-icono-cal svg,
+body.tema-oscuro #vista-celador .jornada-icono-cal svg {
+  color: #38BDF8 !important;
+}
