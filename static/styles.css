@@ -4182,3 +4182,257 @@ body.tema-oscuro #btn-nodos-ver-metricas:hover {
   color: #FFFFFF !important;
   box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
 }
+
+/* =====================================================================
+   REDISEÑO MINIMALISTA "ESTRUCTURA & EQUIPOS" EN MODO OSCURO
+   (CARGA MASIVA EXCEL + TABLERO DE 3 ROLES · MODO CLARO 100% INTACTO)
+   ===================================================================== */
+
+/* 1. Bloque Declaración Obligatoria de Habeas Data (adiós marrón/amarillo) */
+[data-theme="dark"] .caja-legal-habeas,
+html.dark .caja-legal-habeas,
+body.tema-oscuro .caja-legal-habeas {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #E4E4E7 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .caja-legal-habeas span,
+html.dark .caja-legal-habeas span,
+body.tema-oscuro .caja-legal-habeas span {
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] .caja-legal-habeas strong,
+html.dark .caja-legal-habeas strong,
+body.tema-oscuro .caja-legal-habeas strong {
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] .caja-legal-habeas strong:first-child,
+html.dark .caja-legal-habeas strong:first-child,
+body.tema-oscuro .caja-legal-habeas strong:first-child {
+  color: #FFFFFF !important;
+}
+
+/* Botón "Procesar y Cargar Base de Datos" en blanco puro de alto contraste -> hover azul oscuro/eléctrico */
+[data-theme="dark"] #btn-submit-excel,
+html.dark #btn-submit-excel,
+body.tema-oscuro #btn-submit-excel {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  color: #050507 !important;
+  border: 1px solid #FFFFFF !important;
+  font-weight: 800 !important;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.12) !important;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] #btn-submit-excel svg,
+html.dark #btn-submit-excel svg,
+body.tema-oscuro #btn-submit-excel svg {
+  color: #050507 !important;
+}
+
+[data-theme="dark"] #btn-submit-excel:hover:not(:disabled),
+[data-theme="dark"] #btn-submit-excel:focus-visible:not(:disabled),
+html.dark #btn-submit-excel:hover:not(:disabled),
+html.dark #btn-submit-excel:focus-visible:not(:disabled),
+body.tema-oscuro #btn-submit-excel:hover:not(:disabled),
+body.tema-oscuro #btn-submit-excel:focus-visible:not(:disabled) {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #0EA5E9 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
+}
+
+[data-theme="dark"] #btn-submit-excel:hover:not(:disabled) svg,
+html.dark #btn-submit-excel:hover:not(:disabled) svg,
+body.tema-oscuro #btn-submit-excel:hover:not(:disabled) svg {
+  color: #0EA5E9 !important;
+}
+
+/* Botón "Descargar formato oficial (.xlsx)" y selector "Seleccionar archivo" (#excel-file-input) */
+[data-theme="dark"] .btn-excel-link,
+[data-theme="dark"] #excel-file-input::file-selector-button,
+html.dark .btn-excel-link,
+html.dark #excel-file-input::file-selector-button,
+body.tema-oscuro .btn-excel-link,
+body.tema-oscuro #excel-file-input::file-selector-button {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+  border-radius: 0.65rem !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] .btn-excel-link:hover,
+[data-theme="dark"] #excel-file-input::file-selector-button:hover,
+html.dark .btn-excel-link:hover,
+html.dark #excel-file-input::file-selector-button:hover,
+body.tema-oscuro .btn-excel-link:hover,
+body.tema-oscuro #excel-file-input::file-selector-button:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
+}
+
+/* Opciones de radio Modo Flexible / Estricto en Carga Excel */
+[data-theme="dark"] #seccion-carga-excel-jerarquia .radio-opc-modo,
+html.dark #seccion-carga-excel-jerarquia .radio-opc-modo,
+body.tema-oscuro #seccion-carga-excel-jerarquia .radio-opc-modo {
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+}
+
+[data-theme="dark"] #seccion-carga-excel-jerarquia .radio-opc-modo:hover,
+html.dark #seccion-carga-excel-jerarquia .radio-opc-modo:hover,
+body.tema-oscuro #seccion-carga-excel-jerarquia .radio-opc-modo:hover {
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+}
+
+/* 2. Tablero de 3 Roles (Columnas, Cabeceras, Badges neutros, Tarjetas internas y Controles) */
+[data-theme="dark"] #contenedor-jerarquia-3col .jerarquia-col,
+html.dark #contenedor-jerarquia-3col .jerarquia-col,
+body.tema-oscuro #contenedor-jerarquia-3col .jerarquia-col {
+  background-color: #09090B !important;
+  border: 1px solid #18181B !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .jerarquia-header h3,
+html.dark #contenedor-jerarquia-3col .jerarquia-header h3,
+body.tema-oscuro #contenedor-jerarquia-3col .jerarquia-header h3 {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .jerarquia-header > div > div:first-child,
+html.dark #contenedor-jerarquia-3col .jerarquia-header > div > div:first-child,
+body.tema-oscuro #contenedor-jerarquia-3col .jerarquia-header > div > div:first-child {
+  background-color: #141418 !important;
+  border: 1px solid #27272A !important;
+  color: #38BDF8 !important;
+}
+
+/* Badges discretos y neutros en cabeceras de columnas (sin píldoras amarillas/moradas chillonas) */
+[data-theme="dark"] #badge-total-admins,
+[data-theme="dark"] #badge-total-mentores,
+[data-theme="dark"] #badge-total-aprendices,
+html.dark #badge-total-admins,
+html.dark #badge-total-mentores,
+html.dark #badge-total-aprendices,
+body.tema-oscuro #badge-total-admins,
+body.tema-oscuro #badge-total-mentores,
+body.tema-oscuro #badge-total-aprendices {
+  background: #141418 !important;
+  background-color: #141418 !important;
+  color: #E4E4E7 !important;
+  border: 1px solid #27272A !important;
+  box-shadow: none !important;
+}
+
+/* Tarjetas internas de cada usuario (Administradores, Mentores y Aprendices) */
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia-admin,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia-mentor,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia-aprendiz,
+html.dark #contenedor-jerarquia-3col .card-jerarquia,
+html.dark #contenedor-jerarquia-3col .card-jerarquia-admin,
+html.dark #contenedor-jerarquia-3col .card-jerarquia-mentor,
+html.dark #contenedor-jerarquia-3col .card-jerarquia-aprendiz,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia-admin,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia-mentor,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia-aprendiz {
+  background: #0E0F13 !important;
+  background-color: #0E0F13 !important;
+  border: 1px solid #1C1D24 !important;
+  border-left: 1px solid #1C1D24 !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia:hover,
+html.dark #contenedor-jerarquia-3col .card-jerarquia:hover,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia:hover {
+  background: #0E0F13 !important;
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.16) !important;
+}
+
+/* Avatares de iniciales dentro de tarjetas (negro mate con borde fino; fotos reales intactas) */
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl {
+  background-color: #141418 !important;
+  border: 1px solid #27272A !important;
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl img,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl img,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .w-9.h-9.rounded-xl img {
+  filter: none !important;
+  mix-blend-mode: normal !important;
+  opacity: 1 !important;
+}
+
+/* Selectores, botones de acción ("Gestionar Grupo de Aprendices", "Ver Avance & Métricas") e íconos editar/eliminar */
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia select,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia span.rounded-full,
+html.dark #contenedor-jerarquia-3col .card-jerarquia select,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete,
+html.dark #contenedor-jerarquia-3col .card-jerarquia span.rounded-full,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia select,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia span.rounded-full {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #22242C !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia select:hover,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia select:focus,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas:hover,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit:hover,
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete:hover,
+html.dark #contenedor-jerarquia-3col .card-jerarquia select:hover,
+html.dark #contenedor-jerarquia-3col .card-jerarquia select:focus,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas:hover,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit:hover,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete:hover,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia select:hover,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia select:focus,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-ver-metricas:hover,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-icon-edit:hover,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .btn-icon-delete:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 12px rgba(14, 165, 233, 0.22) !important;
+}
+
+[data-theme="dark"] #contenedor-jerarquia-3col .card-jerarquia .border-t,
+html.dark #contenedor-jerarquia-3col .card-jerarquia .border-t,
+body.tema-oscuro #contenedor-jerarquia-3col .card-jerarquia .border-t {
+  border-color: #1C1D24 !important;
+}
