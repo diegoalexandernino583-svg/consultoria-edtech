@@ -4690,3 +4690,47 @@ body.tema-oscuro #detalle-mentor-grupos-panel select:focus {
   border-color: #8B5CF6 !important;
   box-shadow: 0 0 10px rgba(139, 92, 246, 0.25) !important;
 }
+
+/* Cabecera del modal Organización de Grupos: ícono oscuro (#13111C + #3B2866) y badge rol (#121318 + #FFFFFF) */
+[data-theme="dark"] #modal-organizar-grupos .w-10.h-10.rounded-xl,
+html.dark #modal-organizar-grupos .w-10.h-10.rounded-xl,
+body.tema-oscuro #modal-organizar-grupos .w-10.h-10.rounded-xl {
+  background: #13111C !important;
+  background-color: #13111C !important;
+  border: 1px solid #3B2866 !important;
+  color: #A855F7 !important;
+}
+
+[data-theme="dark"] #modal-organizar-grupos .w-10.h-10.rounded-xl svg,
+html.dark #modal-organizar-grupos .w-10.h-10.rounded-xl svg,
+body.tema-oscuro #modal-organizar-grupos .w-10.h-10.rounded-xl svg {
+  color: #A855F7 !important;
+}
+
+[data-theme="dark"] #modal-organizar-grupos span.uppercase.tracking-wider,
+html.dark #modal-organizar-grupos span.uppercase.tracking-wider,
+body.tema-oscuro #modal-organizar-grupos span.uppercase.tracking-wider {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #27272A !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+/* Avatares de mentores dentro de Grupos de Trabajo (iniciales FA y fotos reales) */
+[data-theme="dark"] #header-detalle-mentor-grupos .w-9.h-9.rounded-full:not(.avatar-con-foto),
+[data-theme="dark"] #lista-mentores-grupos-panel .w-8.h-8.rounded-full:not(.avatar-con-foto),
+html.dark #header-detalle-mentor-grupos .w-9.h-9.rounded-full:not(.avatar-con-foto),
+html.dark #lista-mentores-grupos-panel .w-8.h-8.rounded-full:not(.avatar-con-foto),
+body.tema-oscuro #header-detalle-mentor-grupos .w-9.h-9.rounded-full:not(.avatar-con-foto),
+body.tema-oscuro #lista-mentores-grupos-panel .w-8.h-8.rounded-full:not(.avatar-con-foto) {
+  background: linear-gradient(135deg, #2E1065 0%, #5B21B6 100%) !important;
+  border: 1px solid #8B5CF6 !important;
+  color: #FFFFFF !important;
+}
+
+#header-detalle-mentor-grupos .w-9.h-9.rounded-full.avatar-con-foto,
+#lista-mentores-grupos-panel .w-8.h-8.rounded-full.avatar-con-foto {
+  background: transparent !important;
+  padding: 0 !important;
+}

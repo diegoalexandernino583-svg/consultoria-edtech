@@ -1596,9 +1596,9 @@ def obtener_detalle_grupos_organizacion(organizacion_id: int):
     if not org:
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
 
-    # 1 sola consulta para todos los mentores de ESTA institución
+    # 1 sola consulta para todos los mentores de ESTA institución (incluyendo foto_perfil)
     mentores_raw = db.execute_query(
-        """SELECT id, nombre, correo
+        """SELECT id, nombre, correo, foto_perfil
            FROM usuarios
            WHERE organizacion_id = ? AND rol = 'Mentor'
            ORDER BY nombre ASC""",
@@ -1644,6 +1644,7 @@ def obtener_detalle_grupos_organizacion(organizacion_id: int):
             "id": m["id"],
             "nombre": m["nombre"],
             "correo": m["correo"],
+            "foto_perfil": m.get("foto_perfil") or "",
             "total_asignados": len(lista_al),
             "aprendices": lista_al,
         })

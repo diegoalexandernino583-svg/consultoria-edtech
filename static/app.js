@@ -7805,13 +7805,40 @@ function renderizarGraficasOrganizacion(data) {
     if (chartOrgModulosInstance) chartOrgModulosInstance.destroy();
 
     if (esGlobal && instComparativa.length > 0) {
+      const esModoOscuroGlobal = document.body.classList.contains('tema-oscuro') || document.documentElement.classList.contains('dark');
       const labels = instComparativa.map(i => `${i.nombre} (${Math.round((i.porcentaje_avance || 0) * 10) / 10}%)`);
-      // Si todas están en 0%, graficar su tamaño de comunidad o peso uniforme de 1 para que el segmento sea clicable
       const rawAvances = instComparativa.map(i => Math.round((i.porcentaje_avance || 0) * 10) / 10);
       const todoCero = rawAvances.every(v => v === 0);
       const valoresDona = todoCero
         ? instComparativa.map(i => Math.max(1, (i.total_aprendices || 0) + (i.total_mentores || 0) + (i.total_administradores || 0)))
         : rawAvances.map(v => Math.max(1, v));
+
+      const paletaOscuraDona = todoCero
+        ? ['#222634', '#0EA5E9', '#3B82F6', '#8B5CF6']
+        : ['#0EA5E9', '#3B82F6', '#8B5CF6', '#222634'];
+      const totalAprGlobal = instComparativa.reduce((acc, it) => acc + (it.total_aprendices || 0), 0);
+      const promAvanceGlobal = Math.round((instComparativa.reduce((acc, it) => acc + (it.porcentaje_avance || 0), 0) / Math.max(1, instComparativa.length)) * 10) / 10;
+
+      const pluginCentroGlobalOscuro = {
+        id: 'centroDonaGlobalOscura',
+        afterDraw(chart) {
+          if (!esModoOscuroGlobal) return;
+          const { ctx: c, chartArea } = chart;
+          if (!chartArea) return;
+          const cx = (chartArea.left + chartArea.right) / 2;
+          const cy = (chartArea.top + chartArea.bottom) / 2;
+          c.save();
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillStyle = '#FFFFFF';
+          c.font = '800 22px "Plus Jakarta Sans", sans-serif';
+          c.fillText(`${totalAprGlobal}`, cx, cy - 10);
+          c.fillStyle = '#38BDF8';
+          c.font = '700 11px "Plus Jakarta Sans", sans-serif';
+          c.fillText(`${promAvanceGlobal}% avance`, cx, cy + 12);
+          c.restore();
+        }
+      };
 
       chartOrgModulosInstance = new Chart(canvasDona.getContext('2d'), {
         type: 'doughnut',
@@ -7819,14 +7846,21 @@ function renderizarGraficasOrganizacion(data) {
           labels,
           datasets: [{
             data: valoresDona,
-            backgroundColor: instComparativa.map((_, idx) => paletaColores[idx % paletaColores.length]),
+            backgroundColor: instComparativa.map((_, idx) =>
+              esModoOscuroGlobal
+                ? paletaOscuraDona[idx % paletaOscuraDona.length]
+                : paletaColores[idx % paletaColores.length]
+            ),
             borderWidth: 2,
-            borderColor: '#ffffff'
+            borderColor: esModoOscuroGlobal ? '#0D0E12' : '#ffffff',
+            hoverOffset: 4
           }]
         },
+        plugins: [pluginCentroGlobalOscuro],
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          cutout: esModoOscuroGlobal ? '68%' : '55%',
           onClick: (evt, elements) => {
             if (elements && elements.length > 0) {
               const inst = instComparativa[elements[0].index];
@@ -7836,7 +7870,12 @@ function renderizarGraficasOrganizacion(data) {
           plugins: {
             legend: {
               position: 'bottom',
-              labels: { boxWidth: 12, font: { size: 10, family: 'Plus Jakarta Sans' } }
+              labels: {
+                boxWidth: 12,
+                color: esModoOscuroGlobal ? '#E4E4E7' : '#475569',
+                padding: 12,
+                font: { size: 10, weight: '600', family: 'Plus Jakarta Sans' }
+              }
             },
             tooltip: {
               callbacks: {
@@ -9453,11 +9492,18 @@ function renderizarListaMentoresIzquierda() {
   } else {
     html += paginaItems.map(m => {
       const activo = Number(_gruposMentorSeleccionado) === Number(m.id);
+      const fotoMentor = m.foto_perfil || m.avatar_url || m.foto_url || '';
+      const inisMentor = obtenerIniciales(m.nombre || 'Mentor');
       return `
         <button type="button" onclick="seleccionarMentorPanelGrupos(${m.id})" class="w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activo ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-1 ring-purple-500' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-purple-300'}">
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-[#0a192f] dark:text-white truncate">${escapeHtml(m.nombre)}</p>
-            <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(m.correo)}</p>
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full font-extrabold flex items-center justify-center text-[11px] overflow-hidden shrink-0 ${fotoMentor ? 'avatar-con-foto border border-slate-300 dark:border-slate-700' : 'bg-purple-100 dark:bg-[#1E1633] text-purple-800 dark:text-white border border-purple-200 dark:border-[#8B5CF6]/50'}">
+              ${fotoMentor ? `<img src="${fotoMentor}" alt="${escapeHtml(m.nombre)}" class="avatar-usuario-foto w-full h-full object-cover">` : inisMentor}
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-[#0a192f] dark:text-white truncate">${escapeHtml(m.nombre)}</p>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(m.correo)}</p>
+            </div>
           </div>
           <span class="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold text-[10px] shrink-0">${m.aprendices.length} aprendices</span>
         </button>
@@ -9530,9 +9576,13 @@ function renderizarDetalleMentorDerecha() {
 
   const nomEsc = (mentor.nombre || '').replace(/'/g, "\\'");
   const corEsc = (mentor.correo || '').replace(/'/g, "\\'");
+  const fotoMentorSel = mentor.foto_perfil || mentor.avatar_url || mentor.foto_url || '';
+  const inisMentorSel = obtenerIniciales(mentor.nombre || 'Mentor');
   headerEl.innerHTML = `
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-extrabold flex items-center justify-center text-xs shrink-0">${(mentor.nombre || 'M').charAt(0).toUpperCase()}</div>
+      <div class="w-9 h-9 rounded-full font-extrabold flex items-center justify-center text-xs overflow-hidden shrink-0 ${fotoMentorSel ? 'avatar-con-foto border border-slate-300 dark:border-slate-700' : 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-white border border-purple-200 dark:border-[#8B5CF6]'}">
+        ${fotoMentorSel ? `<img src="${fotoMentorSel}" alt="${escapeHtml(mentor.nombre)}" class="avatar-usuario-foto w-full h-full object-cover">` : inisMentorSel}
+      </div>
       <div class="min-w-0">
         <h4 class="text-xs font-extrabold text-[#0a192f] dark:text-white truncate">${escapeHtml(mentor.nombre)} (${mentor.aprendices.length} aprendices)</h4>
         <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(mentor.correo)}</p>
