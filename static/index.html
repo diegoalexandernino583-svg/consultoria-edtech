@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261208_actividad_v21">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261208_actividad_v21">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261210_sync_v22">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261210_sync_v22">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -28,10 +28,26 @@
         }
       }
     };
-    // Sincronización inmediata del tema antes de pintar el DOM
+    // Sincronización inmediata del tema (?theme=light|dark > edtech_theme > edtech_tema_visual) antes de pintar el DOM
     try {
-      const esOscuroInit = localStorage.getItem('edtech_tema_visual') === 'oscuro';
-      document.documentElement.setAttribute('data-theme', esOscuroInit ? 'dark' : 'light');
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlTheme = (urlParams.get('theme') || '').toLowerCase().trim();
+      let temaNorm = '';
+      if (urlTheme === 'dark' || urlTheme === 'light') {
+        temaNorm = urlTheme;
+        localStorage.setItem('edtech_theme', temaNorm);
+        localStorage.setItem('theme', temaNorm);
+        localStorage.setItem('edtech_tema_visual', temaNorm === 'dark' ? 'oscuro' : 'claro');
+      } else {
+        const storedEdtech = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
+        if (storedEdtech === 'dark' || storedEdtech === 'light') {
+          temaNorm = storedEdtech;
+        } else {
+          temaNorm = (localStorage.getItem('edtech_tema_visual') === 'oscuro') ? 'dark' : 'light';
+        }
+      }
+      const esOscuroInit = (temaNorm === 'dark');
+      document.documentElement.setAttribute('data-theme', temaNorm);
       if (esOscuroInit) {
         document.documentElement.classList.add('dark', 'dark-mode');
       } else {
@@ -43,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261208_actividad_v21">
+  <link rel="stylesheet" href="/static/styles.css?v=20261210_sync_v22">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -57,8 +73,7 @@
 <body class="bg-[#F8FAFC] dark:bg-[#08080A] text-[#07101E] dark:text-[#F4F4F6] antialiased min-h-screen w-full overflow-x-hidden">
   <script>
     try {
-      const esOscuroBody = localStorage.getItem('edtech_tema_visual') === 'oscuro';
-      document.documentElement.setAttribute('data-theme', esOscuroBody ? 'dark' : 'light');
+      const esOscuroBody = document.documentElement.getAttribute('data-theme') === 'dark';
       if (esOscuroBody) {
         document.documentElement.classList.add('dark', 'dark-mode');
         document.body.classList.add('tema-oscuro', 'dark', 'dark-mode');
@@ -76,11 +91,10 @@
        ===================================================================== -->
   <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#08080A] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
     
-    <!-- Selector rápido de Modo Claro / Oscuro en Login y Recuperación -->
-    <div class="fixed top-4 right-4 z-50">
-      <button type="button" onclick="aplicarTemaYLogos(document.body.classList.contains('tema-oscuro') ? 'claro' : 'oscuro')" class="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#101014] border border-[#E2E8F0] dark:border-[#1E1E26] text-[#07101E] dark:text-[#F4F4F6] text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer" title="Alternar Modo Claro / Oscuro">
-        <i data-lucide="moon" class="w-3.5 h-3.5 text-[#0052FF] dark:text-[#00C8FF]"></i>
-        <span>Modo Claro / Oscuro</span>
+    <!-- Interruptor circular minimalista Luna / Sol sincronizado (Login, 2FA y Recuperar Contraseña) -->
+    <div class="fixed top-4 right-4 z-50 flex items-center gap-2">
+      <button type="button" id="btn-auth-modo-toggle" onclick="alternarTemaVisualRapido()" class="btn-tema-circular group w-10 h-10 rounded-full bg-white/95 dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] text-[#07101E] dark:text-[#F4F4F6] shadow-sm hover:shadow-md transition-all flex items-center justify-center cursor-pointer" title="Alternar Modo Claro / Modo Oscuro" aria-label="Alternar Modo Claro / Modo Oscuro">
+        <span id="lbl-auth-modo-icono" class="inline-flex items-center justify-center leading-none transition-transform duration-200 group-hover:scale-110">🌙</span>
       </button>
     </div>
 
@@ -419,10 +433,9 @@
             <span id="lbl-status-tiempo-real">Enlace en Vivo</span>
           </div>
 
-          <!-- Botón Rápido de Modo Oscuro / Claro en Barra Superior (Luna en Claro / Sol SVG en Oscuro) -->
-          <button id="btn-header-modo-toggle" onclick="alternarTemaVisualRapido()" class="group px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 hover:border-slate-300 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Alternar entre Modo Claro (Blanco) y Modo Oscuro (Negro)">
+          <!-- Interruptor circular minimalista Luna / Sol en Barra Superior (igual al de Login y Web) -->
+          <button id="btn-header-modo-toggle" onclick="alternarTemaVisualRapido()" class="btn-tema-circular group w-9 h-9 rounded-full border border-slate-200/80 hover:border-slate-300 text-slate-700 hover:text-slate-900 font-bold flex items-center justify-center transition-all shadow-2xs cursor-pointer shrink-0" title="Alternar Modo Claro / Modo Oscuro" aria-label="Alternar Modo Claro / Modo Oscuro">
             <span id="lbl-header-modo-icono" class="inline-flex items-center justify-center text-sm leading-none transition-transform duration-200 group-hover:scale-110">🌙</span>
-            <span id="lbl-header-modo" class="hidden sm:inline">Modo Oscuro</span>
           </button>
 
           <!-- Cargo del Usuario -->
@@ -5881,6 +5894,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261208_actividad_v21"></script>
+  <script src="/static/app.js?v=20261210_sync_v22"></script>
 </body>
 </html>

@@ -137,9 +137,9 @@ let catalogoColeccionesActuales = [];
 document.addEventListener('DOMContentLoaded', () => {
   refrescarIconos();
   
-  // Cargar modo visual y logos dinámicos oficiales (oscuro / claro)
-  const temaGuardado = localStorage.getItem('edtech_tema_visual') || 'claro';
-  aplicarTemaYLogos(temaGuardado);
+  // Cargar modo visual con prioridad: ?theme=light|dark > edtech_theme > theme > edtech_tema_visual
+  const temaInicial = obtenerTemaInicialSincronizado();
+  aplicarTemaYLogos(temaInicial);
 
   comprobarSesionExistente();
   verificarEstadoServidor();
@@ -1239,11 +1239,52 @@ function inicializarIdiomaApp() {
 const LOGO_CONSULTORIA_DARK = '/static/logo-consultoria.png';
 const LOGO_CONSULTORIA_LIGHT = '/static/logo-consultoria-light.png';
 
+const SVG_ICONO_SOL_MINIMAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+const SVG_ICONO_LUNA_MINIMAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+
+function obtenerTemaInicialSincronizado() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlTheme = (params.get('theme') || '').toLowerCase().trim();
+    if (urlTheme === 'dark' || urlTheme === 'light') {
+      localStorage.setItem('edtech_theme', urlTheme);
+      localStorage.setItem('theme', urlTheme);
+      localStorage.setItem('edtech_tema_visual', urlTheme === 'dark' ? 'oscuro' : 'claro');
+      return urlTheme;
+    }
+    const edtechTheme = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
+    if (edtechTheme === 'dark' || edtechTheme === 'light') {
+      return edtechTheme;
+    }
+    return (localStorage.getItem('edtech_tema_visual') === 'oscuro') ? 'dark' : 'light';
+  } catch (e) {
+    return 'light';
+  }
+}
+
+function sincronizarEnlacesWebConTema(temaWeb) {
+  const themeVal = (temaWeb === 'dark' || temaWeb === 'oscuro') ? 'dark' : 'light';
+  try {
+    const enlaces = document.querySelectorAll('a[data-web-link="true"], a.link-volver-web, a[href*="volver"], a[id*="volver-web"]');
+    enlaces.forEach((a) => {
+      const rawHref = a.getAttribute('href');
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+      try {
+        const u = new URL(rawHref, window.location.origin);
+        u.searchParams.set('theme', themeVal);
+        a.setAttribute('href', u.toString());
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+window.sincronizarEnlacesWebConTema = sincronizarEnlacesWebConTema;
+
 function aplicarTemaYLogos(tema) {
   const esOscuro = (tema === 'oscuro' || tema === 'dark');
   const modo = esOscuro ? 'oscuro' : 'claro';
+  const temaWeb = esOscuro ? 'dark' : 'light';
 
-  document.documentElement.setAttribute('data-theme', esOscuro ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', temaWeb);
   document.body.classList.remove('tema-predeterminado', 'tema-oscuro', 'tema-claro', 'tema-institucional', 'tema-artistico', 'dark-mode');
   document.body.classList.add(`tema-${modo}`);
 
@@ -1255,7 +1296,12 @@ function aplicarTemaYLogos(tema) {
     document.body.classList.remove('dark', 'dark-mode');
   }
 
-  localStorage.setItem('edtech_tema_visual', modo);
+  try {
+    localStorage.setItem('edtech_theme', temaWeb);
+    localStorage.setItem('theme', temaWeb);
+    localStorage.setItem('edtech_tema_visual', modo);
+  } catch (_) {}
+  sincronizarEnlacesWebConTema(temaWeb);
 
   // Actualizar dinámicamente todos los logos oficiales de Consultoría en Login, 2FA, Recuperar y Sidebar de todos los roles
   const rutaLogo = esOscuro ? LOGO_CONSULTORIA_DARK : LOGO_CONSULTORIA_LIGHT;
@@ -1282,18 +1328,12 @@ function aplicarTemaYLogos(tema) {
     else badgeClaro.classList.add('hidden');
   }
 
-  const lblHeaderModo = document.getElementById('lbl-header-modo');
-  const lblHeaderIcono = document.getElementById('lbl-header-modo-icono');
-  if (lblHeaderIcono) {
-    if (esOscuro) {
-      lblHeaderIcono.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
-    } else {
-      lblHeaderIcono.textContent = '🌙';
-    }
-  }
-  if (lblHeaderModo) {
-    lblHeaderModo.innerText = esOscuro ? 'Modo Claro' : 'Modo Oscuro';
-  }
+  // Actualizar ambos interruptores circulares (Auth y Navbar) con el mismo ícono limpio de Luna / Sol
+  const iconoHtml = esOscuro ? SVG_ICONO_SOL_MINIMAL : SVG_ICONO_LUNA_MINIMAL;
+  ['lbl-header-modo-icono', 'lbl-auth-modo-icono'].forEach((idIcono) => {
+    const el = document.getElementById(idIcono);
+    if (el) el.innerHTML = iconoHtml;
+  });
 
   const btnPerfilClaro = document.getElementById('btn-perfil-modo-claro');
   const btnPerfilOscuro = document.getElementById('btn-perfil-modo-oscuro');
