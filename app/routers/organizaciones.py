@@ -135,6 +135,11 @@ def guardar_logo_organizacion(org_id: int, datos: SubirLogoOrgRequest):
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
     
     db.execute_query("UPDATE organizaciones SET logo_url = ? WHERE id = ?", (datos.logo_url, org_id), commit=True)
+    try:
+        cache_metricas_invalidar()
+        replicador_azure.sincronizar_inmediato(["organizaciones"])
+    except Exception:
+        pass
     registrar_movimiento("Admin", "Organizaciones", "Actualizar_Logo", "EXITO", f"Logo actualizado para {org['nombre']}")
     return {"status": "success", "mensaje": "Logo institucional actualizado exitosamente.", "logo_url": datos.logo_url}
 
@@ -147,6 +152,11 @@ def eliminar_logo_organizacion(org_id: int):
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
     
     db.execute_query("UPDATE organizaciones SET logo_url = NULL WHERE id = ?", (org_id,), commit=True)
+    try:
+        cache_metricas_invalidar()
+        replicador_azure.sincronizar_inmediato(["organizaciones"])
+    except Exception:
+        pass
     registrar_movimiento("Admin", "Organizaciones", "Eliminar_Logo", "EXITO", f"Logo restablecido para {org['nombre']}")
     return {"status": "success", "mensaje": "Logo institucional restablecido exitosamente."}
 

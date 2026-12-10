@@ -1190,12 +1190,9 @@ function cambiarIdiomaApp(lang, mostrarToastNotif = false) {
     }
   });
 
-  // 3. Actualizar botón en el header superior
-  const flagMap = { es: '🇪🇸', en: '🇺🇸', pt: '🇧🇷' };
+  // 3. Actualizar botón en el header superior (solo texto limpio, sin banderas)
   const lblMap = { es: 'ES', en: 'EN', pt: 'PT' };
-  const headerFlag = document.getElementById('header-idioma-flag');
   const headerLbl = document.getElementById('header-idioma-lbl');
-  if (headerFlag) headerFlag.textContent = flagMap[lang] || '🌐';
   if (headerLbl) headerLbl.textContent = lblMap[lang] || lang.toUpperCase();
 
   // 4. Reconfigurar sidebar para que todas las secciones y enlaces queden en el nuevo idioma (sin cambiar de vista)
@@ -3316,28 +3313,62 @@ async function cargarJerarquia3Columnas(orgId = null) {
   }
 }
 
+function actualizarPreviewLogoEstructura(orgId) {
+  const box = document.getElementById('estructura-org-logo-preview');
+  if (!box) return;
+  const org = orgId ? (allOrganizations || []).find(o => Number(o.id) === Number(orgId)) : null;
+  if (org && (org.logo_url || '').trim()) {
+    box.innerHTML = `<img src="${escapeHtml(org.logo_url)}" alt="${escapeHtml(org.nombre || 'Logo')}" class="w-full h-full object-cover">`;
+  } else if (org) {
+    const ini = escapeHtml((org.nombre || 'I').charAt(0).toUpperCase());
+    box.innerHTML = `<span class="text-xs font-black text-cyan-600 dark:text-sky-400">${ini}</span>`;
+  } else {
+    box.innerHTML = `<i data-lucide="building-2" class="w-4 h-4 text-cyan-600 dark:text-sky-400"></i>`;
+    refrescarIconos();
+  }
+}
+
 function cambiarFiltroOrgJerarquia() {
-  const orgId = document.getElementById('select-filtro-org-jerarquia').value;
+  const orgId = document.getElementById('select-filtro-org-jerarquia')?.value || '';
+  actualizarPreviewLogoEstructura(orgId || null);
   cargarJerarquia3Columnas(orgId || null);
 }
 
-function cambiarModoVistaDirectorio(modo) {
+function abrirSeccionEstructura(seccion, forzarAbrir = false) {
+  if (seccion === 'grupos') {
+    abrirModalOrganizarGrupos();
+    return;
+  }
   const contenedor3Col = document.getElementById('contenedor-jerarquia-3col');
   const contenedorTabular = document.getElementById('contenedor-directorio-tabular');
-  const btn3Col = document.getElementById('btn-view-3col');
-  const btnTab = document.getElementById('btn-view-table');
+  const btn3Col = document.getElementById('btn-estructura-sec-3col');
+  const btnTab = document.getElementById('btn-estructura-sec-table');
+  const ico3Col = document.getElementById('icono-estructura-3col');
+  const icoTab = document.getElementById('icono-estructura-table');
 
-  if (modo === '3col') {
-    contenedor3Col.classList.remove('hidden');
+  if (!contenedor3Col || !contenedorTabular) return;
+
+  if (seccion === '3col') {
+    const abrir = forzarAbrir ? true : contenedor3Col.classList.contains('hidden');
+    contenedor3Col.classList.toggle('hidden', !abrir);
     contenedorTabular.classList.add('hidden');
-    btn3Col.className = 'px-3 py-1.5 rounded-lg font-bold bg-white text-[#0a192f] shadow-sm transition-all flex items-center gap-1.5';
-    btnTab.className = 'px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5';
-  } else {
+    if (btn3Col) btn3Col.classList.toggle('border-cyan-500', abrir);
+    if (btnTab) btnTab.classList.remove('border-cyan-500');
+    if (ico3Col) ico3Col.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
+    if (icoTab) icoTab.style.transform = 'rotate(0deg)';
+  } else if (seccion === 'table') {
+    const abrir = forzarAbrir ? true : contenedorTabular.classList.contains('hidden');
+    contenedorTabular.classList.toggle('hidden', !abrir);
     contenedor3Col.classList.add('hidden');
-    contenedorTabular.classList.remove('hidden');
-    btnTab.className = 'px-3 py-1.5 rounded-lg font-bold bg-white text-[#0a192f] shadow-sm transition-all flex items-center gap-1.5';
-    btn3Col.className = 'px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5';
+    if (btnTab) btnTab.classList.toggle('border-cyan-500', abrir);
+    if (btn3Col) btn3Col.classList.remove('border-cyan-500');
+    if (icoTab) icoTab.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
+    if (ico3Col) ico3Col.style.transform = 'rotate(0deg)';
   }
+}
+
+function cambiarModoVistaDirectorio(modo) {
+  abrirSeccionEstructura(modo, true);
 }
 
 function clasificarRolUsuario(rol) {
@@ -7296,8 +7327,9 @@ let _analiticaOrgActiva = 0;
 
 function renderLogoInstitucionHTML(inst, sizeClass = 'w-8 h-8') {
   const inicial = escapeHtml((inst?.nombre || 'I').charAt(0).toUpperCase());
-  const colorBg = inst?.color_primario || '#0a192f';
-  const logoUrl = (inst?.logo_url || '').trim();
+  const orgMatch = (inst?.id && Array.isArray(allOrganizations)) ? allOrganizations.find(o => Number(o.id) === Number(inst.id)) : null;
+  const colorBg = inst?.color_primario || orgMatch?.color_primario || '#0a192f';
+  const logoUrl = ((inst?.logo_url || orgMatch?.logo_url || '')).trim();
   if (logoUrl) {
     return `
       <span class="${sizeClass} rounded-lg overflow-hidden shrink-0 inline-flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white relative" style="background-color: ${colorBg};">
@@ -7491,7 +7523,8 @@ function renderizarTablaComparativaInstituciones(data) {
         modulos_completados: 0,
         modulos_asignados: 0,
         porcentaje_avance: o.porcentaje_avance || 0,
-        es_avance_manual: o.es_avance_manual || false
+        es_avance_manual: o.es_avance_manual || false,
+        logo_url: o.logo_url || ''
       }));
 
   if (listaInst.length === 0) {
@@ -9045,15 +9078,21 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
     }).join('');
 
     const estaExpandido = _jornadasExpandidas.has(dia);
+    const idsDia = registrosDia.map(r => r.id);
+    const diaSeleccionado = idsDia.length > 0 && idsDia.every(id => historialSeleccionados.has(id));
+    const modoSeleccionActivo = historialSeleccionados.size > 0;
     return `
-      <div id="bloque-dia-${dia}" class="jornada-acordeon-card corp-card overflow-hidden shadow-sm border border-slate-200">
-        <!-- Cabecera Desplegable Interactiva de la Jornada (colapsada por defecto) -->
-        <div role="button" tabindex="0" onclick="toggleAcordeonJornada('${dia}')" class="jornada-acordeon-header p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none">
-          <div class="flex items-center gap-3">
+      <div id="bloque-dia-${dia}" class="jornada-acordeon-card corp-card overflow-hidden shadow-sm border ${diaSeleccionado ? 'border-cyan-500 dark:border-[#0EA5E9]' : 'border-slate-200'}">
+        <!-- Cabecera Interactiva: 1 clic selecciona, doble clic despliega/colapsa -->
+        <div role="button" tabindex="0" onclick="manejarClickJornada('${dia}')" ondblclick="manejarDobleClickJornada('${dia}')" class="jornada-acordeon-header p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 cursor-pointer select-none">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="jornada-check-wrap flex items-center justify-center shrink-0 ${modoSeleccionActivo ? 'w-5 opacity-100 mr-1' : 'w-0 opacity-0 overflow-hidden'}" onclick="event.stopPropagation()">
+              <input type="checkbox" class="check-jornada-dia w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer" data-dia="${dia}" ${diaSeleccionado ? 'checked' : ''} onchange="toggleSeleccionarDiaHistorial('${dia}', this.checked)">
+            </div>
             <div class="jornada-icono-cal w-9 h-9 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
               <i data-lucide="calendar" class="w-4 h-4 text-cyan-700"></i>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <i id="icono-acordeon-${dia}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0" style="transform: rotate(${estaExpandido ? '180deg' : '0deg'});"></i>
                 <h3 class="text-sm font-bold text-[#0a192f]">${tituloDia}</h3>
@@ -9061,22 +9100,8 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
                   ${totalDia} ${totalDia === 1 ? 'nuevo integrante' : 'nuevos integrantes'}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-500 font-mono mt-0.5 pl-6">Fecha: ${dia} · Clic para ${estaExpandido ? 'contraer' : 'desplegar'} registros</p>
+              <p class="text-[11px] text-slate-500 font-mono mt-0.5 pl-6">Fecha: ${dia} · 1 clic para seleccionar · Doble clic para ${estaExpandido ? 'contraer' : 'desplegar'}</p>
             </div>
-          </div>
-          
-          <!-- Acciones del Día (Marcar día y Limpiar día sin propagar clic al acordeón) -->
-          <div class="flex items-center gap-2 self-end sm:self-auto flex-wrap" onclick="event.stopPropagation()">
-            <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer transition-colors select-none border border-slate-200">
-              <input type="checkbox" onchange="toggleSeleccionarDiaHistorial('${dia}', this.checked)" class="rounded text-cyan-600 focus:ring-cyan-500">
-              <span>Marcar día</span>
-            </label>
-            <button type="button" onclick="event.stopPropagation(); confirmarLimpiarHistorialDia('${dia}')" 
-                    class="btn-alerta-rose" 
-                    title="Eliminar del historial todos los registros correspondientes a esta fecha">
-              <i data-lucide="calendar-x" class="w-3.5 h-3.5"></i>
-              <span>Limpiar este día</span>
-            </button>
           </div>
         </div>
 
@@ -9120,6 +9145,51 @@ function toggleSeleccionIntegrante(id, checked) {
   actualizarBarraSeleccionHistorial();
 }
 
+const _jornadaClickTimers = {};
+
+function manejarClickJornada(dia) {
+  if (_jornadaClickTimers[dia]) clearTimeout(_jornadaClickTimers[dia]);
+  _jornadaClickTimers[dia] = setTimeout(() => {
+    delete _jornadaClickTimers[dia];
+    const bloque = document.getElementById(`bloque-dia-${dia}`);
+    if (!bloque) return;
+    const cbs = Array.from(bloque.querySelectorAll('.check-integrante-item'));
+    const todosMarcados = cbs.length > 0 && cbs.every(cb => historialSeleccionados.has(parseInt(cb.value)));
+    toggleSeleccionarDiaHistorial(dia, !todosMarcados);
+  }, 210);
+}
+
+function manejarDobleClickJornada(dia) {
+  if (_jornadaClickTimers[dia]) {
+    clearTimeout(_jornadaClickTimers[dia]);
+    delete _jornadaClickTimers[dia];
+  }
+  toggleAcordeonJornada(dia);
+}
+
+function sincronizarEstadoVisualJornadas() {
+  const modoActivo = historialSeleccionados.size > 0;
+  document.querySelectorAll('.jornada-check-wrap').forEach(wrap => {
+    if (modoActivo) {
+      wrap.classList.remove('w-0', 'opacity-0', 'overflow-hidden');
+      wrap.classList.add('w-5', 'opacity-100', 'mr-1');
+    } else {
+      wrap.classList.add('w-0', 'opacity-0', 'overflow-hidden');
+      wrap.classList.remove('w-5', 'opacity-100', 'mr-1');
+    }
+  });
+  document.querySelectorAll('.check-jornada-dia').forEach(cbDia => {
+    const d = cbDia.getAttribute('data-dia');
+    const bloque = document.getElementById(`bloque-dia-${d}`);
+    if (!bloque) return;
+    const items = Array.from(bloque.querySelectorAll('.check-integrante-item'));
+    const allSel = items.length > 0 && items.every(cb => historialSeleccionados.has(parseInt(cb.value)));
+    cbDia.checked = allSel;
+    bloque.classList.toggle('border-cyan-500', allSel);
+    bloque.classList.toggle('border-slate-200', !allSel);
+  });
+}
+
 function toggleSeleccionarDiaHistorial(dia, checked) {
   const diaBloque = document.getElementById(`bloque-dia-${dia}`);
   if (!diaBloque) return;
@@ -9131,6 +9201,7 @@ function toggleSeleccionarDiaHistorial(dia, checked) {
     else historialSeleccionados.delete(id);
   });
   actualizarBarraSeleccionHistorial();
+  sincronizarEstadoVisualJornadas();
 }
 
 function seleccionarTodosHistorial() {
@@ -9139,6 +9210,7 @@ function seleccionarTodosHistorial() {
     historialSeleccionados.add(parseInt(cb.value));
   });
   actualizarBarraSeleccionHistorial();
+  sincronizarEstadoVisualJornadas();
 }
 
 function cancelarSeleccionHistorial() {
@@ -9146,6 +9218,7 @@ function cancelarSeleccionHistorial() {
   document.querySelectorAll('.check-integrante-item').forEach(cb => cb.checked = false);
   const barra = document.getElementById('barra-seleccion-historial');
   if (barra) barra.classList.add('hidden');
+  sincronizarEstadoVisualJornadas();
 }
 
 function actualizarBarraSeleccionHistorial() {
@@ -9160,6 +9233,7 @@ function actualizarBarraSeleccionHistorial() {
   } else {
     barra.classList.add('hidden');
   }
+  sincronizarEstadoVisualJornadas();
 }
 
 async function confirmarEliminarSeleccionadosHistorial() {

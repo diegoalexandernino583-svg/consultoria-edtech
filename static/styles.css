@@ -266,22 +266,12 @@ body {
 }
 
 .badge-corp-superadmin,
-.badge-corp-admin {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
-}
-
-.badge-corp-mentor {
-  background: #f3e8ff;
-  color: #6b21a8;
-  border: 1px solid #e9d5ff;
-}
-
+.badge-corp-admin,
+.badge-corp-mentor,
 .badge-corp-aprendiz {
-  background: #e0f2fe;
-  color: #0369a1;
-  border: 1px solid #bae6fd;
+  background: #F8FAFC;
+  color: #0F172A;
+  border: 1px solid #CBD5E1;
 }
 
 /* Scrollbar refinado */
@@ -4969,4 +4959,74 @@ body.tema-oscuro input:-webkit-autofill:active {
   caret-color: #FFFFFF !important;
   border: 1px solid #22222A !important;
   transition: background-color 5000s ease-in-out 0s !important;
+}
+
+/* =====================================================================
+   PULIDO VISUAL: CARGOS NEUTROS, MÉTRICAS MODO CLARO Y JORNADAS
+   ===================================================================== */
+[data-theme="light"] .badge-corp-superadmin,
+[data-theme="light"] .badge-corp-admin,
+[data-theme="light"] .badge-corp-mentor,
+[data-theme="light"] .badge-corp-aprendiz,
+body.tema-claro .badge-corp-superadmin,
+body.tema-claro .badge-corp-admin,
+body.tema-claro .badge-corp-mentor,
+body.tema-claro .badge-corp-aprendiz {
+  background: #F8FAFC !important;
+  background-color: #F8FAFC !important;
+  color: #0F172A !important;
+  border: 1px solid #CBD5E1 !important;
+}
+
+[data-theme="dark"] .badge-corp-superadmin,
+[data-theme="dark"] .badge-corp-admin,
+[data-theme="dark"] .badge-corp-mentor,
+[data-theme="dark"] .badge-corp-aprendiz,
+html.dark .badge-corp-superadmin,
+html.dark .badge-corp-admin,
+html.dark .badge-corp-mentor,
+html.dark .badge-corp-aprendiz,
+body.tema-oscuro .badge-corp-superadmin,
+body.tema-oscuro .badge-corp-admin,
+body.tema-oscuro .badge-corp-mentor,
+body.tema-oscuro .badge-corp-aprendiz {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #27272A !important;
+}
+
+/* Garantizar 100% Modo Claro limpio en Métricas & Gráficas */
+[data-theme="light"] #vista-metricas .corp-card,
+[data-theme="light"] #vista-metricas .chart-container-card,
+[data-theme="light"] #vista-metricas #panel-drilldown-metricas,
+[data-theme="light"] #vista-metricas #drilldown-explicacion-texto,
+body.tema-claro #vista-metricas .corp-card,
+body.tema-claro #vista-metricas .chart-container-card,
+body.tema-claro #vista-metricas #panel-drilldown-metricas,
+body.tema-claro #vista-metricas #drilldown-explicacion-texto {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  border-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+[data-theme="light"] #vista-metricas .aviso-drilldown-banner,
+body.tema-claro #vista-metricas .aviso-drilldown-banner {
+  background-color: #F8FAFC !important;
+  border-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+[data-theme="light"] #vista-metricas #badge-modo-vista-metricas,
+body.tema-claro #vista-metricas #badge-modo-vista-metricas {
+  background-color: #0F172A !important;
+  color: #FFFFFF !important;
+  border-color: #0F172A !important;
+}
+
+/* Compresión suave para checkbox de selección por jornada */
+.jornada-check-wrap {
+  transition: width 0.18s ease, opacity 0.18s ease, margin 0.18s ease;
 }
