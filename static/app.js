@@ -537,18 +537,26 @@ function actualizarBrandingOrganizacionUI() {
 
   let org = currentUser.organizacion || {};
   let orgNombre = sanitizarNombreInstitucionUI(org.nombre || currentUser.organizacion_nombre || '', '');
-  let orgLogo = org.logo_url || currentUser.org_logo_url || '';
+  let orgMerged = {
+    ...org,
+    logo_url: org.logo_url || currentUser.org_logo_url || '',
+    logo_light_url: org.logo_light_url || currentUser.org_logo_light_url || org.logo_url || currentUser.org_logo_url || '',
+    logo_dark_url: org.logo_dark_url || currentUser.org_logo_dark_url || ''
+  };
 
-  if ((!orgNombre || !orgLogo) && currentUser.organizacion_id && allOrganizations && allOrganizations.length > 0) {
+  if (currentUser.organizacion_id && allOrganizations && allOrganizations.length > 0) {
     const orgEncontrada = allOrganizations.find(o => o.id == currentUser.organizacion_id);
     if (orgEncontrada) {
       if (!orgNombre) orgNombre = orgEncontrada.nombre;
-      if (!orgLogo) orgLogo = orgEncontrada.logo_url;
+      orgMerged = { ...orgEncontrada, ...orgMerged };
+      if (!orgMerged.logo_light_url && orgEncontrada.logo_light_url) orgMerged.logo_light_url = orgEncontrada.logo_light_url;
+      if (!orgMerged.logo_dark_url && orgEncontrada.logo_dark_url) orgMerged.logo_dark_url = orgEncontrada.logo_dark_url;
+      if (!orgMerged.logo_url && orgEncontrada.logo_url) orgMerged.logo_url = orgEncontrada.logo_url;
       if (!currentUser.organizacion) currentUser.organizacion = {};
       if (!currentUser.organizacion.nombre) currentUser.organizacion.nombre = orgNombre;
-      if (!currentUser.organizacion.logo_url) currentUser.organizacion.logo_url = orgLogo;
     }
   }
+  let orgLogo = obtenerLogoInstitucionPorTema(orgMerged);
 
   if (orgNombre) {
     if (headerBranding) {
@@ -1353,6 +1361,9 @@ function aplicarTemaYLogos(tema) {
     }
   }
 
+  if (typeof actualizarBrandingOrganizacionUI === 'function' && currentUser) {
+    actualizarBrandingOrganizacionUI();
+  }
   if (typeof actualizarPreviewLogoEstructura === 'function') {
     const selEst = document.getElementById('select-filtro-org-jerarquia');
     if (selEst) actualizarPreviewLogoEstructura(selEst.value || null);
@@ -1395,7 +1406,7 @@ function cambiarLogoOrgDirecto(orgId, orgNombre) {
   if (input) input.click();
 }
 
-async function procesarSubidaLogoOrg(event) {
+async function procesarSubidaLogoOrg(event, modo = 'light') {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
 
@@ -1413,29 +1424,48 @@ async function procesarSubidaLogoOrg(event) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     const base64Data = e.target.result;
+    const bodyPayload = (modo === 'dark')
+      ? { logo_dark_url: base64Data }
+      : { logo_url: base64Data, logo_light_url: base64Data };
     try {
       const res = await fetch(`${API_BASE}/api/organizaciones/${orgId}/logo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logo_url: base64Data })
+        body: JSON.stringify(bodyPayload)
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Error al guardar el logo institucional');
 
       if (!currentUser.organizacion) currentUser.organizacion = {};
-      currentUser.organizacion.logo_url = base64Data;
-      currentUser.org_logo_url = base64Data;
+      if (modo === 'dark') {
+        currentUser.organizacion.logo_dark_url = base64Data;
+        currentUser.org_logo_dark_url = base64Data;
+      } else {
+        currentUser.organizacion.logo_url = base64Data;
+        currentUser.organizacion.logo_light_url = base64Data;
+        currentUser.org_logo_url = base64Data;
+        currentUser.org_logo_light_url = base64Data;
+      }
       localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
 
       // Actualizar en allOrganizations en memoria
       const orgIdx = allOrganizations.findIndex(o => parseInt(o.id) === parseInt(orgId));
       if (orgIdx !== -1) {
-        allOrganizations[orgIdx].logo_url = base64Data;
+        if (modo === 'dark') {
+          allOrganizations[orgIdx].logo_dark_url = base64Data;
+        } else {
+          allOrganizations[orgIdx].logo_url = base64Data;
+          allOrganizations[orgIdx].logo_light_url = base64Data;
+        }
       }
 
       actualizarBrandingOrganizacionUI();
       if (typeof cargarNodosInstitucionales === 'function') cargarNodosInstitucionales();
-      mostrarToast('✅ ¡Logo institucional guardado y publicado en tiempo real para todos los roles!', 'exito');
+      if (typeof actualizarPreviewLogoEstructura === 'function') actualizarPreviewLogoEstructura(orgId);
+      if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
+        renderizarTablaComparativaInstituciones({ instituciones_comparativa: window.__ultimasInstitucionesComparativa });
+      }
+      mostrarToast(`✅ ¡Logo Modo ${modo === 'dark' ? 'Oscuro' : 'Claro'} guardado y publicado en tiempo real!`, 'exito');
     } catch (err) {
       mostrarToast(err.message, 'error');
     } finally {
@@ -2395,6 +2425,9 @@ function volverAlLoginLimpio(event) {
 
   if (loginEmail && typeof loginEmail.focus === 'function') {
     loginEmail.focus();
+  }
+  if (typeof actualizarBrandingOrganizacionUI === 'function' && currentUser) {
+    actualizarBrandingOrganizacionUI();
   }
   if (typeof actualizarPreviewLogoEstructura === 'function') {
     const selEst = document.getElementById('select-filtro-org-jerarquia');
@@ -7433,18 +7466,17 @@ let _analiticaOrgActiva = 0;
 function renderLogoInstitucionHTML(inst, sizeClass = 'w-8 h-8') {
   const inicial = escapeHtml((inst?.nombre || 'I').charAt(0).toUpperCase());
   const orgMatch = (inst?.id && Array.isArray(allOrganizations)) ? allOrganizations.find(o => Number(o.id) === Number(inst.id)) : null;
-  const colorBg = inst?.color_primario || orgMatch?.color_primario || '#0a192f';
   const merged = { ...(orgMatch || {}), ...(inst || {}) };
   const logoUrl = obtenerLogoInstitucionPorTema(merged);
   if (logoUrl) {
     return `
-      <span class="${sizeClass} rounded-lg overflow-hidden shrink-0 inline-flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white relative" style="background-color: ${colorBg};">
+      <span class="${sizeClass} rounded-lg overflow-hidden shrink-0 inline-flex items-center justify-center border border-slate-200 dark:border-[#27272A] bg-white dark:bg-[#121318] relative">
         <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(inst?.nombre || 'Logo')}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-        <span style="display:none; background-color:${colorBg};" class="w-full h-full text-cyan-300 font-black text-xs items-center justify-center">${inicial}</span>
+        <span style="display:none;" class="w-full h-full bg-[#F1F5F9] dark:bg-[#121318] text-[#07101E] dark:text-[#38BDF8] font-black text-xs items-center justify-center">${inicial}</span>
       </span>
     `;
   }
-  return `<span class="${sizeClass} rounded-lg text-cyan-300 font-black text-xs inline-flex items-center justify-center shrink-0 shadow-xs" style="background-color: ${colorBg};">${inicial}</span>`;
+  return `<span class="${sizeClass} rounded-lg bg-[#F1F5F9] dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] text-[#07101E] dark:text-[#38BDF8] font-black text-xs inline-flex items-center justify-center shrink-0 shadow-xs">${inicial}</span>`;
 }
 
 async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
@@ -7675,10 +7707,10 @@ function renderizarTablaComparativaInstituciones(data) {
               🔍 Desglose
             </button>
             ${HABILITAR_MODO_PRUEBAS_SUPERADMIN && (!currentUser || currentUser.rol === 'Super Administrador') ? `
-            <button type="button" onclick="abrirModalControlAvancePruebas(${inst.id})" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold cursor-pointer" title="Ajustar porcentaje manualmente">
-              🎛️ %
+            <button type="button" onclick="abrirModalControlAvancePruebas(${inst.id})" class="px-2.5 py-1 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold cursor-pointer transition-all" title="Ajustar porcentaje manualmente">
+              %
             </button>` : ''}
-            <button type="button" onclick="cambiarOrganizacionAnalitica(${inst.id})" class="px-2.5 py-1 rounded-lg bg-[#0a192f] hover:bg-[#112240] text-cyan-300 text-[11px] font-bold cursor-pointer" title="Abrir vista individual de esta institución">
+            <button type="button" onclick="cambiarOrganizacionAnalitica(${inst.id})" class="px-2.5 py-1 rounded-lg bg-[#EFF6FF] hover:bg-sky-100 text-[#0369A1] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold cursor-pointer transition-all" title="Abrir vista individual de esta institución">
               Ver Individual →
             </button>
           </div>
@@ -9202,13 +9234,15 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <i id="icono-acordeon-${dia}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0" style="transform: rotate(${estaExpandido ? '180deg' : '0deg'});"></i>
+                <button type="button" onclick="event.stopPropagation(); toggleAcordeonJornada('${dia}')" class="p-1 -ml-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-[#1E2028] text-slate-500 dark:text-slate-300 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0" title="Desplegar o contraer registros de esta jornada" aria-label="Desplegar o contraer registros">
+                  <i id="icono-acordeon-${dia}" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-200" style="transform: rotate(${estaExpandido ? '180deg' : '0deg'});"></i>
+                </button>
                 <h3 class="text-sm font-bold text-[#0a192f]">${tituloDia}</h3>
                 <span class="badge-jornada-conteo px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-50 text-cyan-800 border border-cyan-200">
                   ${totalDia} ${totalDia === 1 ? 'nuevo integrante' : 'nuevos integrantes'}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-500 font-mono mt-0.5 pl-6">Fecha: ${dia} · 1 clic para seleccionar · Doble clic para ${estaExpandido ? 'contraer' : 'desplegar'}</p>
+              <p class="text-[11px] text-slate-500 font-mono mt-0.5 pl-6">Fecha: ${dia}</p>
             </div>
           </div>
         </div>
