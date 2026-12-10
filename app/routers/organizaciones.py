@@ -1151,7 +1151,38 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
                     )
             mensaje_resp = f"✓ Colección '{mat['titulo']}' enviada con éxito a los {len(mentores)} mentores de {org['nombre']} [Etiqueta: {etiqueta_destino}]."
 
-    # CASO 3: ENVIAR A APRENDICES (ESTUDIANTES)
+    # CASO 3: ENVIAR A TODOS (MENTORES Y APRENDICES)
+    elif nivel == "Todos":
+        fecha_previa = _buscar_envio_previo("Todos", None)
+        if fecha_previa:
+            raise HTTPException(
+                status_code=400,
+                detail=f"⚠️ ¡Envío Bloqueado por Duplicado! La colección '{mat['titulo']}' ya fue distribuida a Mentores y Aprendices de '{org['nombre']}' en la fecha exacta: {fecha_previa}."
+            )
+        db.execute_query(
+            """INSERT INTO asignacion_material (
+                   material_id, organizacion_id, destinatario_tipo, destinatario_id,
+                   etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
+               ) VALUES (?, ?, 'Todos', NULL, 'Para Todos', ?, ?, ?, ?)""",
+            (datos.material_id, datos.organizacion_id, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+            commit=True
+        )
+        integrantes = db.execute_query(
+            "SELECT id FROM usuarios WHERE organizacion_id = ? AND rol IN ('Mentor', 'Aprendiz')",
+            (datos.organizacion_id,),
+            fetchall=True
+        ) or []
+        for usr in integrantes:
+            existe_p = db.execute_query("SELECT id FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?", (usr["id"], datos.material_id), fetchone=True)
+            if not existe_p:
+                db.execute_query(
+                    "INSERT INTO progreso_cursos (usuario_id, curso_id, modulos_completados, porcentaje_avance, tiempo_dedicado_minutos, estado, fecha_actualizacion) VALUES (?, ?, 0, 0.0, 0, 'No Iniciado', ?)",
+                    (usr["id"], datos.material_id, ahora_str),
+                    commit=True
+                )
+        mensaje_resp = f"✓ Colección '{mat['titulo']}' distribuida con éxito a los {len(integrantes)} mentores y aprendices de {org['nombre']}."
+
+    # CASO 4: ENVIAR A APRENDICES (ESTUDIANTES)
     else:
         if dest_id:
             apr = db.execute_query("SELECT id, nombre FROM usuarios WHERE id = ? AND rol = 'Aprendiz'", (dest_id,), fetchone=True)
@@ -1205,10 +1236,33 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
                     )
             mensaje_resp = f"✓ Colección '{mat['titulo']}' enviada y matriculada con éxito a los {len(aprendices)} aprendices de {org['nombre']} [Etiqueta: {etiqueta_destino}]."
 
-    # Guardar registro permanente en historial_envios_colecciones para que la prevención de duplicados y fecha exacta persistan incluso tras limpiar el catálogo global
+    # Guardar registro permanente en historial_envios_colecciones y envios_colecciones para que la prevención de duplicados y fecha exacta persistan incluso tras limpiar el catálogo global
     try:
         db.execute_query(
             """INSERT INTO historial_envios_colecciones (
+                   material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
+                   organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
+                   etiqueta_destino, mensaje_superadmin, remitente_rol, fecha_envio
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                datos.material_id,
+                mat.get("titulo"),
+                mat.get("enlace_url"),
+                mat.get("tipo_material") or "Colección Microsoft",
+                mat.get("total_modulos") or 3,
+                datos.organizacion_id,
+                org.get("nombre"),
+                nivel,
+                dest_id or 0,
+                etiqueta_destino,
+                mensaje_superadmin,
+                datos.remitente_rol or "Super Administrador",
+                ahora_str
+            ),
+            commit=True
+        )
+        db.execute_query(
+            """INSERT INTO envios_colecciones (
                    material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
                    organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
                    etiqueta_destino, mensaje_superadmin, remitente_rol, fecha_envio
@@ -1238,6 +1292,7 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
         replicador_azure.sincronizar_inmediato([
             "asignacion_material",
             "historial_envios_colecciones",
+            "envios_colecciones",
             "progreso_cursos"
         ])
     except Exception:
@@ -2031,4 +2086,159 @@ def obtener_dataset_powerbi_json(organizacion_id: Optional[int] = None):
         "total_registros": len(datos),
         "dataset": datos
     }
+
+
+# =====================================================================
+# BUZÓN DE COMUNICADOS UNIDIRECCIONAL (SUPERADMIN -> ADMINISTRADORES)
+# =====================================================================
+
+@router.post("/api/comunicados/enviar")
+def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
+    """Emisor exclusivo: Superadministrador envía comunicados/invitaciones a Administradores Institucionales"""
+    rol_req = (datos.remitente_rol or "").strip()
+    if rol_req != "Super Administrador":
+        raise HTTPException(status_code=403, detail="Acceso denegado: Solo el Superadministrador puede redactar y enviar comunicados oficiales.")
+
+    if datos.remitente_id:
+        u_verif = db.execute_query("SELECT rol FROM usuarios WHERE id = ?", (datos.remitente_id,), fetchone=True)
+        if not u_verif or u_verif.get("rol") != "Super Administrador":
+            raise HTTPException(status_code=403, detail="Acceso denegado: El remitente no posee rol de Super Administrador.")
+
+    titulo = (datos.titulo or "").strip()
+    mensaje = (datos.mensaje or "").strip()
+    if not titulo or not mensaje:
+        raise HTTPException(status_code=400, detail="El título y el mensaje del comunicado son obligatorios.")
+
+    org_id_val = None
+    org_nombre = "Todas las Instituciones"
+    if datos.organizacion_id is not None and str(datos.organizacion_id).strip() not in ("", "0", "all", "todas", "null", "None"):
+        try:
+            org_id_val = int(datos.organizacion_id)
+            org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
+            if not org_row:
+                raise HTTPException(status_code=404, detail="Institución destinataria no encontrada.")
+            org_nombre = org_row["nombre"]
+        except HTTPException:
+            raise
+        except Exception:
+            org_id_val = None
+
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    fecha_ev = (datos.fecha_evento or "").strip() or None
+    enlace_ev = (datos.enlace_evento or "").strip() or None
+    correo_rem = (datos.remitente_correo or "alexander.nino.583@gmail.com").strip()
+
+    com_id = db.execute_query(
+        """INSERT INTO comunicados_institucionales (
+               titulo, mensaje, fecha_evento, enlace_evento,
+               organizacion_id, organizacion_nombre,
+               remitente_id, remitente_nombre, remitente_correo, fecha_envio
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Super Administrador', ?, ?)""",
+        (titulo, mensaje, fecha_ev, enlace_ev, org_id_val, org_nombre, datos.remitente_id, correo_rem, ahora_str),
+        return_id=True,
+        commit=True
+    )
+
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato(["comunicados_institucionales"])
+    except Exception:
+        pass
+
+    registrar_movimiento("SuperAdmin", "Comunicados", "Enviar_Comunicado", "EXITO", f"Comunicado '{titulo}' enviado a {org_nombre}")
+    return {
+        "status": "success",
+        "mensaje": f"✓ Comunicado '{titulo}' enviado con éxito a {org_nombre}.",
+        "id": com_id
+    }
+
+
+@router.get("/api/comunicados/listar")
+def listar_comunicados_buzon(usuario_id: Optional[int] = None, rol: Optional[str] = None, organizacion_id: Optional[int] = None):
+    """Lista comunicados: SuperAdmin ve todos los enviados; Administrador Institucional ve los recibidos (solo lectura)."""
+    rol_norm = (rol or "").strip()
+    if rol_norm == "Super Administrador":
+        rows = db.execute_query(
+            """SELECT c.*,
+                      (SELECT COUNT(*) FROM comunicados_leidos l WHERE l.comunicado_id = c.id) as total_lecturas
+               FROM comunicados_institucionales c
+               ORDER BY c.id DESC""",
+            fetchall=True
+        ) or []
+        return {"status": "success", "data": rows, "no_leidos": 0, "solo_lectura": False}
+
+    if rol_norm == "Administrador":
+        if not organizacion_id and usuario_id:
+            u = db.execute_query("SELECT organizacion_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
+            if u:
+                organizacion_id = u.get("organizacion_id")
+        rows = db.execute_query(
+            """SELECT c.*,
+                      CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END as leido,
+                      l.fecha_lectura
+               FROM comunicados_institucionales c
+               LEFT JOIN comunicados_leidos l ON l.comunicado_id = c.id AND l.usuario_id = ?
+               WHERE c.organizacion_id IS NULL OR c.organizacion_id = ?
+               ORDER BY c.id DESC""",
+            (usuario_id or 0, organizacion_id or 0),
+            fetchall=True
+        ) or []
+        no_leidos = sum(1 for r in rows if not r.get("leido"))
+        return {"status": "success", "data": rows, "no_leidos": no_leidos, "solo_lectura": True}
+
+    return {"status": "success", "data": [], "no_leidos": 0, "solo_lectura": True}
+
+
+@router.post("/api/comunicados/{comunicado_id}/marcar-leido")
+def marcar_comunicado_leido(comunicado_id: int, datos: MarcarComunicadoLeidoReq):
+    """Marca un comunicado oficial como leído por un Administrador Institucional."""
+    existe = db.execute_query(
+        "SELECT id FROM comunicados_leidos WHERE comunicado_id = ? AND usuario_id = ?",
+        (comunicado_id, datos.usuario_id),
+        fetchone=True
+    )
+    if not existe:
+        ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.execute_query(
+            "INSERT INTO comunicados_leidos (comunicado_id, usuario_id, fecha_lectura) VALUES (?, ?, ?)",
+            (comunicado_id, datos.usuario_id, ahora_str),
+            commit=True
+        )
+        try:
+            replicador_azure.sincronizar_inmediato(["comunicados_leidos"])
+        except Exception:
+            pass
+    return {"status": "success"}
+
+
+@router.post("/api/comunicados/marcar-todos-leidos")
+def marcar_todos_comunicados_leidos(datos: MarcarComunicadoLeidoReq):
+    """Marca todos los comunicados visibles para un Administrador Institucional como leídos."""
+    org_id = datos.organizacion_id
+    if not org_id:
+        u = db.execute_query("SELECT organizacion_id FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
+        if u:
+            org_id = u.get("organizacion_id")
+    pendientes = db.execute_query(
+        """SELECT c.id FROM comunicados_institucionales c
+           WHERE (c.organizacion_id IS NULL OR c.organizacion_id = ?)
+             AND NOT EXISTS (
+                 SELECT 1 FROM comunicados_leidos l WHERE l.comunicado_id = c.id AND l.usuario_id = ?
+             )""",
+        (org_id or 0, datos.usuario_id),
+        fetchall=True
+    ) or []
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for p in pendientes:
+        db.execute_query(
+            "INSERT INTO comunicados_leidos (comunicado_id, usuario_id, fecha_lectura) VALUES (?, ?, ?)",
+            (p["id"], datos.usuario_id, ahora_str),
+            commit=True
+        )
+    if pendientes:
+        try:
+            replicador_azure.sincronizar_inmediato(["comunicados_leidos"])
+        except Exception:
+            pass
+    return {"status": "success", "marcados": len(pendientes)}
 

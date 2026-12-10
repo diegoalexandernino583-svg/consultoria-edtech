@@ -33,7 +33,7 @@ def obtener_catalogo_completo(organizacion_id: Optional[int] = None, incluir_ocu
     """
     params = []
     if organizacion_id:
-        query += " AND (a.organizacion_id = ? OR a.organizacion_id IS NULL)"
+        query += " AND (a.organizacion_id = ? OR (a.id IS NOT NULL AND a.organizacion_id IS NULL))"
         params.append(organizacion_id)
     elif not incluir_ocultos:
         query += " AND COALESCE(m.oculto_catalogo_global, 0) = 0"
@@ -439,10 +439,22 @@ def crear_material(datos: CrearMaterialReq):
             (mat_id, titulo_limpio, enlace_limpio, datos.tipo_material, t_mod, org_id_val, org_nom, etiqueta_val, ahora_str),
             commit=True
         )
+        try:
+            db.execute_query(
+                """INSERT INTO envios_colecciones (
+                       material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
+                       organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
+                       etiqueta_destino, remitente_rol, fecha_envio
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Institución', 0, ?, 'Super Administrador', ?)""",
+                (mat_id, titulo_limpio, enlace_limpio, datos.tipo_material, t_mod, org_id_val, org_nom, etiqueta_val, ahora_str),
+                commit=True
+            )
+        except Exception:
+            pass
 
     try:
         VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
-        replicador_azure.sincronizar_inmediato(["material_capacitacion", "asignacion_material", "historial_envios_colecciones"])
+        replicador_azure.sincronizar_inmediato(["material_capacitacion", "asignacion_material", "historial_envios_colecciones", "envios_colecciones"])
     except Exception:
         pass
 
@@ -485,12 +497,19 @@ def actualizar_material(material_id: int, datos: ActualizarMaterialReq):
             (titulo_limpio, enlace_limpio, tipo_limpio, t_mod, material_id),
             commit=True
         )
+        db.execute_query(
+            """UPDATE envios_colecciones
+               SET titulo_coleccion = ?, enlace_url = ?, tipo_material = ?, total_modulos = ?
+               WHERE material_id = ?""",
+            (titulo_limpio, enlace_limpio, tipo_limpio, t_mod, material_id),
+            commit=True
+        )
     except Exception:
         pass
 
     try:
         VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
-        replicador_azure.sincronizar_inmediato(["material_capacitacion", "historial_envios_colecciones"])
+        replicador_azure.sincronizar_inmediato(["material_capacitacion", "historial_envios_colecciones", "envios_colecciones"])
     except Exception:
         pass
 

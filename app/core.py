@@ -625,6 +625,9 @@ class ReplicadorAzure:
             "codigos_2fa",
             "asignacion_material",
             "historial_envios_colecciones",
+            "envios_colecciones",
+            "comunicados_institucionales",
+            "comunicados_leidos",
             "quizzes_evaluaciones",
             "registro_actividades_tiempo",
             "historial_nuevos_integrantes",
@@ -1511,6 +1514,95 @@ class DatabaseManager:
             conn.commit()
         except Exception as e_mig_col:
             print(f">> [MIGRACION COLECCIONES] Aviso: {e_mig_col}")
+
+        # Tabla envios_colecciones y limpieza segura de colecciones ficticias heredadas
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS envios_colecciones (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    material_id INTEGER NOT NULL,
+                    titulo_coleccion TEXT NOT NULL,
+                    enlace_url TEXT NULL,
+                    tipo_material TEXT DEFAULT 'Colección Microsoft',
+                    total_modulos INTEGER DEFAULT 3,
+                    organizacion_id INTEGER NOT NULL,
+                    organizacion_nombre TEXT NULL,
+                    destinatario_tipo TEXT DEFAULT 'Institución',
+                    destinatario_id INTEGER DEFAULT 0,
+                    etiqueta_destino TEXT DEFAULT 'Para Todos',
+                    mensaje_superadmin TEXT NULL,
+                    remitente_rol TEXT DEFAULT 'Super Administrador',
+                    fecha_envio TEXT DEFAULT (DATETIME('now', 'localtime'))
+                );
+            """)
+            cursor.execute("""
+                INSERT INTO envios_colecciones (
+                    material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
+                    organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
+                    etiqueta_destino, mensaje_superadmin, remitente_rol, fecha_envio
+                )
+                SELECT
+                    h.material_id, h.titulo_coleccion, h.enlace_url, h.tipo_material, h.total_modulos,
+                    h.organizacion_id, h.organizacion_nombre, h.destinatario_tipo, h.destinatario_id,
+                    h.etiqueta_destino, h.mensaje_superadmin, h.remitente_rol, h.fecha_envio
+                FROM historial_envios_colecciones h
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM envios_colecciones e
+                    WHERE e.material_id = h.material_id
+                      AND e.organizacion_id = h.organizacion_id
+                      AND COALESCE(e.fecha_envio, '') = COALESCE(h.fecha_envio, '')
+                )
+            """)
+
+            # Limpieza segura: eliminar únicamente colecciones ficticias de relleno heredadas de seeds antiguos
+            titulos_ficticios = (
+                "Didáctica Universitaria y Estrategias de Tutoría Virtual",
+                "Análisis de datos con Power BI y SQL",
+                "Seguridad en la Nube y Cumplimiento SC-900",
+                "Pedagogía Digital y Gamificación en Aula EdTech",
+                "Evaluación Formativa y Retroalimentación con IA",
+                "Liderazgo Pedagógico y Acompañamiento a Aprendices",
+                "Ruta de Aprendizaje Cloud Architecture",
+            )
+            placeholders_fict = ",".join("?" for _ in titulos_ficticios)
+            cursor.execute(f"SELECT id FROM material_capacitacion WHERE titulo IN ({placeholders_fict})", titulos_ficticios)
+            ids_ficticios = [r[0] for r in cursor.fetchall()]
+            if ids_ficticios:
+                ph_ids = ",".join("?" for _ in ids_ficticios)
+                cursor.execute(f"DELETE FROM asignacion_material WHERE material_id IN ({ph_ids})", ids_ficticios)
+                cursor.execute(f"DELETE FROM historial_envios_colecciones WHERE material_id IN ({ph_ids})", ids_ficticios)
+                cursor.execute(f"DELETE FROM envios_colecciones WHERE material_id IN ({ph_ids})", ids_ficticios)
+                cursor.execute(f"DELETE FROM progreso_cursos WHERE curso_id IN ({ph_ids})", ids_ficticios)
+                cursor.execute(f"DELETE FROM material_capacitacion WHERE id IN ({ph_ids})", ids_ficticios)
+
+            # Tablas para Buzón de Comunicados Unidireccional (Superadministrador -> Administradores Institucionales)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS comunicados_institucionales (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    titulo TEXT NOT NULL,
+                    mensaje TEXT NOT NULL,
+                    fecha_evento TEXT NULL,
+                    enlace_evento TEXT NULL,
+                    organizacion_id INTEGER NULL,
+                    organizacion_nombre TEXT DEFAULT 'Todas las Instituciones',
+                    remitente_id INTEGER NULL,
+                    remitente_nombre TEXT DEFAULT 'Super Administrador',
+                    remitente_correo TEXT DEFAULT 'alexander.nino.583@gmail.com',
+                    fecha_envio TEXT DEFAULT (DATETIME('now', 'localtime'))
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS comunicados_leidos (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    comunicado_id INTEGER NOT NULL,
+                    usuario_id INTEGER NOT NULL,
+                    fecha_lectura TEXT DEFAULT (DATETIME('now', 'localtime')),
+                    UNIQUE(comunicado_id, usuario_id)
+                );
+            """)
+            conn.commit()
+        except Exception as e_com:
+            print(f">> [MIGRACION COMUNICADOS/ENVIOS] Aviso: {e_com}")
 
         # Asegurar enlaces oficiales 100% válidos (sin 404) en el catálogo si existen colecciones
         try:
@@ -4037,12 +4129,26 @@ class ActualizarMaterialReq(BaseModel):
 class EnviarColeccionOrgReq(BaseModel):
     material_id: int
     organizacion_id: int
-    destinatario_tipo: Optional[str] = "Institución"  # 'Institución', 'Mentores', 'Aprendices'
+    destinatario_tipo: Optional[str] = "Institución"  # 'Institución', 'Mentores', 'Aprendices', 'Todos'
     destinatario_id: Optional[Any] = None             # ID de usuario si es individual, None/0 si es todos
     etiqueta_destino: Optional[str] = "Para Todos"    # 'Para Mentores', 'Para Aprendices', 'Para Todos'
     mensaje_superadmin: Optional[str] = None          # Mensaje directo del Superadministrador para la institución
     remitente_id: Optional[int] = None
     remitente_rol: Optional[str] = None
+
+class EnviarComunicadoReq(BaseModel):
+    titulo: str
+    mensaje: str
+    fecha_evento: Optional[str] = None
+    enlace_evento: Optional[str] = None
+    organizacion_id: Optional[Any] = None             # None/0 = Todas las Instituciones
+    remitente_id: Optional[int] = None
+    remitente_rol: Optional[str] = None
+    remitente_correo: Optional[str] = None
+
+class MarcarComunicadoLeidoReq(BaseModel):
+    usuario_id: int
+    organizacion_id: Optional[int] = None
 
 class ActualizarProgresoModulosReq(BaseModel):
     usuario_id: int

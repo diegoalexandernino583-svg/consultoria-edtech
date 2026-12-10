@@ -1343,3 +1343,4 @@ Fecha_Hora,Correo_Usuario,Modulo,Operacion,Estado,Detalles_Error
 2026-11-13 09:42:44,SuperAdmin,Material,Editar_Material,EXITO,Colección editada #22: Coleccion Test Integral Azure IA 2026 (Editada) (5 módulos)
 2026-11-13 09:42:44,Super Administrador,Colecciones,Enviar_Coleccion_Org,EXITO,"Colección 'Coleccion Test Integral Azure IA 2026 (Editada)' enviada a Corporación Universitaria Minuto de Dios [Nivel: Institución, Etiqueta: Para Mentores, Fecha: 2026-11-13 09:42:44]"
 2026-11-13 09:42:44,SuperAdmin,Material,Limpiar_Catalogo_Global,EXITO,Colección 'Coleccion Test Integral Azure IA 2026 (Editada)' (ID 22) retirada del catálogo global (conservada en 1 institución(es) y en historial anti-duplicados)
+2026-12-10 14:07:48,SuperAdmin,Comunicados,Enviar_Comunicado,EXITO,Comunicado 'Test Lab IA' enviado a Todas las Instituciones

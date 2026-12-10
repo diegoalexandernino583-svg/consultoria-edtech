@@ -503,7 +503,7 @@ function esUsuarioBodegaLegal() {
 function actualizarVisibilidadBotonesModoPruebas() {
   const esSuperAdmin = currentUser && currentUser.rol === 'Super Administrador';
   const mostrar = Boolean(esSuperAdmin && HABILITAR_MODO_PRUEBAS_SUPERADMIN);
-  ['btn-header-modo-pruebas', 'btn-nodos-modo-pruebas', 'btn-metricas-modo-pruebas'].forEach(id => {
+  ['btn-nodos-modo-pruebas', 'btn-metricas-modo-pruebas'].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
     if (mostrar) {
@@ -514,6 +514,9 @@ function actualizarVisibilidadBotonesModoPruebas() {
       btn.classList.remove('flex');
     }
   });
+  if (typeof actualizarVisibilidadBuzonComunicados === 'function') {
+    actualizarVisibilidadBuzonComunicados();
+  }
 }
 
 function actualizarBrandingOrganizacionUI() {
@@ -6327,22 +6330,22 @@ function renderizarTopAprendices(top) {
 // =====================================================================
 async function cargarMateriales() {
   try {
-    const res = await fetch(`${API_BASE}/api/material/catalogo`);
+    const esSuperAdmin = currentUser && currentUser.rol === 'Super Administrador';
+    const puedeEliminar = currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador');
+    const esAprendiz = currentUser && (currentUser.rol === 'Aprendiz' || currentUser.rol === 'Estudiante');
+    const puedeEnviarOrg = currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador' || currentUser.rol === 'Mentor');
+
+    let urlCatalogo = `${API_BASE}/api/material/catalogo`;
+    if (!esSuperAdmin && currentUser && currentUser.organizacion_id) {
+      urlCatalogo += `?organizacion_id=${encodeURIComponent(currentUser.organizacion_id)}`;
+    }
+    const res = await fetch(urlCatalogo);
     const json = await res.json();
     const grid = document.getElementById('grid-materiales-corp');
     if (!grid) return;
 
     const mats = json.data || [];
     catalogoColeccionesActuales = mats;
-    if (mats.length === 0) {
-      grid.innerHTML = `<div class="p-8 text-center text-slate-400 col-span-full font-medium">No hay contenidos en el catálogo.</div>`;
-      return;
-    }
-
-    const esSuperAdmin = currentUser && currentUser.rol === 'Super Administrador';
-    const puedeEliminar = currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador');
-    const esAprendiz = currentUser && (currentUser.rol === 'Aprendiz' || currentUser.rol === 'Estudiante');
-    const puedeEnviarOrg = currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador' || currentUser.rol === 'Mentor');
 
     const contAccionesCatalogo = document.getElementById('contenedor-acciones-catalogo');
     if (contAccionesCatalogo) {
@@ -6362,6 +6365,26 @@ async function cargarMateriales() {
       }
     }
 
+    if (mats.length === 0) {
+      grid.innerHTML = esSuperAdmin
+        ? `
+          <div class="col-span-full p-10 rounded-2xl bg-white dark:bg-[#0B0B0E] border border-dashed border-slate-300 dark:border-[#1C1C22] text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-[#121216] border border-sky-200 dark:border-[#22222A] text-sky-600 dark:text-sky-400 mx-auto flex items-center justify-center">
+              <i data-lucide="folder-plus" class="w-6 h-6"></i>
+            </div>
+            <h4 class="text-sm font-bold text-[#0a192f] dark:text-white">Tu Catálogo de Contenidos está vacío</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">Aún no has creado colecciones o materiales reales en Azure SQL. Pulsa <strong>+ Subir Nuevo Material</strong> para comenzar.</p>
+            <button type="button" onclick="abrirModalCrearMaterial()" class="px-4 py-2 rounded-xl bg-[#0D0E12] hover:bg-[#061A33] border border-[#22242C] hover:border-[#0EA5E9] text-white text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>+ Subir Nuevo Material</span>
+            </button>
+          </div>
+        `
+        : `<div class="p-8 text-center text-slate-400 col-span-full font-medium rounded-2xl bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">Aún no se han recibido colecciones asignadas para esta institución.</div>`;
+      refrescarIconos();
+      return;
+    }
+
     grid.innerHTML = mats.map(m => {
       const yaFueEnviada = Number(m.total_instituciones_enviadas || 0) > 0;
       const botonEditar = esSuperAdmin ? `
@@ -6375,10 +6398,13 @@ async function cargarMateriales() {
         </button>
       ` : '';
 
+      const txtBtnEnviar = esSuperAdmin
+        ? t('cat_btn_enviar_org', 'Enviar a Org')
+        : (currentUser?.rol === 'Administrador' ? 'Distribuir (Mentores / Aprendices)' : 'Asignar a Aprendices');
       const botonEnviarOrg = (puedeEnviarOrg && !esAprendiz) ? `
         <button onclick="abrirModalEnviarColeccion(${m.id})" class="btn-catalogo-enviar" title="${t('cat_btn_enviar_org_title', 'Enviar / Asignar esta colección a una institución')}">
           <i data-lucide="send" class="w-3.5 h-3.5"></i>
-          <span>${t('cat_btn_enviar_org', 'Enviar a Org')}</span>
+          <span>${txtBtnEnviar}</span>
         </button>
       ` : '';
 
@@ -6550,31 +6576,45 @@ async function abrirModalEnviarColeccion(materialId = null) {
     const orgUsuarioId = currentUser?.organizacion_id;
 
     // Configurar visibilidad de opciones jerárquicas según el rol
+    const contNivelJer = document.getElementById('contenedor-nivel-jerarquico-envio');
+    const contMsgSuper = document.getElementById('contenedor-mensaje-superadmin-envio');
+    const titModalEnv = document.getElementById('titulo-modal-enviar-coleccion');
+    const subModalEnv = document.getElementById('subtitulo-modal-enviar-coleccion');
     const lblInst = document.getElementById('lbl-dest-institucion');
     const lblMent = document.getElementById('lbl-dest-mentores');
     const lblApren = document.getElementById('lbl-dest-aprendices');
+    const lblTodos = document.getElementById('lbl-dest-todos');
     const badgeRolInfo = document.getElementById('badge-enviar-org-rol-info');
 
     let nivelPorDefecto = 'Institución';
 
     if (rolUsuario === 'Super Administrador') {
-      if (lblInst) lblInst.classList.remove('hidden');
-      if (lblMent) lblMent.classList.remove('hidden');
-      if (lblApren) lblApren.classList.remove('hidden');
-      if (badgeRolInfo) badgeRolInfo.innerText = 'Rol: Super Administrador (Global)';
+      if (contNivelJer) contNivelJer.classList.add('hidden');
+      if (contMsgSuper) contMsgSuper.classList.remove('hidden');
+      if (titModalEnv) titModalEnv.innerText = 'Enviar Colección a Institución';
+      if (subModalEnv) subModalEnv.innerText = 'Entrega directa al cuerpo administrativo de la institución con indicación adjunta.';
+      if (badgeRolInfo) badgeRolInfo.innerText = 'Rol: Super Administrador';
       nivelPorDefecto = 'Institución';
     } else if (rolUsuario === 'Administrador') {
-      // El Administrador Institucional distribuye a sus Mentores o a sus Aprendices
+      // El Administrador Institucional distribuye a sus Mentores, Aprendices o Todos
+      if (contNivelJer) contNivelJer.classList.remove('hidden');
+      if (contMsgSuper) contMsgSuper.classList.add('hidden');
+      if (titModalEnv) titModalEnv.innerText = 'Distribuir Colección en la Institución';
+      if (subModalEnv) subModalEnv.innerText = 'Decide internamente si asignar este material a Mentores, Aprendices o Todos.';
       if (lblInst) lblInst.classList.add('hidden');
       if (lblMent) lblMent.classList.remove('hidden');
       if (lblApren) lblApren.classList.remove('hidden');
+      if (lblTodos) lblTodos.classList.remove('hidden');
       if (badgeRolInfo) badgeRolInfo.innerText = 'Rol: Administrador Institucional';
       nivelPorDefecto = 'Mentores';
     } else if (rolUsuario === 'Mentor') {
       // El Mentor distribuye directamente a sus Aprendices
+      if (contNivelJer) contNivelJer.classList.remove('hidden');
+      if (contMsgSuper) contMsgSuper.classList.add('hidden');
       if (lblInst) lblInst.classList.add('hidden');
       if (lblMent) lblMent.classList.add('hidden');
       if (lblApren) lblApren.classList.remove('hidden');
+      if (lblTodos) lblTodos.classList.add('hidden');
       if (badgeRolInfo) badgeRolInfo.innerText = 'Rol: Mentor / Tutor';
       nivelPorDefecto = 'Aprendices';
     }
@@ -6712,7 +6752,18 @@ function actualizarOpcionesDestinatarioEspecifico(orgId, nivel) {
     if (txtExplicacion) {
       txtExplicacion.innerHTML = `
         <span class="text-sm shrink-0">💡</span>
-        <span><strong>Institución (Administradores):</strong> La colección se asigna al catálogo institucional. Sus administradores la recibirán con privilegios para distribuirla luego a sus mentores.</span>
+        <span><strong>Institución (Administradores):</strong> La colección se asigna al catálogo institucional. Sus administradores la recibirán con privilegios para distribuirla luego a sus mentores o aprendices.</span>
+      `;
+    }
+    return;
+  }
+
+  if (nivel === 'Todos') {
+    if (contEspecifico) contEspecifico.classList.add('hidden');
+    if (txtExplicacion) {
+      txtExplicacion.innerHTML = `
+        <span class="text-sm shrink-0">🌐</span>
+        <span><strong>Todos (Mentores y Aprendices):</strong> La colección se distribuirá simultáneamente a todos los mentores y aprendices activos de tu institución.</span>
       `;
     }
     return;
@@ -14622,6 +14673,206 @@ function mostrarToastTiempoReal(titulo, mensaje, tipo = 'info') {
     toast.classList.add('opacity-0', 'translate-y-2');
     setTimeout(() => { toast.remove(); }, 350);
   }, 4500);
+}
+
+// =====================================================================
+// BUZÓN DE COMUNICADOS UNIDIRECCIONAL (SUPERADMINISTRADOR -> ADMINISTRADORES)
+// =====================================================================
+async function actualizarVisibilidadBuzonComunicados() {
+  const btn = document.getElementById('btn-header-comunicados');
+  const badge = document.getElementById('badge-comunicados-no-leidos');
+  if (!btn) return;
+  const rol = currentUser?.rol || '';
+  const habilitado = (rol === 'Super Administrador' || rol === 'Administrador');
+  if (!habilitado) {
+    btn.classList.add('hidden');
+    if (badge) badge.classList.add('hidden');
+    return;
+  }
+  btn.classList.remove('hidden');
+  try {
+    const params = new URLSearchParams({
+      usuario_id: String(currentUser.id || 0),
+      rol: rol,
+      organizacion_id: String(currentUser.organizacion_id || 0)
+    });
+    const res = await fetch(`${API_BASE}/api/comunicados/listar?${params.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const noLeidos = Number(data.no_leidos || 0);
+    if (badge) {
+      if (rol === 'Administrador' && noLeidos > 0) {
+        badge.innerText = noLeidos > 99 ? '99+' : String(noLeidos);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  } catch (e) {}
+}
+
+async function abrirModalBuzonComunicados() {
+  const modal = document.getElementById('modal-buzon-comunicados');
+  if (!modal || !currentUser) return;
+  const esSuperAdmin = currentUser.rol === 'Super Administrador';
+  const formRedactar = document.getElementById('panel-buzon-redactar');
+  const barraSoloLectura = document.getElementById('barra-buzon-solo-lectura');
+  const subtitulo = document.getElementById('subtitulo-buzon-comunicados');
+
+  if (esSuperAdmin) {
+    if (formRedactar) formRedactar.classList.remove('hidden');
+    if (barraSoloLectura) barraSoloLectura.classList.add('hidden');
+    if (subtitulo) subtitulo.innerText = 'Emisor exclusivo: Redacta comunicados o invitaciones a eventos hacia los Administradores Institucionales.';
+    const selOrg = document.getElementById('com-destinatario-org');
+    if (selOrg) {
+      if (allOrganizations.length === 0) {
+        try {
+          const r = await fetch(`${API_BASE}/api/organizaciones/listar`);
+          const j = await r.json();
+          allOrganizations = j.data || [];
+        } catch (_) {}
+      }
+      selOrg.innerHTML = '<option value="">🌐 Todas las Instituciones</option>' +
+        allOrganizations.map(o => `<option value="${o.id}">🏛️ ${escapeHtml(o.nombre)}</option>`).join('');
+    }
+  } else {
+    // Administrador Institucional: ESTRICTAMENTE SOLO LECTURA (sin formulario ni respuesta)
+    if (formRedactar) formRedactar.classList.add('hidden');
+    if (barraSoloLectura) barraSoloLectura.classList.remove('hidden');
+    if (subtitulo) subtitulo.innerText = 'Comunicados oficiales e invitaciones enviadas por Consultoría Education Technology.';
+  }
+
+  modal.classList.remove('hidden');
+  await cargarComunicadosBuzon();
+  refrescarIconos();
+}
+
+async function cargarComunicadosBuzon() {
+  const lista = document.getElementById('lista-buzon-comunicados');
+  if (!lista || !currentUser) return;
+  try {
+    const params = new URLSearchParams({
+      usuario_id: String(currentUser.id || 0),
+      rol: currentUser.rol || '',
+      organizacion_id: String(currentUser.organizacion_id || 0)
+    });
+    const res = await fetch(`${API_BASE}/api/comunicados/listar?${params.toString()}`);
+    const json = await res.json();
+    const items = json.data || [];
+    const esSuperAdmin = currentUser.rol === 'Super Administrador';
+
+    if (items.length === 0) {
+      lista.innerHTML = `<div class="p-8 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center text-xs text-slate-500 dark:text-slate-400">No hay comunicados registrados todavía.</div>`;
+      return;
+    }
+
+    lista.innerHTML = items.map(c => {
+      const noLeido = !esSuperAdmin && !c.leido;
+      const badgeEstado = esSuperAdmin
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#18181F] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#27272A]">Lecturas: ${c.total_lecturas || 0}</span>`
+        : (noLeido
+          ? `<button type="button" onclick="marcarComunicadoLeido(${c.id})" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold transition-colors cursor-pointer">Marcar como leído</button>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-[#121216] text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">✓ Leído</span>`
+        );
+
+      return `
+        <div class="p-4 rounded-xl ${noLeido ? 'bg-sky-50/60 dark:bg-[#0F1520] border-sky-300 dark:border-[#0EA5E9]' : 'bg-white dark:bg-[#121216] border-slate-200 dark:border-[#22222A]'} border space-y-2 transition-colors">
+          <div class="flex items-start justify-between gap-2">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${noLeido ? '<span class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>' : ''}
+                <h5 class="text-sm font-bold text-[#0a192f] dark:text-white">${escapeHtml(c.titulo)}</h5>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Para: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(c.organizacion_nombre || 'Todas las Instituciones')}</strong> · ${escapeHtml(c.fecha_envio || '')}
+              </p>
+            </div>
+            <div class="shrink-0">${badgeEstado}</div>
+          </div>
+          <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">${escapeHtml(c.mensaje)}</p>
+          ${(c.fecha_evento || c.enlace_evento) ? `
+            <div class="pt-2 border-t border-slate-100 dark:border-[#22222A] flex items-center justify-between gap-2 flex-wrap text-[11px]">
+              ${c.fecha_evento ? `<span class="text-sky-700 dark:text-sky-400 font-semibold">📅 ${escapeHtml(c.fecha_evento)}</span>` : '<span></span>'}
+              ${c.enlace_evento ? `<a href="${escapeHtml(c.enlace_evento)}" target="_blank" class="text-sky-600 dark:text-sky-400 hover:underline font-bold inline-flex items-center gap-1">Unirse / Ver enlace <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+    refrescarIconos();
+    actualizarVisibilidadBuzonComunicados();
+  } catch (e) {
+    lista.innerHTML = `<div class="p-4 text-center text-xs text-rose-500">Error al cargar comunicados.</div>`;
+  }
+}
+
+async function enviarComunicadoOficial(event) {
+  event.preventDefault();
+  if (!currentUser || currentUser.rol !== 'Super Administrador') {
+    mostrarToast('Solo el Superadministrador puede enviar comunicados oficiales.', 'error');
+    return;
+  }
+  const btn = document.getElementById('btn-enviar-comunicado');
+  const titulo = document.getElementById('com-titulo')?.value?.trim() || '';
+  const mensaje = document.getElementById('com-mensaje')?.value?.trim() || '';
+  const fecha_evento = document.getElementById('com-fecha-evento')?.value?.trim() || null;
+  const enlace_evento = document.getElementById('com-enlace-evento')?.value?.trim() || null;
+  const orgVal = document.getElementById('com-destinatario-org')?.value || '';
+  const organizacion_id = orgVal ? parseInt(orgVal) : null;
+
+  try {
+    if (btn) btn.disabled = true;
+    const res = await fetch(`${API_BASE}/api/comunicados/enviar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo,
+        mensaje,
+        fecha_evento,
+        enlace_evento,
+        organizacion_id,
+        remitente_id: currentUser.id || null,
+        remitente_rol: currentUser.rol,
+        remitente_correo: currentUser.correo || 'alexander.nino.583@gmail.com'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'No se pudo enviar el comunicado');
+    mostrarToast(data.mensaje || '✓ Comunicado enviado.', 'exito');
+    document.getElementById('com-titulo').value = '';
+    document.getElementById('com-mensaje').value = '';
+    document.getElementById('com-fecha-evento').value = '';
+    document.getElementById('com-enlace-evento').value = '';
+    await cargarComunicadosBuzon();
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function marcarComunicadoLeido(comunicadoId) {
+  if (!currentUser) return;
+  try {
+    await fetch(`${API_BASE}/api/comunicados/${comunicadoId}/marcar-leido`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario_id: currentUser.id, organizacion_id: currentUser.organizacion_id || null })
+    });
+    await cargarComunicadosBuzon();
+  } catch (_) {}
+}
+
+async function marcarTodosComunicadosLeidos() {
+  if (!currentUser) return;
+  try {
+    await fetch(`${API_BASE}/api/comunicados/marcar-todos-leidos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario_id: currentUser.id, organizacion_id: currentUser.organizacion_id || null })
+    });
+    await cargarComunicadosBuzon();
+  } catch (_) {}
 }
 
 // Iniciar automáticamente sincronización si el usuario ya está autenticado en localStorage

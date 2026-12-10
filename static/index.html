@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261210_login_v25">
+  <link rel="stylesheet" href="/static/styles.css?v=20261210_comms_v26">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -374,17 +374,6 @@
           <!-- Generado o ajustado dinámicamente según el Rol del usuario -->
         </nav>
       </div>
-
-      <!-- Pie de Sidebar -->
-      <div class="sidebar-footer-container">
-        <button onclick="cerrarMenuDesplegable()" class="btn-sidebar-collapse" title="Ocultar Menú Lateral">
-          <div class="flex items-center gap-2">
-            <i data-lucide="panel-left-close" class="w-4 h-4 text-cyan-500"></i>
-            <span data-i18n="side_ocultar_menu">Ocultar Menú</span>
-          </div>
-          <i data-lucide="chevron-left" class="w-3.5 h-3.5 opacity-60"></i>
-        </button>
-      </div>
     </aside>
 
     <!-- ÁREA DE CONTENIDO CENTRAL -->
@@ -431,12 +420,6 @@
             </div>
           </div>
 
-          <!-- Botón de Control Manual de Avance / Modo Pruebas (Exclusivo SuperAdmin · Negro mate sobrio + ícono ámbar) -->
-          <button id="btn-header-modo-pruebas" onclick="abrirModalControlAvancePruebas()" class="hidden px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-[#07101E] border border-[#CBD5E1] font-bold text-xs items-center gap-1.5 transition-all shadow-2xs cursor-pointer" title="Control Manual de Progreso y Modo de Pruebas en Tiempo Real (Azure SQL)">
-            <i data-lucide="sliders" class="w-3.5 h-3.5 text-[#F59E0B] shrink-0"></i>
-            <span data-i18n="btn_modo_pruebas">Control de Avance / Pruebas</span>
-          </button>
-
           <!-- Indicador de Sincronización en Tiempo Real Multi-Tenant (WebSockets / SSE) -->
           <div id="badge-tiempo-real-saas" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-2xs" title="Sincronización en Tiempo Real Activa con Aislamiento Multi-Tenant">
             <span class="relative flex h-2 w-2">
@@ -445,6 +428,12 @@
             </span>
             <span id="lbl-status-tiempo-real">Enlace en Vivo</span>
           </div>
+
+          <!-- Buzón de Comunicados Unidireccional (Sobre con contador de no leídos) -->
+          <button type="button" id="btn-header-comunicados" onclick="abrirModalBuzonComunicados()" class="hidden relative w-9 h-9 rounded-full border border-slate-200/80 dark:border-[#1E2028] bg-white/95 dark:bg-[#0D0E12] hover:border-sky-500 text-slate-700 dark:text-[#F4F4F6] flex items-center justify-center transition-all shadow-2xs cursor-pointer shrink-0" title="Buzón de Comunicados Oficiales" aria-label="Buzón de Comunicados Oficiales">
+            <i data-lucide="mail" class="w-4 h-4"></i>
+            <span id="badge-comunicados-no-leidos" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm">0</span>
+          </button>
 
           <!-- Interruptor circular minimalista Luna / Sol en Barra Superior (igual al de Login y Web) -->
           <button id="btn-header-modo-toggle" onclick="alternarTemaVisualRapido()" class="btn-tema-circular group w-9 h-9 rounded-full border border-slate-200/80 hover:border-slate-300 text-slate-700 hover:text-slate-900 font-bold flex items-center justify-center transition-all shadow-2xs cursor-pointer shrink-0" title="Alternar Modo Claro / Modo Oscuro" aria-label="Alternar Modo Claro / Modo Oscuro">
@@ -4065,36 +4054,27 @@
   </div>
 
   <!-- MODAL: CREAR O EDITAR MATERIAL / COLECCIÓN -->
-  <div id="modal-crear-material" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
+  <div id="modal-crear-material" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white p-7 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:bg-[#0B0B0E] dark:border-[#1C1C22] dark:text-[#F4F4F6]">
       <div class="flex items-center justify-between mb-4">
         <h3 id="modal-crear-material-titulo" class="font-bold text-[#0a192f] dark:text-white text-base">Crear / Guardar Colección en Catálogo</h3>
-        <button onclick="cerrarModal('modal-crear-material')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <button onclick="cerrarModal('modal-crear-material')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <form onsubmit="guardarNuevoMaterial(event)" class="space-y-3">
         <input type="hidden" id="mat-edit-id" value="">
+        <input type="hidden" id="mat-rol-destino" value="Todos">
         <div>
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Título de la Colección / Capacitación</label>
           <input id="mat-titulo" type="text" required placeholder="Ej: Fundamentos de Inteligencia Artificial" class="corp-input w-full px-3 py-2 rounded-xl text-xs">
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo de Formato</label>
-            <select id="mat-tipo" class="corp-input w-full px-2.5 py-2 rounded-xl text-xs">
-              <option value="Colección Microsoft">Colección Microsoft</option>
-              <option value="Capacitación Docente">Capacitación Docente</option>
-              <option value="Módulo SENA">Módulo SENA</option>
-              <option value="Video / Taller">Video / Taller</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Etiqueta de Rol Dirigido</label>
-            <select id="mat-rol-destino" class="corp-input w-full px-2.5 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-700">
-              <option value="Todos" selected>🌐 Para Todos (General)</option>
-              <option value="Mentor">👨‍🏫 Para Mentores</option>
-              <option value="Aprendiz">🎓 Para Aprendices</option>
-            </select>
-          </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo de Formato</label>
+          <select id="mat-tipo" class="corp-input w-full px-2.5 py-2 rounded-xl text-xs">
+            <option value="Colección Microsoft">Colección Microsoft</option>
+            <option value="Capacitación Docente">Capacitación Docente</option>
+            <option value="Módulo SENA">Módulo SENA</option>
+            <option value="Video / Taller">Video / Taller</option>
+          </select>
         </div>
         <div class="grid grid-cols-3 gap-2">
           <div class="col-span-2">
@@ -4109,14 +4089,14 @@
         <div id="contenedor-mat-asignar-org">
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Asignar a Institución Ahora (Opcional)</label>
           <select id="mat-asignar-org" class="corp-input w-full px-2.5 py-2 rounded-xl text-xs">
-            <option value="">💾 Guardar solo en Catálogo Global (Sin asignar aún)</option>
+            <option value="">💾 Guardar en mi Catálogo (Sin enviar aún)</option>
           </select>
         </div>
-        <div class="p-3 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/60 text-[11px] text-cyan-900 dark:text-cyan-200 leading-relaxed flex items-start gap-2.5">
-          <i data-lucide="shield-check" class="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5"></i>
+        <div class="p-3 rounded-xl bg-cyan-50/80 dark:bg-[#121216] border border-cyan-200 dark:border-[#22222A] text-[11px] text-cyan-900 dark:text-slate-300 leading-relaxed flex items-start gap-2.5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-cyan-600 dark:text-sky-400 shrink-0 mt-0.5"></i>
           <div>
-            <p class="font-bold">Gestión Flexible de Catálogo:</p>
-            <p class="mt-0.5 text-slate-600 dark:text-slate-300">Puedes crear, guardar y editar esta colección en tu catálogo sin asignarla de inmediato, y enviarla después a cualquier institución con etiqueta de rol y mensaje.</p>
+            <p class="font-bold dark:text-white">Catálogo Independiente:</p>
+            <p class="mt-0.5 text-slate-600 dark:text-slate-400">Guarda el material en tu catálogo personal sin necesidad de enviarlo de inmediato. Cuando lo envíes a una institución, su Administrador decidirá si asignarlo a Mentores, Aprendices o ambos.</p>
           </div>
         </div>
         <button id="btn-submit-crear-material" type="submit" class="w-full py-2.5 rounded-xl btn-corp-submit-modal font-bold text-xs shadow-md mt-2">
@@ -4834,19 +4814,19 @@
   <!-- ===============================================================
        MODAL: ENVIAR COLECCIÓN A ORGANIZACIÓN CON ALERTA DE DUPLICADOS
        =============================================================== -->
-  <div id="modal-enviar-coleccion-org" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
+  <div id="modal-enviar-coleccion-org" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:bg-[#0B0B0E] dark:border-[#1C1C22] dark:text-[#F4F4F6] max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2.5">
-          <div class="w-10 h-10 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center">
-            <i data-lucide="send" class="w-5 h-5 text-cyan-700"></i>
+          <div class="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-[#121216] border border-transparent dark:border-[#22222A] text-cyan-800 dark:text-sky-400 flex items-center justify-center">
+            <i data-lucide="send" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="font-bold text-[#0a192f] text-base">Asignar & Enviar Colección</h3>
-            <p class="text-[11px] text-slate-500">Distribución jerárquica: Institución (Admins) ➔ Mentores ➔ Aprendices.</p>
+            <h3 id="titulo-modal-enviar-coleccion" class="font-bold text-[#0a192f] dark:text-white text-base">Enviar Colección a Institución</h3>
+            <p id="subtitulo-modal-enviar-coleccion" class="text-[11px] text-slate-500 dark:text-slate-400">Entrega directa al cuerpo administrativo de la institución con indicación adjunta.</p>
           </div>
         </div>
-        <button onclick="cerrarModal('modal-enviar-coleccion-org')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+        <button onclick="cerrarModal('modal-enviar-coleccion-org')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -4854,9 +4834,9 @@
       <form onsubmit="ejecutarEnviarColeccionOrganizacion(event)" class="space-y-4">
         <!-- Selector de Organización -->
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <i data-lucide="building-2" class="w-3.5 h-3.5 text-cyan-600"></i>
+              <i data-lucide="building-2" class="w-3.5 h-3.5 text-cyan-600 dark:text-sky-400"></i>
               <span>1. Institución Destino</span>
             </span>
             <span id="badge-enviar-org-rol-info" class="text-[10px] text-slate-400 font-semibold"></span>
@@ -4868,8 +4848,8 @@
 
         <!-- Selector de Colección -->
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-            <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-600"></i>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400"></i>
             <span>2. Colección de Contenidos</span>
           </label>
           <select id="select-enviar-coleccion" onchange="verificarDuplicadoColeccionEnvio()" required class="corp-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
@@ -4877,46 +4857,54 @@
           </select>
         </div>
 
-        <!-- Selector de Nivel Jerárquico de Destino (A quién enviarla) -->
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+        <!-- Selector de Nivel Jerárquico de Destino (Visible para Admin Institucional / Mentor al distribuir internamente) -->
+        <div id="contenedor-nivel-jerarquico-envio">
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <i data-lucide="git-branch" class="w-3.5 h-3.5 text-blue-600"></i>
-              <span>3. ¿A quién deseas enviar la colección?</span>
+              <i data-lucide="git-branch" class="w-3.5 h-3.5 text-blue-600 dark:text-sky-400"></i>
+              <span>3. ¿A quién deseas distribuir la colección?</span>
             </span>
-            <span class="text-[10px] font-bold text-cyan-600">Flujo Jerárquico</span>
+            <span class="text-[10px] font-bold text-cyan-600 dark:text-sky-400">Distribución Interna</span>
           </label>
 
           <div class="grid grid-cols-3 gap-2" id="grid-opciones-destinatario">
-            <!-- Opción 1: Institución / Administradores -->
-            <label id="lbl-dest-institucion" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-cyan-600 bg-cyan-50/60 cursor-pointer transition-all text-center">
+            <!-- Opción 1: Institución / Administradores (oculto para Admin) -->
+            <label id="lbl-dest-institucion" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-cyan-600 bg-cyan-50/60 dark:bg-[#121216] dark:border-[#22222A] cursor-pointer transition-all text-center">
               <input type="radio" name="radio-destinatario-nivel" value="Institución" checked onchange="cambiarNivelDestinoColeccion(this.value)" class="sr-only">
               <span class="text-base mb-0.5">🏛️</span>
-              <span class="text-xs font-bold text-slate-800 leading-tight">Institución</span>
-              <span class="text-[10px] text-slate-500 mt-0.5">Administradores</span>
+              <span class="text-xs font-bold text-slate-800 dark:text-white leading-tight">Institución</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Administradores</span>
             </label>
 
             <!-- Opción 2: Mentores -->
-            <label id="lbl-dest-mentores" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-slate-200 bg-white cursor-pointer hover:border-slate-300 transition-all text-center">
+            <label id="lbl-dest-mentores" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-slate-200 bg-white dark:bg-[#121216] dark:border-[#22222A] cursor-pointer hover:border-slate-300 transition-all text-center">
               <input type="radio" name="radio-destinatario-nivel" value="Mentores" onchange="cambiarNivelDestinoColeccion(this.value)" class="sr-only">
               <span class="text-base mb-0.5">👨‍🏫</span>
-              <span class="text-xs font-bold text-slate-800 leading-tight">Mentores</span>
-              <span class="text-[10px] text-slate-500 mt-0.5">Docentes</span>
+              <span class="text-xs font-bold text-slate-800 dark:text-white leading-tight">Mentores</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Docentes</span>
             </label>
 
             <!-- Opción 3: Aprendices -->
-            <label id="lbl-dest-aprendices" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-slate-200 bg-white cursor-pointer hover:border-slate-300 transition-all text-center">
+            <label id="lbl-dest-aprendices" class="opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-slate-200 bg-white dark:bg-[#121216] dark:border-[#22222A] cursor-pointer hover:border-slate-300 transition-all text-center">
               <input type="radio" name="radio-destinatario-nivel" value="Aprendices" onchange="cambiarNivelDestinoColeccion(this.value)" class="sr-only">
               <span class="text-base mb-0.5">🎓</span>
-              <span class="text-xs font-bold text-slate-800 leading-tight">Aprendices</span>
-              <span class="text-[10px] text-slate-500 mt-0.5">Estudiantes</span>
+              <span class="text-xs font-bold text-slate-800 dark:text-white leading-tight">Aprendices</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Estudiantes</span>
+            </label>
+
+            <!-- Opción 4: Todos (Mentores y Aprendices, visible para Admin) -->
+            <label id="lbl-dest-todos" class="hidden opcion-destino-card flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-slate-200 bg-white dark:bg-[#121216] dark:border-[#22222A] cursor-pointer hover:border-slate-300 transition-all text-center">
+              <input type="radio" name="radio-destinatario-nivel" value="Todos" onchange="cambiarNivelDestinoColeccion(this.value)" class="sr-only">
+              <span class="text-base mb-0.5">🌐</span>
+              <span class="text-xs font-bold text-slate-800 dark:text-white leading-tight">Todos</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Mentores y Aprendices</span>
             </label>
           </div>
 
           <!-- Selector de integrante específico si aplica -->
-          <div id="contenedor-destinatario-especifico" class="hidden mt-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+          <div id="contenedor-destinatario-especifico" class="hidden mt-2.5 p-3 bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] rounded-xl space-y-1.5">
             <div class="flex items-center justify-between">
-              <label id="lbl-select-destinatario-especifico" class="text-[11px] font-bold text-slate-700">
+              <label id="lbl-select-destinatario-especifico" class="text-[11px] font-bold text-slate-700 dark:text-slate-200">
                 Seleccionar destinatario:
               </label>
               <span id="badge-total-destinatarios-especificos" class="text-[10px] font-bold text-slate-400">0 disponibles</span>
@@ -4927,38 +4915,31 @@
           </div>
 
           <!-- Explicación del nivel jerárquico -->
-          <div id="txt-explicacion-jerarquia" class="mt-2 p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-2">
+          <div id="txt-explicacion-jerarquia" class="mt-2 p-2.5 rounded-xl bg-slate-100/70 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-2">
             <span class="text-sm shrink-0">💡</span>
-            <span><strong>Institución (Administradores):</strong> La colección se asigna al catálogo institucional para que sus administradores la gestionen y distribuyan a sus mentores.</span>
+            <span><strong>Institución (Administradores):</strong> La colección se asigna al catálogo institucional para que sus administradores la gestionen y distribuyan.</span>
           </div>
         </div>
 
-        <!-- 4. Etiqueta de Rol Dirigido (Para Mentores, Para Aprendices, Para Todos) -->
-        <div>
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
-            <span class="flex items-center gap-1.5">
-              <i data-lucide="tag" class="w-3.5 h-3.5 text-emerald-600"></i>
-              <span>4. Etiqueta de Rol Sugerido para la Institución</span>
-            </span>
-            <span class="text-[10px] font-semibold text-emerald-600">Guía de distribución</span>
-          </label>
+        <!-- 4. Etiqueta de Rol Sugerido (Oculto para SuperAdmin, usado internamente) -->
+        <div id="contenedor-etiqueta-rol-envio" class="hidden">
           <select id="select-etiqueta-destino-envio" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-bold">
             <option value="Para Todos">🌐 Para Todos (Mentores y Aprendices)</option>
-            <option value="Para Mentores">👨‍🏫 Para Mentores (Formación Docente)</option>
-            <option value="Para Aprendices">🎓 Para Aprendices (Ruta Estudiantil)</option>
+            <option value="Para Mentores">👨‍🏫 Para Mentores</option>
+            <option value="Para Aprendices">🎓 Para Aprendices</option>
           </select>
         </div>
 
-        <!-- 5. Mensaje / Instrucciones del Superadministrador para la Institución -->
-        <div>
+        <!-- Mensaje / Indicación Directa del Superadministrador para la Institución -->
+        <div id="contenedor-mensaje-superadmin-envio">
           <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <i data-lucide="message-square" class="w-3.5 h-3.5 text-cyan-600"></i>
-              <span>5. Mensaje Directo para la Institución (Opcional)</span>
+              <i data-lucide="message-square" class="w-3.5 h-3.5 text-cyan-600 dark:text-sky-400"></i>
+              <span>3. Mensaje / Indicación Directa para Administradores</span>
             </span>
-            <span class="text-[10px] text-slate-400">Visible para los administradores</span>
+            <span class="text-[10px] text-slate-400">Opcional</span>
           </label>
-          <textarea id="input-mensaje-envio-coleccion" rows="2" placeholder="Escribe un mensaje o instrucción para los administradores de la institución al recibir esta colección..." class="corp-input w-full px-3 py-2 rounded-xl text-xs resize-none"></textarea>
+          <textarea id="input-mensaje-envio-coleccion" rows="2" placeholder="Ej: Este contenido es solo para los aprendices, no para mentores..." class="corp-input w-full px-3 py-2 rounded-xl text-xs resize-none"></textarea>
         </div>
 
         <!-- Tarjeta informativa de la colección seleccionada -->
@@ -5902,11 +5883,92 @@
     </div>
   </div>
 
+  <!-- ===============================================================
+       MODAL: BUZÓN DE COMUNICADOS UNIDIRECCIONAL (SUPERADMIN -> ADMINS)
+       =============================================================== -->
+  <div id="modal-buzon-comunicados" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-[#0B0B0E] p-6 sm:p-7 rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 dark:border-[#1C1C22] dark:text-[#F4F4F6] flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#1C1C22] shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-[#121216] border border-sky-200 dark:border-[#22222A] text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <i data-lucide="mail" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-[#0a192f] dark:text-white text-base">Buzón de Comunicados Oficiales</h3>
+            <p id="subtitulo-buzon-comunicados" class="text-[11px] text-slate-500 dark:text-slate-400">Comunicados, eventos y laboratorios prácticos de Consultoría Education Technology.</p>
+          </div>
+        </div>
+        <button onclick="cerrarModal('modal-buzon-comunicados')" class="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1.5 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto flex-1 pt-4 space-y-5 pr-1">
+        <!-- Panel de Redacción (EXCLUSIVO Superadministrador) -->
+        <form id="panel-buzon-redactar" onsubmit="enviarComunicadoOficial(event)" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>Nuevo Comunicado / Invitación</span>
+            </h4>
+            <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Emisor: Superadministrador</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">Destinatario</label>
+              <select id="com-destinatario-org" class="corp-input w-full px-2.5 py-2 rounded-xl text-xs font-semibold">
+                <option value="">🌐 Todas las Instituciones</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">Fecha / Hora del Evento (Opcional)</label>
+              <input id="com-fecha-evento" type="text" placeholder="Ej: Viernes 15 Dic · 4:00 PM" class="corp-input w-full px-3 py-2 rounded-xl text-xs">
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">Título del Comunicado</label>
+            <input id="com-titulo" type="text" required placeholder="Ej: Invitación al Laboratorio Práctico de IA Educativa" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">Enlace del Evento / Laboratorio (Opcional)</label>
+            <input id="com-enlace-evento" type="url" placeholder="https://teams.microsoft.com/..." class="corp-input w-full px-3 py-2 rounded-xl text-xs">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">Mensaje Detallado</label>
+            <textarea id="com-mensaje" rows="3" required placeholder="Redacta aquí las indicaciones o invitación oficial para los Administradores Institucionales..." class="corp-input w-full px-3 py-2 rounded-xl text-xs resize-none"></textarea>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" id="btn-enviar-comunicado" class="px-4 py-2 rounded-xl bg-[#0D0E12] hover:bg-[#061A33] border border-[#22242C] hover:border-[#0EA5E9] text-white text-xs font-bold transition-all flex items-center gap-2 cursor-pointer">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>Enviar Comunicado Oficial</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Barra de Solo Lectura para Administrador Institucional -->
+        <div id="barra-buzon-solo-lectura" class="hidden flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
+          <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400"></i>
+            <span>Bandeja oficial de solo lectura (sin respuesta)</span>
+          </span>
+          <button type="button" onclick="marcarTodosComunicadosLeidos()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#22242C] hover:border-[#0EA5E9] text-[11px] font-bold text-slate-700 dark:text-white transition-all cursor-pointer">
+            Marcar todos como leídos
+          </button>
+        </div>
+
+        <!-- Lista de Comunicados -->
+        <div id="lista-buzon-comunicados" class="space-y-3">
+          <div class="p-6 text-center text-xs text-slate-400">Cargando comunicados...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATIONS -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261210_login_v23"></script>
+  <script src="/static/app.js?v=20261210_comms_v26"></script>
 </body>
 </html>
