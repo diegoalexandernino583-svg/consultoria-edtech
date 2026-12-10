@@ -456,16 +456,12 @@ function actualizarPerfilSidebar() {
   const avatar = document.getElementById('sidebar-avatar');
   const title = document.getElementById('sidebar-user-title');
   const role = document.getElementById('sidebar-user-role');
-  const topPill = document.getElementById('top-user-pill');
-  const topAvatarContainer = document.getElementById('top-user-avatar-container');
-  const topNameText = document.getElementById('top-user-name-text');
 
   const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
   const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
   const fotoPerfil = currentUser.foto_perfil || currentUser.avatar_url || currentUser.foto_url || '';
 
   renderizarAvatarUnificado(avatar, iniciales, fotoPerfil);
-  renderizarAvatarUnificado(topAvatarContainer, iniciales, fotoPerfil, 'top-user-avatar-text');
 
 function esUsuarioBodegaLegal() {
   if (!currentUser) return false;
@@ -477,16 +473,10 @@ function esUsuarioBodegaLegal() {
     ['diegoalexander.nino.583@hotmail.com', 'diego.alexander.nino.583@hotmail.com'].includes(emailRaw);
 }
 
-  if (topNameText) topNameText.innerText = currentUser.nombre;
   const esLegal = esUsuarioBodegaLegal();
   const claveRol = currentUser.rol === 'Super Administrador' ? 'rol_superadmin' : currentUser.rol === 'Mentor' ? 'rol_mentor' : (currentUser.rol === 'Aprendiz' || currentUser.rol === 'Estudiante') ? 'rol_aprendiz' : 'rol_admin';
   const rolTexto = esLegal ? 'Administrador Institucional Legal' : t(claveRol, currentUser.rol);
   if (role) role.innerText = rolTexto;
-
-  if (topPill) {
-    topPill.innerText = rolTexto;
-    topPill.className = 'badge-corp font-bold ' + obtenerClaseBadgeRol(currentUser.rol);
-  }
 
   // Aplicar colores de la organización si los tiene personalizados
   if (currentUser.organizacion) {
