@@ -134,14 +134,20 @@ def guardar_logo_organizacion(org_id: int, datos: SubirLogoOrgRequest):
     if not org:
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
     
-    db.execute_query("UPDATE organizaciones SET logo_url = ? WHERE id = ?", (datos.logo_url, org_id), commit=True)
+    logo_light = datos.logo_light_url or datos.logo_url
+    logo_dark = datos.logo_dark_url
+    db.execute_query(
+        "UPDATE organizaciones SET logo_url = ?, logo_light_url = COALESCE(?, logo_light_url), logo_dark_url = COALESCE(?, logo_dark_url) WHERE id = ?",
+        (logo_light or logo_dark, logo_light, logo_dark, org_id),
+        commit=True
+    )
     try:
         cache_metricas_invalidar()
         replicador_azure.sincronizar_inmediato(["organizaciones"])
     except Exception:
         pass
     registrar_movimiento("Admin", "Organizaciones", "Actualizar_Logo", "EXITO", f"Logo actualizado para {org['nombre']}")
-    return {"status": "success", "mensaje": "Logo institucional actualizado exitosamente.", "logo_url": datos.logo_url}
+    return {"status": "success", "mensaje": "Logo institucional actualizado exitosamente.", "logo_url": logo_light or logo_dark, "logo_light_url": logo_light, "logo_dark_url": logo_dark}
 
 
 @router.delete("/api/organizaciones/{org_id}/logo")
@@ -151,7 +157,7 @@ def eliminar_logo_organizacion(org_id: int):
     if not org:
         raise HTTPException(status_code=404, detail="Organización no encontrada.")
     
-    db.execute_query("UPDATE organizaciones SET logo_url = NULL WHERE id = ?", (org_id,), commit=True)
+    db.execute_query("UPDATE organizaciones SET logo_url = NULL, logo_light_url = NULL, logo_dark_url = NULL WHERE id = ?", (org_id,), commit=True)
     try:
         cache_metricas_invalidar()
         replicador_azure.sincronizar_inmediato(["organizaciones"])
@@ -268,7 +274,7 @@ def listar_organizaciones():
         SELECT o.id, o.nombre, o.tipo_organizacion, o.dominio_permitido, o.licencias_asignadas,
                o.max_administradores, o.max_mentores, o.fecha_creacion, o.estado_activo,
                o.color_primario, o.color_secundario, o.color_acento, o.color_personalizado,
-               o.logo_url, o.porcentaje_avance_manual,
+               o.logo_url, o.logo_light_url, o.logo_dark_url, o.porcentaje_avance_manual,
                (SELECT COUNT(*) FROM usuarios u WHERE u.organizacion_id = o.id) as total_usuarios,
                (SELECT COUNT(*) FROM usuarios u WHERE u.organizacion_id = o.id AND u.rol = 'Aprendiz') as total_estudiantes_reales,
                (SELECT COUNT(*) FROM usuarios u WHERE u.organizacion_id = o.id AND u.rol = 'Mentor') as total_mentores,
@@ -310,10 +316,13 @@ def crear_organizacion(datos: CrearOrgRequest, request: Request):
             raise HTTPException(status_code=400, detail=f"Ya existe una organización registrada con el dominio @{dom_final}.")
 
     nombre_limpio = datos.nombre.strip()
+    logo_light = datos.logo_light_url or datos.logo_url
+    logo_dark = datos.logo_dark_url
+    logo_compat = logo_light or logo_dark
     org_id = db.execute_query("""
-        INSERT INTO organizaciones (nombre, tipo_organizacion, dominio_permitido, licencias_asignadas, max_administradores, max_mentores, logo_url)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (nombre_limpio, datos.tipo_organizacion, dom_final, datos.licencias_asignadas or 500, datos.max_administradores or 50, datos.max_mentores or 100, datos.logo_url), return_id=True)
+        INSERT INTO organizaciones (nombre, tipo_organizacion, dominio_permitido, licencias_asignadas, max_administradores, max_mentores, logo_url, logo_light_url, logo_dark_url)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (nombre_limpio, datos.tipo_organizacion, dom_final, datos.licencias_asignadas or 500, datos.max_administradores or 50, datos.max_mentores or 100, logo_compat, logo_light, logo_dark), return_id=True)
 
     ip_cliente = obtener_ip_cliente(request) if request else "127.0.0.1"
     correo_resp = (datos.correo_responsable or "alexander.nino.583@gmail.com").strip().lower()
@@ -384,15 +393,35 @@ def actualizar_organizacion(org_id: int, datos: ActualizarOrgRequest, request: R
         if colision:
             raise HTTPException(status_code=400, detail=f"El dominio @{dom_final} ya está asignado a otra organización.")
 
+    set_logos = []
+    params_logo = []
+    if datos.logo_light_url == "__REMOVE__":
+        set_logos.append("logo_light_url = NULL")
+    elif datos.logo_light_url is not None:
+        set_logos.append("logo_light_url = ?")
+        params_logo.append(datos.logo_light_url)
+
+    if datos.logo_dark_url == "__REMOVE__":
+        set_logos.append("logo_dark_url = NULL")
+    elif datos.logo_dark_url is not None:
+        set_logos.append("logo_dark_url = ?")
+        params_logo.append(datos.logo_dark_url)
+
     if datos.logo_url == "__REMOVE__":
-        actualizar_logo_sql = ", logo_url = NULL"
-        params_logo = ()
+        set_logos.append("logo_url = NULL")
+        if datos.logo_light_url is None:
+            set_logos.append("logo_light_url = NULL")
     elif datos.logo_url is not None:
-        actualizar_logo_sql = ", logo_url = ?"
-        params_logo = (datos.logo_url,)
-    else:
-        actualizar_logo_sql = ""
-        params_logo = ()
+        set_logos.append("logo_url = ?")
+        params_logo.append(datos.logo_url)
+    elif datos.logo_light_url is not None and datos.logo_light_url != "__REMOVE__":
+        set_logos.append("logo_url = ?")
+        params_logo.append(datos.logo_light_url)
+    elif datos.logo_dark_url is not None and datos.logo_dark_url != "__REMOVE__":
+        set_logos.append("logo_url = COALESCE(logo_url, ?)")
+        params_logo.append(datos.logo_dark_url)
+
+    actualizar_logo_sql = (", " + ", ".join(set_logos)) if set_logos else ""
 
     db.execute_query(f"""
         UPDATE organizaciones 
@@ -401,6 +430,10 @@ def actualizar_organizacion(org_id: int, datos: ActualizarOrgRequest, request: R
         WHERE id = ?
     """, (datos.nombre.strip(), datos.tipo_organizacion, dom_final, datos.licencias_asignadas or 500,
           datos.max_administradores or 50, datos.max_mentores or 100, *params_logo, org_id), commit=True)
+    try:
+        cache_metricas_invalidar()
+    except Exception:
+        pass
 
     try:
         replicador_azure.sincronizar_inmediato(["organizaciones", "boveda_legal_snapshots"])
@@ -1393,7 +1426,7 @@ def _construir_comparativa_instituciones():
 
     orgs_all = db.execute_query("""
         SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
-               porcentaje_avance_manual, color_primario, color_acento, logo_url
+               porcentaje_avance_manual, color_primario, color_acento, logo_url, logo_light_url, logo_dark_url
         FROM organizaciones
         ORDER BY id ASC
     """, fetchall=True) or []
@@ -1464,6 +1497,8 @@ def _construir_comparativa_instituciones():
             "dominio_permitido": o.get("dominio_permitido") or "LIBRE",
             "licencias_asignadas": int(o.get("licencias_asignadas") or 100),
             "logo_url": o.get("logo_url") or "",
+            "logo_light_url": o.get("logo_light_url") or o.get("logo_url") or "",
+            "logo_dark_url": o.get("logo_dark_url") or "",
             "color_primario": o.get("color_primario") or "#0a192f",
             "color_acento": o.get("color_acento") or "#06b6d4",
             "total_administradores": c_admin,

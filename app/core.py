@@ -1554,26 +1554,16 @@ class DatabaseManager:
                 )
             """)
 
-            # Limpieza segura: eliminar únicamente colecciones ficticias de relleno heredadas de seeds antiguos
-            titulos_ficticios = (
-                "Didáctica Universitaria y Estrategias de Tutoría Virtual",
-                "Análisis de datos con Power BI y SQL",
-                "Seguridad en la Nube y Cumplimiento SC-900",
-                "Pedagogía Digital y Gamificación en Aula EdTech",
-                "Evaluación Formativa y Retroalimentación con IA",
-                "Liderazgo Pedagógico y Acompañamiento a Aprendices",
-                "Ruta de Aprendizaje Cloud Architecture",
-            )
-            placeholders_fict = ",".join("?" for _ in titulos_ficticios)
-            cursor.execute(f"SELECT id FROM material_capacitacion WHERE titulo IN ({placeholders_fict})", titulos_ficticios)
-            ids_ficticios = [r[0] for r in cursor.fetchall()]
-            if ids_ficticios:
-                ph_ids = ",".join("?" for _ in ids_ficticios)
-                cursor.execute(f"DELETE FROM asignacion_material WHERE material_id IN ({ph_ids})", ids_ficticios)
-                cursor.execute(f"DELETE FROM historial_envios_colecciones WHERE material_id IN ({ph_ids})", ids_ficticios)
-                cursor.execute(f"DELETE FROM envios_colecciones WHERE material_id IN ({ph_ids})", ids_ficticios)
-                cursor.execute(f"DELETE FROM progreso_cursos WHERE curso_id IN ({ph_ids})", ids_ficticios)
-                cursor.execute(f"DELETE FROM material_capacitacion WHERE id IN ({ph_ids})", ids_ficticios)
+            # Asegurar columnas de doble logo por institución (Modo Claro y Modo Oscuro)
+            for col_logo in ("logo_light_url", "logo_dark_url"):
+                try:
+                    cursor.execute(f"ALTER TABLE organizaciones ADD COLUMN {col_logo} TEXT NULL")
+                except Exception:
+                    pass
+            try:
+                cursor.execute("UPDATE organizaciones SET logo_light_url = logo_url WHERE logo_light_url IS NULL AND logo_url IS NOT NULL")
+            except Exception:
+                pass
 
             # Tablas para Buzón de Comunicados Unidireccional (Superadministrador -> Administradores Institucionales)
             cursor.execute("""
@@ -4012,6 +4002,8 @@ class CrearOrgRequest(BaseModel):
     max_administradores: Optional[int] = 50
     max_mentores: Optional[int] = 100
     logo_url: Optional[str] = None
+    logo_light_url: Optional[str] = None
+    logo_dark_url: Optional[str] = None
     confirmacion_convenio_logos: Optional[bool] = True
     estado_convenio: Optional[str] = "CONVENIO / ALIANZA VIGENTE"
     correo_responsable: Optional[str] = "alexander.nino.583@gmail.com"
@@ -4039,9 +4031,13 @@ class ActualizarOrgRequest(BaseModel):
     max_administradores: Optional[int] = 50
     max_mentores: Optional[int] = 100
     logo_url: Optional[str] = None
+    logo_light_url: Optional[str] = None
+    logo_dark_url: Optional[str] = None
 
 class SubirLogoOrgRequest(BaseModel):
-    logo_url: str
+    logo_url: Optional[str] = None
+    logo_light_url: Optional[str] = None
+    logo_dark_url: Optional[str] = None
 
 class ActualizarUsuarioRequest(BaseModel):
     nombre: Optional[str] = None

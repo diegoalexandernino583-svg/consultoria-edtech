@@ -1353,6 +1353,17 @@ function aplicarTemaYLogos(tema) {
     }
   }
 
+  if (typeof actualizarPreviewLogoEstructura === 'function') {
+    const selEst = document.getElementById('select-filtro-org-jerarquia');
+    if (selEst) actualizarPreviewLogoEstructura(selEst.value || null);
+  }
+  if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
+    renderizarTablaComparativaInstituciones({ instituciones_comparativa: window.__ultimasInstitucionesComparativa });
+  }
+  if (typeof cargarNodosInstitucionales === 'function' && document.getElementById('vista-nodos') && !document.getElementById('vista-nodos').classList.contains('hidden')) {
+    cargarNodosInstitucionales();
+  }
+
   if (typeof refrescarIconos === 'function') refrescarIconos();
 }
 window.aplicarTemaYLogos = aplicarTemaYLogos;
@@ -1467,10 +1478,22 @@ async function eliminarLogoOrgActual() {
 // GESTIÓN DE LOGOS INSTITUCIONALES DENTRO DE MODALES (CREAR / EDITAR)
 // ---------------------------------------------------------------------
 let crearOrgLogoBase64 = null;
+let crearOrgLogoDarkBase64 = null;
 let editOrgLogoBase64 = null;
+let editOrgLogoDarkBase64 = null;
 let editOrgLogoEliminado = false;
+let editOrgLogoDarkEliminado = false;
 
-function previsualizarLogoCrearOrg(event) {
+function obtenerLogoInstitucionPorTema(org) {
+  if (!org) return '';
+  const esOscuro = document.documentElement.getAttribute('data-theme') === 'dark' || document.documentElement.classList.contains('dark');
+  const lightUrl = (org.logo_light_url || org.logo_url || '').trim();
+  const darkUrl = (org.logo_dark_url || '').trim();
+  return esOscuro ? (darkUrl || lightUrl) : (lightUrl || darkUrl);
+}
+window.obtenerLogoInstitucionPorTema = obtenerLogoInstitucionPorTema;
+
+function previsualizarLogoCrearOrg(event, modo = 'light') {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
 
@@ -1482,42 +1505,62 @@ function previsualizarLogoCrearOrg(event) {
 
   const reader = new FileReader();
   reader.onload = (e) => {
-    crearOrgLogoBase64 = e.target.result;
+    const resData = e.target.result;
+    if (modo === 'dark') {
+      crearOrgLogoDarkBase64 = resData;
+      const img = document.getElementById('img-preview-crear-org-logo-dark');
+      const icon = document.getElementById('icono-preview-crear-org-logo-dark');
+      const lbl = document.getElementById('label-crear-org-logo-dark-text');
+      const btn = document.getElementById('btn-remover-crear-org-logo-dark');
+      if (img) { img.src = resData; img.classList.remove('hidden'); }
+      if (icon) icon.classList.add('hidden');
+      if (lbl) lbl.innerText = file.name;
+      if (btn) btn.classList.remove('hidden');
+    } else {
+      crearOrgLogoBase64 = resData;
+      const img = document.getElementById('img-preview-crear-org-logo');
+      const icon = document.getElementById('icono-preview-crear-org-logo');
+      const lbl = document.getElementById('label-crear-org-logo-text');
+      const btn = document.getElementById('btn-remover-crear-org-logo');
+      if (img) { img.src = resData; img.classList.remove('hidden'); }
+      if (icon) icon.classList.add('hidden');
+      if (lbl) lbl.innerText = file.name;
+      if (btn) btn.classList.remove('hidden');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function removerLogoCrearOrg(modo = 'all') {
+  if (modo === 'light' || modo === 'all') {
+    crearOrgLogoBase64 = null;
+    const input = document.getElementById('crear-org-logo-file');
+    if (input) input.value = '';
     const img = document.getElementById('img-preview-crear-org-logo');
     const icon = document.getElementById('icono-preview-crear-org-logo');
     const lbl = document.getElementById('label-crear-org-logo-text');
-    const btnRemover = document.getElementById('btn-remover-crear-org-logo');
-
-    if (img) {
-      img.src = crearOrgLogoBase64;
-      img.classList.remove('hidden');
-    }
-    if (icon) icon.classList.add('hidden');
-    if (lbl) lbl.innerText = file.name;
-    if (btnRemover) btnRemover.classList.remove('hidden');
-  };
-  reader.readAsDataURL(file);
-}
-
-function removerLogoCrearOrg() {
-  crearOrgLogoBase64 = null;
-  const input = document.getElementById('crear-org-logo-file');
-  if (input) input.value = '';
-  const img = document.getElementById('img-preview-crear-org-logo');
-  const icon = document.getElementById('icono-preview-crear-org-logo');
-  const lbl = document.getElementById('label-crear-org-logo-text');
-  const btnRemover = document.getElementById('btn-remover-crear-org-logo');
-
-  if (img) {
-    img.src = '';
-    img.classList.add('hidden');
+    const btn = document.getElementById('btn-remover-crear-org-logo');
+    if (img) { img.src = ''; img.classList.add('hidden'); }
+    if (icon) icon.classList.remove('hidden');
+    if (lbl) lbl.innerText = 'Subir Logo Claro';
+    if (btn) btn.classList.add('hidden');
   }
-  if (icon) icon.classList.remove('hidden');
-  if (lbl) lbl.innerText = 'Añadir logo institucional';
-  if (btnRemover) btnRemover.classList.add('hidden');
+  if (modo === 'dark' || modo === 'all') {
+    crearOrgLogoDarkBase64 = null;
+    const inputD = document.getElementById('crear-org-logo-dark-file');
+    if (inputD) inputD.value = '';
+    const imgD = document.getElementById('img-preview-crear-org-logo-dark');
+    const iconD = document.getElementById('icono-preview-crear-org-logo-dark');
+    const lblD = document.getElementById('label-crear-org-logo-dark-text');
+    const btnD = document.getElementById('btn-remover-crear-org-logo-dark');
+    if (imgD) { imgD.src = ''; imgD.classList.add('hidden'); }
+    if (iconD) iconD.classList.remove('hidden');
+    if (lblD) lblD.innerText = 'Subir Logo Oscuro';
+    if (btnD) btnD.classList.add('hidden');
+  }
 }
 
-function previsualizarLogoEditarOrg(event) {
+function previsualizarLogoEditarOrg(event, modo = 'light') {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
 
@@ -1529,41 +1572,62 @@ function previsualizarLogoEditarOrg(event) {
 
   const reader = new FileReader();
   reader.onload = (e) => {
-    editOrgLogoBase64 = e.target.result;
-    editOrgLogoEliminado = false;
-    const img = document.getElementById('img-preview-edit-org-logo');
-    const txtSin = document.getElementById('txt-sin-logo-edit-org');
-    const lbl = document.getElementById('label-edit-org-logo-status');
-    const btnRemover = document.getElementById('btn-remover-edit-org-logo');
-
-    if (img) {
-      img.src = editOrgLogoBase64;
-      img.classList.remove('hidden');
+    const resData = e.target.result;
+    if (modo === 'dark') {
+      editOrgLogoDarkBase64 = resData;
+      editOrgLogoDarkEliminado = false;
+      const img = document.getElementById('img-preview-edit-org-logo-dark');
+      const txtSin = document.getElementById('txt-sin-logo-edit-org-dark');
+      const lbl = document.getElementById('label-edit-org-logo-dark-status');
+      const btn = document.getElementById('btn-remover-edit-org-logo-dark');
+      if (img) { img.src = resData; img.classList.remove('hidden'); }
+      if (txtSin) txtSin.classList.add('hidden');
+      if (lbl) lbl.innerText = 'Logo oscuro seleccionado';
+      if (btn) btn.classList.remove('hidden');
+    } else {
+      editOrgLogoBase64 = resData;
+      editOrgLogoEliminado = false;
+      const img = document.getElementById('img-preview-edit-org-logo');
+      const txtSin = document.getElementById('txt-sin-logo-edit-org');
+      const lbl = document.getElementById('label-edit-org-logo-status');
+      const btn = document.getElementById('btn-remover-edit-org-logo');
+      if (img) { img.src = resData; img.classList.remove('hidden'); }
+      if (txtSin) txtSin.classList.add('hidden');
+      if (lbl) lbl.innerText = 'Logo claro seleccionado';
+      if (btn) btn.classList.remove('hidden');
     }
-    if (txtSin) txtSin.classList.add('hidden');
-    if (lbl) lbl.innerText = 'Nueva imagen seleccionada';
-    if (btnRemover) btnRemover.classList.remove('hidden');
   };
   reader.readAsDataURL(file);
 }
 
-function removerLogoEditarOrg() {
-  editOrgLogoBase64 = null;
-  editOrgLogoEliminado = true;
-  const input = document.getElementById('edit-org-logo-file');
-  if (input) input.value = '';
-  const img = document.getElementById('img-preview-edit-org-logo');
-  const txtSin = document.getElementById('txt-sin-logo-edit-org');
-  const lbl = document.getElementById('label-edit-org-logo-status');
-  const btnRemover = document.getElementById('btn-remover-edit-org-logo');
-
-  if (img) {
-    img.src = '';
-    img.classList.add('hidden');
+function removerLogoEditarOrg(modo = 'light') {
+  if (modo === 'dark') {
+    editOrgLogoDarkBase64 = null;
+    editOrgLogoDarkEliminado = true;
+    const input = document.getElementById('edit-org-logo-dark-file');
+    if (input) input.value = '';
+    const img = document.getElementById('img-preview-edit-org-logo-dark');
+    const txtSin = document.getElementById('txt-sin-logo-edit-org-dark');
+    const lbl = document.getElementById('label-edit-org-logo-dark-status');
+    const btn = document.getElementById('btn-remover-edit-org-logo-dark');
+    if (img) { img.src = ''; img.classList.add('hidden'); }
+    if (txtSin) txtSin.classList.remove('hidden');
+    if (lbl) lbl.innerText = 'Logo oscuro eliminado';
+    if (btn) btn.classList.add('hidden');
+  } else {
+    editOrgLogoBase64 = null;
+    editOrgLogoEliminado = true;
+    const input = document.getElementById('edit-org-logo-file');
+    if (input) input.value = '';
+    const img = document.getElementById('img-preview-edit-org-logo');
+    const txtSin = document.getElementById('txt-sin-logo-edit-org');
+    const lbl = document.getElementById('label-edit-org-logo-status');
+    const btn = document.getElementById('btn-remover-edit-org-logo');
+    if (img) { img.src = ''; img.classList.add('hidden'); }
+    if (txtSin) txtSin.classList.remove('hidden');
+    if (lbl) lbl.innerText = 'Logo claro eliminado';
+    if (btn) btn.classList.add('hidden');
   }
-  if (txtSin) txtSin.classList.remove('hidden');
-  if (lbl) lbl.innerText = 'Logo eliminado (sin logo)';
-  if (btnRemover) btnRemover.classList.add('hidden');
 }
 
 function obtenerClaseBadgeRol(rol) {
@@ -2332,6 +2396,17 @@ function volverAlLoginLimpio(event) {
   if (loginEmail && typeof loginEmail.focus === 'function') {
     loginEmail.focus();
   }
+  if (typeof actualizarPreviewLogoEstructura === 'function') {
+    const selEst = document.getElementById('select-filtro-org-jerarquia');
+    if (selEst) actualizarPreviewLogoEstructura(selEst.value || null);
+  }
+  if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
+    renderizarTablaComparativaInstituciones({ instituciones_comparativa: window.__ultimasInstitucionesComparativa });
+  }
+  if (typeof cargarNodosInstitucionales === 'function' && document.getElementById('vista-nodos') && !document.getElementById('vista-nodos').classList.contains('hidden')) {
+    cargarNodosInstitucionales();
+  }
+
   if (typeof refrescarIconos === 'function') refrescarIconos();
 }
 window.volverARecuperarPaso1 = volverARecuperarPaso1;
@@ -2798,7 +2873,7 @@ async function cargarNodosInstitucionales() {
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center space-x-3.5">
                 <div class="nodo-avatar overflow-hidden shrink-0" style="background-color: ${colorAvatar};">
-                  ${org.logo_url ? `<img src="${org.logo_url}" class="w-full h-full object-contain p-0.5 rounded-full bg-white">` : inicial}
+                  ${obtenerLogoInstitucionPorTema(org) ? `<img src="${escapeHtml(obtenerLogoInstitucionPorTema(org))}" class="w-full h-full object-cover">` : inicial}
                 </div>
                 <div>
                   <div class="flex items-center flex-wrap gap-1.5">
@@ -2959,6 +3034,11 @@ async function guardarNuevaOrg(event) {
   };
   if (crearOrgLogoBase64) {
     payload.logo_url = crearOrgLogoBase64;
+    payload.logo_light_url = crearOrgLogoBase64;
+  }
+  if (crearOrgLogoDarkBase64) {
+    payload.logo_dark_url = crearOrgLogoDarkBase64;
+    if (!payload.logo_url) payload.logo_url = crearOrgLogoDarkBase64;
   }
 
   try {
@@ -3002,36 +3082,52 @@ function abrirModalEditarOrg(id, nombre, tipo, dominio, licencias) {
   }
   toggleDominioOrg('editar');
 
-  // Inicializar estado del logo en edición
+  // Inicializar estado de ambos logos (Modo Claro y Modo Oscuro) en edición
   editOrgLogoBase64 = null;
+  editOrgLogoDarkBase64 = null;
   editOrgLogoEliminado = false;
+  editOrgLogoDarkEliminado = false;
   const inputLogo = document.getElementById('edit-org-logo-file');
   if (inputLogo) inputLogo.value = '';
+  const inputLogoDark = document.getElementById('edit-org-logo-dark-file');
+  if (inputLogoDark) inputLogoDark.value = '';
 
   const org = (allOrganizations || []).find(o => parseInt(o.id) === parseInt(id));
-  const logoActual = org ? org.logo_url : null;
+  const logoClaro = org ? (org.logo_light_url || org.logo_url || null) : null;
+  const logoOscuro = org ? (org.logo_dark_url || null) : null;
 
   const img = document.getElementById('img-preview-edit-org-logo');
   const txtSin = document.getElementById('txt-sin-logo-edit-org');
   const lbl = document.getElementById('label-edit-org-logo-status');
   const btnRemover = document.getElementById('btn-remover-edit-org-logo');
 
-  if (logoActual) {
-    if (img) {
-      img.src = logoActual;
-      img.classList.remove('hidden');
-    }
+  if (logoClaro) {
+    if (img) { img.src = logoClaro; img.classList.remove('hidden'); }
     if (txtSin) txtSin.classList.add('hidden');
-    if (lbl) lbl.innerText = 'Logo institucional activo';
+    if (lbl) lbl.innerText = 'Logo Modo Claro activo';
     if (btnRemover) btnRemover.classList.remove('hidden');
   } else {
-    if (img) {
-      img.src = '';
-      img.classList.add('hidden');
-    }
+    if (img) { img.src = ''; img.classList.add('hidden'); }
     if (txtSin) txtSin.classList.remove('hidden');
-    if (lbl) lbl.innerText = 'Sin logo configurado';
+    if (lbl) lbl.innerText = 'Sin logo claro';
     if (btnRemover) btnRemover.classList.add('hidden');
+  }
+
+  const imgD = document.getElementById('img-preview-edit-org-logo-dark');
+  const txtSinD = document.getElementById('txt-sin-logo-edit-org-dark');
+  const lblD = document.getElementById('label-edit-org-logo-dark-status');
+  const btnRemoverD = document.getElementById('btn-remover-edit-org-logo-dark');
+
+  if (logoOscuro) {
+    if (imgD) { imgD.src = logoOscuro; imgD.classList.remove('hidden'); }
+    if (txtSinD) txtSinD.classList.add('hidden');
+    if (lblD) lblD.innerText = 'Logo Modo Oscuro activo';
+    if (btnRemoverD) btnRemoverD.classList.remove('hidden');
+  } else {
+    if (imgD) { imgD.src = ''; imgD.classList.add('hidden'); }
+    if (txtSinD) txtSinD.classList.remove('hidden');
+    if (lblD) lblD.innerText = 'Sin logo oscuro';
+    if (btnRemoverD) btnRemoverD.classList.add('hidden');
   }
 
   document.getElementById('modal-editar-org').classList.remove('hidden');
@@ -3066,8 +3162,16 @@ async function guardarEdicionOrg(event) {
 
   if (editOrgLogoBase64) {
     payload.logo_url = editOrgLogoBase64;
+    payload.logo_light_url = editOrgLogoBase64;
   } else if (editOrgLogoEliminado) {
     payload.logo_url = "__REMOVE__";
+    payload.logo_light_url = "__REMOVE__";
+  }
+
+  if (editOrgLogoDarkBase64) {
+    payload.logo_dark_url = editOrgLogoDarkBase64;
+  } else if (editOrgLogoDarkEliminado) {
+    payload.logo_dark_url = "__REMOVE__";
   }
 
   try {
@@ -3317,8 +3421,9 @@ function actualizarPreviewLogoEstructura(orgId) {
   const box = document.getElementById('estructura-org-logo-preview');
   if (!box) return;
   const org = orgId ? (allOrganizations || []).find(o => Number(o.id) === Number(orgId)) : null;
-  if (org && (org.logo_url || '').trim()) {
-    box.innerHTML = `<img src="${escapeHtml(org.logo_url)}" alt="${escapeHtml(org.nombre || 'Logo')}" class="w-full h-full object-cover">`;
+  const logoTema = org ? obtenerLogoInstitucionPorTema(org) : '';
+  if (org && logoTema) {
+    box.innerHTML = `<img src="${escapeHtml(logoTema)}" alt="${escapeHtml(org.nombre || 'Logo')}" class="w-full h-full object-cover">`;
   } else if (org) {
     const ini = escapeHtml((org.nombre || 'I').charAt(0).toUpperCase());
     box.innerHTML = `<span class="text-xs font-black text-cyan-600 dark:text-sky-400">${ini}</span>`;
@@ -7329,7 +7434,8 @@ function renderLogoInstitucionHTML(inst, sizeClass = 'w-8 h-8') {
   const inicial = escapeHtml((inst?.nombre || 'I').charAt(0).toUpperCase());
   const orgMatch = (inst?.id && Array.isArray(allOrganizations)) ? allOrganizations.find(o => Number(o.id) === Number(inst.id)) : null;
   const colorBg = inst?.color_primario || orgMatch?.color_primario || '#0a192f';
-  const logoUrl = ((inst?.logo_url || orgMatch?.logo_url || '')).trim();
+  const merged = { ...(orgMatch || {}), ...(inst || {}) };
+  const logoUrl = obtenerLogoInstitucionPorTema(merged);
   if (logoUrl) {
     return `
       <span class="${sizeClass} rounded-lg overflow-hidden shrink-0 inline-flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white relative" style="background-color: ${colorBg};">
@@ -7524,7 +7630,9 @@ function renderizarTablaComparativaInstituciones(data) {
         modulos_asignados: 0,
         porcentaje_avance: o.porcentaje_avance || 0,
         es_avance_manual: o.es_avance_manual || false,
-        logo_url: o.logo_url || ''
+        logo_url: o.logo_url || '',
+        logo_light_url: o.logo_light_url || o.logo_url || '',
+        logo_dark_url: o.logo_dark_url || ''
       }));
 
   if (listaInst.length === 0) {
@@ -9078,7 +9186,7 @@ function renderizarHistorialIntegrantes(registrosPorDia, contenedorId) {
     }).join('');
 
     const estaExpandido = _jornadasExpandidas.has(dia);
-    const idsDia = registrosDia.map(r => r.id);
+    const idsDia = integrantes.map(r => r.id);
     const diaSeleccionado = idsDia.length > 0 && idsDia.every(id => historialSeleccionados.has(id));
     const modoSeleccionActivo = historialSeleccionados.size > 0;
     return `

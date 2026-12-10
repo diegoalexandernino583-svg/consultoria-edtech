@@ -5030,3 +5030,138 @@ body.tema-claro #vista-metricas #badge-modo-vista-metricas {
 .jornada-check-wrap {
   transition: width 0.18s ease, opacity 0.18s ease, margin 0.18s ease;
 }
+
+/* =====================================================================
+   ELIMINAR COLORES CÁLIDOS (ROJOS, NARANJAS, ÁMBAR, AMARILLOS) EN MODO OSCURO
+   Paleta fría minimalista: Reposo #0D0E12 / #1E2028 -> Hover #061A33 / #0EA5E9
+   ===================================================================== */
+[data-theme="dark"] button[class*="amber"],
+[data-theme="dark"] button[class*="rose"],
+[data-theme="dark"] button[class*="red"],
+[data-theme="dark"] button[class*="orange"],
+[data-theme="dark"] button[class*="yellow"],
+[data-theme="dark"] .btn-alerta-amber,
+[data-theme="dark"] .btn-alerta-rose,
+[data-theme="dark"] .btn-exec-amber,
+html.dark button[class*="amber"],
+html.dark button[class*="rose"],
+html.dark button[class*="red"],
+html.dark button[class*="orange"],
+html.dark button[class*="yellow"],
+html.dark .btn-alerta-amber,
+html.dark .btn-alerta-rose,
+html.dark .btn-exec-amber,
+body.tema-oscuro button[class*="amber"],
+body.tema-oscuro button[class*="rose"],
+body.tema-oscuro button[class*="red"],
+body.tema-oscuro button[class*="orange"],
+body.tema-oscuro button[class*="yellow"],
+body.tema-oscuro .btn-alerta-amber,
+body.tema-oscuro .btn-alerta-rose,
+body.tema-oscuro .btn-exec-amber {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] button[class*="amber"]:hover,
+[data-theme="dark"] button[class*="rose"]:hover,
+[data-theme="dark"] button[class*="red"]:hover,
+[data-theme="dark"] button[class*="orange"]:hover,
+[data-theme="dark"] button[class*="yellow"]:hover,
+[data-theme="dark"] .btn-alerta-amber:hover,
+[data-theme="dark"] .btn-alerta-rose:hover,
+[data-theme="dark"] .btn-exec-amber:hover,
+html.dark button[class*="amber"]:hover,
+html.dark button[class*="rose"]:hover,
+html.dark button[class*="red"]:hover,
+html.dark button[class*="orange"]:hover,
+html.dark button[class*="yellow"]:hover,
+html.dark .btn-alerta-amber:hover,
+html.dark .btn-alerta-rose:hover,
+html.dark .btn-exec-amber:hover,
+body.tema-oscuro button[class*="amber"]:hover,
+body.tema-oscuro button[class*="rose"]:hover,
+body.tema-oscuro button[class*="red"]:hover,
+body.tema-oscuro button[class*="orange"]:hover,
+body.tema-oscuro button[class*="yellow"]:hover,
+body.tema-oscuro .btn-alerta-amber:hover,
+body.tema-oscuro .btn-alerta-rose:hover,
+body.tema-oscuro .btn-exec-amber:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 12px rgba(14, 165, 233, 0.22) !important;
+}
+
+[data-theme="dark"] button[class*="amber"] svg,
+[data-theme="dark"] button[class*="rose"] svg,
+[data-theme="dark"] button[class*="red"] svg,
+[data-theme="dark"] button[class*="orange"] svg,
+[data-theme="dark"] button[class*="yellow"] svg,
+[data-theme="dark"] .btn-alerta-amber svg,
+[data-theme="dark"] .btn-alerta-rose svg,
+[data-theme="dark"] .btn-exec-amber svg,
+html.dark button[class*="amber"] svg,
+html.dark button[class*="rose"] svg,
+html.dark button[class*="red"] svg,
+html.dark button[class*="orange"] svg,
+html.dark button[class*="yellow"] svg,
+body.tema-oscuro button[class*="amber"] svg,
+body.tema-oscuro button[class*="rose"] svg,
+body.tema-oscuro button[class*="red"] svg,
+body.tema-oscuro button[class*="orange"] svg,
+body.tema-oscuro button[class*="yellow"] svg {
+  color: #A1A1AA !important;
+}
+
+[data-theme="dark"] span[class*="bg-amber"],
+[data-theme="dark"] span[class*="bg-rose"],
+[data-theme="dark"] span[class*="bg-red"],
+[data-theme="dark"] span[class*="bg-orange"],
+[data-theme="dark"] span[class*="bg-yellow"],
+[data-theme="dark"] div[class*="bg-amber"],
+[data-theme="dark"] div[class*="bg-rose"],
+html.dark span[class*="bg-amber"],
+html.dark span[class*="bg-rose"],
+html.dark span[class*="bg-red"],
+html.dark span[class*="bg-orange"],
+html.dark span[class*="bg-yellow"],
+html.dark div[class*="bg-amber"],
+html.dark div[class*="bg-rose"],
+body.tema-oscuro span[class*="bg-amber"],
+body.tema-oscuro span[class*="bg-rose"],
+body.tema-oscuro span[class*="bg-red"],
+body.tema-oscuro span[class*="bg-orange"],
+body.tema-oscuro span[class*="bg-yellow"],
+body.tema-oscuro div[class*="bg-amber"],
+body.tema-oscuro div[class*="bg-rose"] {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border-color: #27272A !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] [class*="text-amber"],
+[data-theme="dark"] [class*="text-orange"],
+[data-theme="dark"] [class*="text-yellow"],
+html.dark [class*="text-amber"],
+html.dark [class*="text-orange"],
+html.dark [class*="text-yellow"],
+body.tema-oscuro [class*="text-amber"],
+body.tema-oscuro [class*="text-orange"],
+body.tema-oscuro [class*="text-yellow"] {
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] #badge-comunicados-no-leidos,
+html.dark #badge-comunicados-no-leidos,
+body.tema-oscuro #badge-comunicados-no-leidos {
+  background-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+}
