@@ -419,6 +419,9 @@ function cerrarSesion() {
   sessionStorage.removeItem('edtech_usuario');
   mostrarToast('Has cerrado la sesión de forma segura.', 'info');
   mostrarPantallaLogin();
+  const temaActual = obtenerTemaInicialSincronizado();
+  aplicarTemaYLogos(temaActual);
+  sincronizarEnlacesWebConTema(temaActual);
 }
 
 function obtenerIniciales(nombre) {
@@ -1265,7 +1268,7 @@ function obtenerTemaInicialSincronizado() {
 function sincronizarEnlacesWebConTema(temaWeb) {
   const themeVal = (temaWeb === 'dark' || temaWeb === 'oscuro') ? 'dark' : 'light';
   try {
-    const enlaces = document.querySelectorAll('a[data-web-link="true"], a.link-volver-web, a[href*="volver"], a[id*="volver-web"]');
+    const enlaces = document.querySelectorAll('a[data-web-link="true"], a.link-volver-web, a[href*="volver"], a[id*="volver-web"], a[href*="consultoria-edtech-web.onrender.com"]');
     enlaces.forEach((a) => {
       const rawHref = a.getAttribute('href');
       if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
@@ -1277,6 +1280,19 @@ function sincronizarEnlacesWebConTema(temaWeb) {
     });
   } catch (_) {}
 }
+
+function irASitioWebComercial(urlDestino) {
+  const temaActual = (document.documentElement.getAttribute('data-theme') === 'dark' || document.documentElement.classList.contains('dark')) ? 'dark' : 'light';
+  const base = urlDestino || 'https://consultoria-edtech-web.onrender.com';
+  try {
+    const u = new URL(base);
+    u.searchParams.set('theme', temaActual);
+    window.location.href = u.toString();
+  } catch (_) {
+    window.location.href = `https://consultoria-edtech-web.onrender.com/?theme=${temaActual}`;
+  }
+}
+window.irASitioWebComercial = irASitioWebComercial;
 window.sincronizarEnlacesWebConTema = sincronizarEnlacesWebConTema;
 
 function aplicarTemaYLogos(tema) {

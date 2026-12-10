@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Centro de Comando EdTech - Creador de Entornos</title>
-  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261210_sync_v22">
-  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261210_sync_v22">
+  <link rel="icon" type="image/png" href="/static/favicon-consultoria.png?v=20261210_login_v23">
+  <link rel="apple-touch-icon" href="/static/favicon-consultoria.png?v=20261210_login_v23">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261210_sync_v22">
+  <link rel="stylesheet" href="/static/styles.css?v=20261210_login_v23">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -89,22 +89,35 @@
        1. PANTALLA COMPLETA DE INICIO / LOGIN (SIN VENTANA FLOTANTE)
        SE MUESTRA CUANDO NO HAY SESIÓN ACTIVA
        ===================================================================== -->
-  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#08080A] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
+  <div id="pantalla-auth-fullscreen" class="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#050507] flex flex-col justify-center items-center p-4 sm:p-8 transition-colors duration-200 relative">
     
-    <!-- Interruptor circular minimalista Luna / Sol sincronizado (Login, 2FA y Recuperar Contraseña) -->
+    <!-- Navegación superior Login: Volver al sitio web comercial (con ?theme=) + Interruptor circular Luna / Sol -->
     <div class="fixed top-4 right-4 z-50 flex items-center gap-2">
+      <a id="link-volver-web-auth" data-web-link="true" href="https://consultoria-edtech-web.onrender.com/?theme=light" class="link-volver-web px-3 py-2 rounded-full bg-white/95 dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] text-[#07101E] dark:text-[#F4F4F6] text-xs font-semibold shadow-sm hover:border-[#0EA5E9] transition-all inline-flex items-center gap-1.5" title="Volver a la página web comercial">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Volver a la web</span>
+      </a>
       <button type="button" id="btn-auth-modo-toggle" onclick="alternarTemaVisualRapido()" class="btn-tema-circular group w-10 h-10 rounded-full bg-white/95 dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] text-[#07101E] dark:text-[#F4F4F6] shadow-sm hover:shadow-md transition-all flex items-center justify-center cursor-pointer" title="Alternar Modo Claro / Modo Oscuro" aria-label="Alternar Modo Claro / Modo Oscuro">
         <span id="lbl-auth-modo-icono" class="inline-flex items-center justify-center leading-none transition-transform duration-200 group-hover:scale-110">🌙</span>
       </button>
     </div>
 
-    <div id="auth-card-container" class="max-w-md w-full bg-white dark:bg-[#101014] p-8 rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-[#1E1E26] transition-colors duration-200">
+    <div id="auth-card-container" class="max-w-md w-full bg-white dark:bg-[#0B0B0E] p-8 rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-[#1C1C22] transition-colors duration-200">
       
-      <!-- Cabecera Institucional (Logo Dinámico Claro/Oscuro sin recuadros) -->
+      <!-- Cabecera Institucional (Logo Dinámico Claro/Oscuro sin recuadros, sincronizado al instante) -->
       <div class="text-center mb-6">
         <div class="logo-consultoria-wrap inline-flex items-center justify-center mx-auto mb-2.5">
           <img id="logo-auth-consultoria" src="/static/logo-consultoria-light.png" alt="Consultoría Education Technology" style="max-height: 110px; object-fit: contain;" class="logo-consultoria-dinamico w-auto block">
         </div>
+        <script>
+          try {
+            var _tInit = document.documentElement.getAttribute('data-theme') || 'light';
+            var _imgAuth = document.getElementById('logo-auth-consultoria');
+            var _lnkWeb = document.getElementById('link-volver-web-auth');
+            if (_imgAuth) _imgAuth.src = (_tInit === 'dark') ? '/static/logo-consultoria.png' : '/static/logo-consultoria-light.png';
+            if (_lnkWeb) _lnkWeb.href = 'https://consultoria-edtech-web.onrender.com/?theme=' + (_tInit === 'dark' ? 'dark' : 'light');
+          } catch(e) {}
+        </script>
         <h1 class="sr-only">Consultoría Education Technology</h1>
         <p class="text-xs text-slate-500 dark:text-[#9CA3AF] font-medium mt-1">Centro de Comando & Gobernanza Institucional</p>
       </div>
@@ -5894,6 +5907,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261210_sync_v22"></script>
+  <script src="/static/app.js?v=20261210_login_v23"></script>
 </body>
 </html>

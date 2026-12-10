@@ -4853,3 +4853,113 @@ body.tema-oscuro .btn-tema-circular:hover {
   border-color: #0EA5E9 !important;
   box-shadow: 0 0 14px rgba(14, 165, 233, 0.22) !important;
 }
+
+/* =====================================================================
+   LOGIN / 2FA / RECUPERACIÓN EN NEGRO MATE (#050507 / #0B0B0E / #121216)
+   Y BLOQUEO DE FONDO BLANCO DE AUTOCOMPLETADO (-webkit-autofill)
+   ===================================================================== */
+
+[data-theme="dark"] #pantalla-auth-fullscreen,
+html.dark #pantalla-auth-fullscreen,
+body.tema-oscuro #pantalla-auth-fullscreen {
+  background-color: #050507 !important;
+}
+
+[data-theme="dark"] #auth-card-container,
+html.dark #auth-card-container,
+body.tema-oscuro #auth-card-container {
+  background-color: #0B0B0E !important;
+  border: 1px solid #1C1C22 !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85) !important;
+}
+
+[data-theme="dark"] #auth-card-container .logo-consultoria-wrap,
+html.dark #auth-card-container .logo-consultoria-wrap,
+body.tema-oscuro #auth-card-container .logo-consultoria-wrap {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+[data-theme="dark"] #panel-auth-login input,
+[data-theme="dark"] #panel-auth-recuperar input,
+html.dark #panel-auth-login input,
+html.dark #panel-auth-recuperar input,
+body.tema-oscuro #panel-auth-login input,
+body.tema-oscuro #panel-auth-recuperar input {
+  background-color: #121216 !important;
+  border: 1px solid #22222A !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] #panel-auth-login input:focus,
+[data-theme="dark"] #panel-auth-recuperar input:focus,
+html.dark #panel-auth-login input:focus,
+html.dark #panel-auth-recuperar input:focus,
+body.tema-oscuro #panel-auth-login input:focus,
+body.tema-oscuro #panel-auth-recuperar input:focus {
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16) !important;
+}
+
+/* Botón Iniciar Sesión y acciones de Auth minimalistas en Modo Oscuro (adiós azul rey chillón) */
+[data-theme="dark"] #btn-login-submit,
+[data-theme="dark"] #btn-recuperar-solicitar,
+[data-theme="dark"] #btn-login-2fa-confirmar,
+[data-theme="dark"] #btn-recuperar-confirmar,
+html.dark #btn-login-submit,
+html.dark #btn-recuperar-solicitar,
+html.dark #btn-login-2fa-confirmar,
+html.dark #btn-recuperar-confirmar,
+body.tema-oscuro #btn-login-submit,
+body.tema-oscuro #btn-recuperar-solicitar,
+body.tema-oscuro #btn-login-2fa-confirmar,
+body.tema-oscuro #btn-recuperar-confirmar {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #1E3A5F !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] #btn-login-submit:hover,
+[data-theme="dark"] #btn-recuperar-solicitar:hover,
+[data-theme="dark"] #btn-login-2fa-confirmar:hover,
+[data-theme="dark"] #btn-recuperar-confirmar:hover,
+html.dark #btn-login-submit:hover,
+html.dark #btn-recuperar-solicitar:hover,
+html.dark #btn-login-2fa-confirmar:hover,
+html.dark #btn-recuperar-confirmar:hover,
+body.tema-oscuro #btn-login-submit:hover,
+body.tema-oscuro #btn-recuperar-solicitar:hover,
+body.tema-oscuro #btn-login-2fa-confirmar:hover,
+body.tema-oscuro #btn-recuperar-confirmar:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  background-image: none !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
+}
+
+/* Bloqueo total de fondo blanco en autocompletado de Chrome / Edge / Móvil en Modo Oscuro */
+[data-theme="dark"] input:-webkit-autofill,
+[data-theme="dark"] input:-webkit-autofill:hover,
+[data-theme="dark"] input:-webkit-autofill:focus,
+[data-theme="dark"] input:-webkit-autofill:active,
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus,
+html.dark input:-webkit-autofill:active,
+body.tema-oscuro input:-webkit-autofill,
+body.tema-oscuro input:-webkit-autofill:hover,
+body.tema-oscuro input:-webkit-autofill:focus,
+body.tema-oscuro input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #121216 inset !important;
+  box-shadow: 0 0 0 1000px #121216 inset !important;
+  -webkit-text-fill-color: #F4F4F6 !important;
+  caret-color: #FFFFFF !important;
+  border: 1px solid #22222A !important;
+  transition: background-color 5000s ease-in-out 0s !important;
+}
