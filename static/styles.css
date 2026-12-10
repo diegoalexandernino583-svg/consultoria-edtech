@@ -3104,15 +3104,12 @@ body.tema-oscuro #modal-expediente-usuario > div {
 html:not(.dark) .logo-consultoria-dinamico,
 body.tema-claro .logo-consultoria-dinamico,
 body.tema-predeterminado .logo-consultoria-dinamico,
-[data-theme="light"] .logo-consultoria-dinamico {
-  mix-blend-mode: multiply;
-}
-
+[data-theme="light"] .logo-consultoria-dinamico,
 html.dark .logo-consultoria-dinamico,
 body.tema-oscuro .logo-consultoria-dinamico,
 body.dark-mode .logo-consultoria-dinamico,
 [data-theme="dark"] .logo-consultoria-dinamico {
-  mix-blend-mode: lighten;
+  mix-blend-mode: normal;
 }
 
 /* ---------- MODO CLARO CORPORATIVO (BLANCO PURO + AZUL MARINO #07101E) ---------- */
@@ -4888,7 +4885,7 @@ body.tema-oscuro #panel-auth-login input,
 body.tema-oscuro #panel-auth-recuperar input {
   background-color: #121216 !important;
   border: 1px solid #22222A !important;
-  color: #F4F4F6 !important;
+  color: #FFFFFF !important;
 }
 
 [data-theme="dark"] #panel-auth-login input:focus,
@@ -4917,10 +4914,10 @@ body.tema-oscuro #btn-recuperar-confirmar {
   background: #0D0E12 !important;
   background-color: #0D0E12 !important;
   background-image: none !important;
-  border: 1px solid #1E3A5F !important;
+  border: 1px solid #1E2028 !important;
   color: #FFFFFF !important;
   box-shadow: none !important;
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
 }
 
 [data-theme="dark"] #btn-login-submit:hover,
@@ -4935,12 +4932,13 @@ body.tema-oscuro #btn-login-submit:hover,
 body.tema-oscuro #btn-recuperar-solicitar:hover,
 body.tema-oscuro #btn-login-2fa-confirmar:hover,
 body.tema-oscuro #btn-recuperar-confirmar:hover {
+  transform: translateY(-2px) !important;
   background: #061A33 !important;
   background-color: #061A33 !important;
   background-image: none !important;
-  border: 1px solid #0EA5E9 !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 14px rgba(56, 189, 248, 0.18) !important;
 }
 
 /* Bloqueo total de fondo blanco en autocompletado de Chrome / Edge / Móvil en Modo Oscuro */
@@ -4958,7 +4956,7 @@ body.tema-oscuro input:-webkit-autofill:focus,
 body.tema-oscuro input:-webkit-autofill:active {
   -webkit-box-shadow: 0 0 0 1000px #121216 inset !important;
   box-shadow: 0 0 0 1000px #121216 inset !important;
-  -webkit-text-fill-color: #F4F4F6 !important;
+  -webkit-text-fill-color: #FFFFFF !important;
   caret-color: #FFFFFF !important;
   border: 1px solid #22222A !important;
   transition: background-color 5000s ease-in-out 0s !important;
