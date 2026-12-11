@@ -512,7 +512,8 @@ def obtener_datos_convenio_admin(organizacion_id: int):
     org = db.execute_query("""
         SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
                max_administradores, max_mentores, estado_activo,
-               color_primario, color_secundario, color_acento, color_personalizado, logo_url
+               color_primario, color_secundario, color_acento, color_personalizado,
+               logo_url, logo_light_url, logo_dark_url
         FROM organizaciones
         WHERE id = ?
     """, (organizacion_id,), fetchone=True)
@@ -520,7 +521,8 @@ def obtener_datos_convenio_admin(organizacion_id: int):
         org = db.execute_query("""
             SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
                    max_administradores, max_mentores, estado_activo,
-                   color_primario, color_secundario, color_acento, color_personalizado, logo_url
+                   color_primario, color_secundario, color_acento, color_personalizado,
+                   logo_url, logo_light_url, logo_dark_url
             FROM organizaciones
             ORDER BY id ASC LIMIT 1
         """, fetchone=True)
@@ -587,6 +589,20 @@ def obtener_datos_convenio_admin(organizacion_id: int):
     total_minutos_gral = sum(a["total_minutos"] for a in aprendices)
     cursos_completados_gral = sum(a["cursos_aprobados"] for a in aprendices)
 
+    colecciones_recibidas = db.execute_query("""
+        SELECT m.id, m.titulo, m.tipo_material, m.enlace_url,
+               COALESCE(m.total_modulos, 3) as total_modulos,
+               MAX(a.fecha_asignacion) as fecha_asignacion,
+               MAX(a.mensaje_superadmin) as mensaje_superadmin,
+               MAX(COALESCE(a.etiqueta_destino, 'Para Todos')) as etiqueta_destino,
+               GROUP_CONCAT(DISTINCT COALESCE(a.destinatario_tipo, 'Institución')) as destinos_actuales
+        FROM asignacion_material a
+        JOIN material_capacitacion m ON m.id = a.material_id
+        WHERE a.organizacion_id = ?
+        GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.total_modulos
+        ORDER BY MAX(a.id) DESC
+    """, (org_id_real,), fetchall=True) or []
+
     return {
         "status": "success",
         "organizacion": org,
@@ -603,7 +619,8 @@ def obtener_datos_convenio_admin(organizacion_id: int):
         },
         "mentores": mentores,
         "aprendices": aprendices,
-        "administradores": admins
+        "administradores": admins,
+        "colecciones_recibidas": colecciones_recibidas
     }
 
 

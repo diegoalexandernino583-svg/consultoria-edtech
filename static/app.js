@@ -1365,6 +1365,12 @@ function aplicarTemaYLogos(tema) {
   if (typeof actualizarBrandingOrganizacionUI === 'function' && currentUser) {
     actualizarBrandingOrganizacionUI();
   }
+  if (typeof actualizarLogoHeroAdminConvenio === 'function') {
+    actualizarLogoHeroAdminConvenio();
+  }
+  if (typeof actualizarPreviewsDobleLogoConfig === 'function') {
+    actualizarPreviewsDobleLogoConfig();
+  }
   if (typeof actualizarPreviewLogoEstructura === 'function') {
     const selEst = document.getElementById('select-filtro-org-jerarquia');
     if (selEst) actualizarPreviewLogoEstructura(selEst.value || null);
@@ -1464,6 +1470,8 @@ async function procesarSubidaLogoOrg(event, modo = 'light') {
       }
 
       actualizarBrandingOrganizacionUI();
+      if (typeof actualizarLogoHeroAdminConvenio === 'function') actualizarLogoHeroAdminConvenio();
+      if (typeof actualizarPreviewsDobleLogoConfig === 'function') actualizarPreviewsDobleLogoConfig();
       if (typeof cargarNodosInstitucionales === 'function') cargarNodosInstitucionales();
       if (typeof actualizarPreviewLogoEstructura === 'function') actualizarPreviewLogoEstructura(orgId);
       if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
@@ -2398,6 +2406,12 @@ function volverAlLoginLimpio(event) {
   }
   if (typeof actualizarBrandingOrganizacionUI === 'function' && currentUser) {
     actualizarBrandingOrganizacionUI();
+  }
+  if (typeof actualizarLogoHeroAdminConvenio === 'function') {
+    actualizarLogoHeroAdminConvenio();
+  }
+  if (typeof actualizarPreviewsDobleLogoConfig === 'function') {
+    actualizarPreviewsDobleLogoConfig();
   }
   if (typeof actualizarPreviewLogoEstructura === 'function') {
     const selEst = document.getElementById('select-filtro-org-jerarquia');
@@ -3804,7 +3818,7 @@ function renderizarTableroJerarquico(data) {
       </div>`;
   } else {
     contAdmins.innerHTML = adminsVisibles.map(u => `
-      <div class="card-jerarquia card-jerarquia-admin">
+      <div ondblclick="abrirExpedienteUsuario(${u.id})" title="Doble clic para ver Expediente Detallado" class="card-jerarquia card-jerarquia-admin cursor-pointer">
         <div class="flex items-start justify-between">
           <div class="flex items-center space-x-2.5 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 font-bold flex items-center justify-center text-xs overflow-hidden shrink-0 border border-sky-200 shadow-2xs">
@@ -3816,7 +3830,7 @@ function renderizarTableroJerarquico(data) {
             </div>
           </div>
           ${(puedeEditarCargos && u.rol !== 'Super Administrador') ? `
-            <div class="flex items-center space-x-1 shrink-0">
+            <div class="flex items-center space-x-1 shrink-0" ondblclick="event.stopPropagation()">
               <button onclick="abrirModalEditarUsuario(${u.id}, '${escapeHtml(u.nombre)}', '${u.correo}', '${u.rol}', ${u.organizacion_id || 'null'}, null)" class="btn-icon-edit" title="Editar Cargo">
                 <i data-lucide="edit-2" class="w-3 h-3"></i>
               </button>
@@ -3826,7 +3840,7 @@ function renderizarTableroJerarquico(data) {
             </div>
           ` : ''}
         </div>
-        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] gap-2">
+        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] gap-2" ondblclick="event.stopPropagation()">
           ${(puedeEditarCargos && u.rol !== 'Super Administrador') ? `
             <select onchange="cambiarCargoUsuarioTiempoReal(${u.id}, this.value)" class="px-2 py-1 rounded-lg border border-cyan-300 bg-cyan-50/70 text-[#0a192f] text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500" title="Cambiar cargo en tiempo real">
               <option value="Administrador" ${u.rol === 'Administrador' ? 'selected' : ''}>🛡️ Administrador</option>
@@ -3861,7 +3875,7 @@ function renderizarTableroJerarquico(data) {
       </div>`;
   } else {
     contMentores.innerHTML = mentoresVisibles.map(m => `
-      <div class="card-jerarquia card-jerarquia-mentor">
+      <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver Expediente Detallado" class="card-jerarquia card-jerarquia-mentor cursor-pointer">
         <div class="flex items-start justify-between">
           <div class="flex items-center space-x-2.5 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-cyan-50 text-cyan-700 font-bold flex items-center justify-center text-xs overflow-hidden shrink-0 border border-cyan-200 shadow-2xs">
@@ -3873,7 +3887,7 @@ function renderizarTableroJerarquico(data) {
             </div>
           </div>
           ${puedeEditarCargos ? `
-            <div class="flex items-center space-x-1 shrink-0">
+            <div class="flex items-center space-x-1 shrink-0" ondblclick="event.stopPropagation()">
               <button onclick="abrirModalEditarUsuario(${m.id}, '${escapeHtml(m.nombre)}', '${m.correo}', '${m.rol}', ${m.organizacion_id || 'null'}, null)" class="btn-icon-edit" title="Editar Cargo">
                 <i data-lucide="edit-2" class="w-3 h-3"></i>
               </button>
@@ -3883,7 +3897,7 @@ function renderizarTableroJerarquico(data) {
             </div>
           ` : ''}
         </div>
-        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] gap-2">
+        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] gap-2" ondblclick="event.stopPropagation()">
           ${puedeEditarCargos ? `
             <select onchange="cambiarCargoUsuarioTiempoReal(${m.id}, this.value)" class="px-2 py-1 rounded-lg border border-cyan-300 bg-cyan-50/70 text-[#0a192f] text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500" title="Cambiar cargo en tiempo real">
               <option value="Administrador" ${m.rol === 'Administrador' ? 'selected' : ''}>🛡️ Administrador</option>
@@ -3929,7 +3943,7 @@ function renderizarTableroJerarquico(data) {
       const listaMentoresOpciones = mentoresOrg.length > 0 ? mentoresOrg : mentores;
 
       return `
-        <div class="card-jerarquia card-jerarquia-aprendiz">
+        <div ondblclick="abrirExpedienteUsuario(${a.id})" title="Doble clic para ver Expediente Detallado" class="card-jerarquia card-jerarquia-aprendiz cursor-pointer">
           <div class="flex items-start justify-between">
             <div class="flex items-center space-x-2.5 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-800 font-bold flex items-center justify-center text-xs overflow-hidden shrink-0 border border-blue-200 shadow-2xs">
@@ -4034,8 +4048,8 @@ function renderizarDirectorioTabular(data) {
   const paginaItems = todos.slice(ini, ini + FILAS_DIRECTORIO_POR_PAGINA);
 
   tbody.innerHTML = paginaItems.map(u => `
-    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-      <td class="py-2.5 text-slate-400 font-mono">
+    <tr ondblclick="abrirExpedienteUsuario(${u.id})" title="Doble clic para ver Expediente Detallado" class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer">
+      <td class="py-2.5 text-slate-400 font-mono" ondblclick="event.stopPropagation()">
         <div class="flex items-center gap-2">
           ${(puedeEditarCargos && u.rol !== 'Super Administrador') ? `<input type="checkbox" class="check-rol-lote rounded text-cyan-600 cursor-pointer" value="${u.id}" onchange="actualizarBarraRolLote()">` : ''}
           <span>#${u.id}</span>
@@ -5329,6 +5343,112 @@ async function ejecutarEliminarMaterial() {
 let adminConvenioData = null;
 let adminAprendicesFiltrados = [];
 
+function actualizarLogoHeroAdminConvenio() {
+  const box = document.getElementById('admin-org-logo-hero');
+  if (!box) return;
+  const org = adminConvenioData?.organizacion || currentUser?.organizacion || null;
+  if (!org) return;
+  const logoTema = obtenerLogoInstitucionPorTema(org);
+  if (logoTema) {
+    box.innerHTML = `<img src="${escapeHtml(logoTema)}" alt="${escapeHtml(org.nombre || 'Logo')}" class="w-full h-full object-contain p-1">`;
+  } else {
+    const ini = escapeHtml((org.nombre || 'I').charAt(0).toUpperCase());
+    box.innerHTML = `<span class="text-xl font-black text-[#07101E] dark:text-[#38BDF8]">${ini}</span>`;
+  }
+}
+
+function actualizarPreviewsDobleLogoConfig() {
+  const boxLight = document.getElementById('preview-admin-logo-claro');
+  const boxDark = document.getElementById('preview-admin-logo-oscuro');
+  if (!boxLight && !boxDark) return;
+  const orgMem = (currentUser?.organizacion_id && Array.isArray(allOrganizations))
+    ? allOrganizations.find(o => Number(o.id) === Number(currentUser.organizacion_id))
+    : null;
+  const org = { ...(orgMem || {}), ...(adminConvenioData?.organizacion || {}), ...(currentUser?.organizacion || {}) };
+  const lUrl = (org.logo_light_url || org.logo_url || currentUser?.org_logo_light_url || currentUser?.org_logo_url || '').trim();
+  const dUrl = (org.logo_dark_url || currentUser?.org_logo_dark_url || '').trim();
+  if (boxLight) {
+    boxLight.innerHTML = lUrl
+      ? `<img src="${escapeHtml(lUrl)}" alt="Logo Claro" class="w-full h-full object-contain">`
+      : `<i data-lucide="sun" class="w-6 h-6 text-slate-400"></i>`;
+  }
+  if (boxDark) {
+    boxDark.innerHTML = dUrl
+      ? `<img src="${escapeHtml(dUrl)}" alt="Logo Oscuro" class="w-full h-full object-contain">`
+      : `<i data-lucide="moon" class="w-6 h-6 text-slate-400"></i>`;
+  }
+}
+
+async function distribuirColeccionAdminRapido(materialId, nivelDestino) {
+  const orgId = currentUser?.organizacion_id || adminConvenioData?.organizacion?.id;
+  if (!orgId) return mostrarToast('No se identificó la institución activa.', 'error');
+  try {
+    const res = await fetch(`${API_BASE}/api/superadmin/colecciones/enviar-a-organizacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        material_id: materialId,
+        organizacion_id: orgId,
+        destinatario_tipo: nivelDestino,
+        destinatario_id: null,
+        etiqueta_destino: nivelDestino === 'Mentores' ? 'Para Mentores' : (nivelDestino === 'Aprendices' ? 'Para Aprendices' : 'Para Todos'),
+        remitente_id: currentUser?.id || null,
+        remitente_rol: currentUser?.rol || 'Administrador'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'No se pudo distribuir la colección');
+    mostrarToast(data.mensaje || `✓ Colección asignada a ${nivelDestino}.`, 'exito');
+    await cargarVistaAdminConvenio();
+  } catch (err) {
+    mostrarToast(err.message, 'advertencia');
+  }
+}
+window.distribuirColeccionAdminRapido = distribuirColeccionAdminRapido;
+
+function renderizarColeccionesRecibidasAdmin(colecciones) {
+  const grid = document.getElementById('grid-admin-colecciones-recibidas');
+  const badge = document.getElementById('badge-admin-total-colecciones-recibidas');
+  if (!grid) return;
+  const lista = Array.isArray(colecciones) ? colecciones : [];
+  if (badge) badge.innerText = `${lista.length} ${lista.length === 1 ? 'colección' : 'colecciones'}`;
+  if (lista.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full p-8 rounded-2xl border border-dashed border-slate-200 dark:border-[#22222A] bg-slate-50/50 dark:bg-[#121216] text-center space-y-1.5">
+        <p class="text-xs font-bold text-[#0a192f] dark:text-white">Aún no has recibido colecciones del Superadministrador</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Cuando Consultoría Education Technology envíe material a tu institución, aparecerá aquí con su indicación para distribuirlo.</p>
+      </div>
+    `;
+    return;
+  }
+  grid.innerHTML = lista.map(c => `
+    <div class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] flex flex-col justify-between gap-3 shadow-2xs">
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-sky-400">${escapeHtml(c.tipo_material || 'Colección')}</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8FAFC] dark:bg-[#0D0E12] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white">${c.total_modulos || 3} Módulos</span>
+        </div>
+        <h4 class="text-sm font-bold text-[#0a192f] dark:text-white leading-snug">${escapeHtml(c.titulo)}</h4>
+        ${c.mensaje_superadmin ? `
+          <div class="p-2.5 rounded-xl bg-sky-50/70 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-[11px] text-[#07101E] dark:text-white">
+            <strong class="block text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-0.5">💬 Indicación de Consultoría</strong>
+            <span>${escapeHtml(c.mensaje_superadmin)}</span>
+          </div>
+        ` : ''}
+        ${c.enlace_url ? `<a href="${escapeHtml(c.enlace_url)}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-600 dark:text-sky-400 hover:underline">Explorar contenido <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
+      </div>
+      <div class="pt-3 border-t border-slate-100 dark:border-[#1C1C22] space-y-1.5">
+        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Distribuir a:</span>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Mentores')" class="px-2 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Mentores</button>
+          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Aprendices')" class="px-2 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Aprendices</button>
+          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Todos')" class="px-2 py-1.5 rounded-lg bg-[#EFF6FF] hover:bg-sky-100 text-[#0369A1] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Todos</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
 async function cargarVistaAdminConvenio() {
   if (!currentUser) return;
   const orgId = currentUser.organizacion_id || 13;
@@ -5342,22 +5462,25 @@ async function cargarVistaAdminConvenio() {
     const org = json.organizacion;
     const kpis = json.kpis;
 
-    // Encabezado
+    // Sincronizar doble logo institucional en currentUser
+    if (!currentUser.organizacion) currentUser.organizacion = {};
+    currentUser.organizacion.logo_url = org.logo_url || null;
+    currentUser.organizacion.logo_light_url = org.logo_light_url || org.logo_url || null;
+    currentUser.organizacion.logo_dark_url = org.logo_dark_url || null;
+    currentUser.org_logo_url = org.logo_url || null;
+    currentUser.org_logo_light_url = org.logo_light_url || org.logo_url || null;
+    currentUser.org_logo_dark_url = org.logo_dark_url || null;
+
+    // Encabezado + Identidad Dual (Logo dinámico de la Institución)
     const lblNombre = document.getElementById('admin-org-nombre');
     const lblTipo = document.getElementById('admin-org-tipo');
-    const cardTitulo = document.getElementById('admin-card-org-titulo');
-    const cardDom = document.getElementById('admin-card-org-dominio');
-    const cardLicText = document.getElementById('admin-card-licencias-texto');
-    const cardLicDisp = document.getElementById('admin-card-licencias-disp');
-    const cardBar = document.getElementById('admin-card-progress-bar');
-
     if (lblNombre) lblNombre.innerText = org.nombre;
-    if (lblTipo) lblTipo.innerText = `${org.tipo_organizacion} · Convenio ID #${org.id}`;
-    if (cardTitulo) cardTitulo.innerText = org.nombre;
-    if (cardDom) cardDom.innerText = (org.dominio_permitido && org.dominio_permitido !== 'LIBRE') ? `@${org.dominio_permitido}` : 'Sin restricción (Acceso Libre)';
-    if (cardLicText) cardLicText.innerText = `${kpis.total_usuarios} / ${kpis.licencias_asignadas} licencias`;
-    if (cardLicDisp) cardLicDisp.innerText = `${kpis.licencias_disponibles} cupos disponibles (${kpis.porcentaje_ocupacion}% ocupación)`;
-    if (cardBar) cardBar.style.width = `${Math.min(100, kpis.porcentaje_ocupacion)}%`;
+    if (lblTipo) lblTipo.innerText = `${org.tipo_organizacion || 'Institución'} · Entorno Oficial`;
+
+    actualizarLogoHeroAdminConvenio();
+    actualizarPreviewsDobleLogoConfig();
+    actualizarBrandingOrganizacionUI();
+    renderizarColeccionesRecibidasAdmin(json.colecciones_recibidas || []);
 
     // KPIs
     const kpiMentores = document.getElementById('kpi-admin-mentores');
@@ -5380,7 +5503,7 @@ async function cargarVistaAdminConvenio() {
         gridMentores.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No hay mentores registrados en este convenio aún.</div>`;
       } else {
         gridMentores.innerHTML = json.mentores.map(m => `
-          <div class="p-4 rounded-xl border border-slate-200 bg-white hover:border-purple-300 transition-all flex items-start gap-3">
+          <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver Expediente Detallado" class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] hover:border-cyan-400 transition-all flex items-start gap-3 cursor-pointer">
             <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
               ${m.foto_perfil ? `<img src="${m.foto_perfil}" class="w-full h-full object-cover rounded-xl">` : obtenerIniciales(m.nombre)}
             </div>
@@ -11697,8 +11820,8 @@ async function cargarColeccionesEstadoOrganizacion(orgId) {
         gridAsig.innerHTML = `
           <div class="col-span-full p-6 text-center bg-white border border-slate-200 rounded-xl">
             <span class="text-2xl mb-1 block">📦</span>
-            <h4 class="text-xs font-bold text-slate-700">Esta institución no tiene colecciones asignadas aún</h4>
-            <p class="text-[11px] text-slate-400 mt-1">Revisa la lista de colecciones disponibles abajo para asignarle su primer material.</p>
+            <h4 class="text-xs font-bold text-slate-700 dark:text-white">Esta institución no tiene colecciones asignadas aún</h4>
+            <p class="text-[11px] text-slate-400 mt-1">Cuando se asignen colecciones a esta institución, aquí aparecerán sus métricas y resultados reales.</p>
           </div>
         `;
       } else {
