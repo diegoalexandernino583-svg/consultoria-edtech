@@ -1344,3 +1344,9 @@ Fecha_Hora,Correo_Usuario,Modulo,Operacion,Estado,Detalles_Error
 2026-11-13 09:42:44,Super Administrador,Colecciones,Enviar_Coleccion_Org,EXITO,"Colección 'Coleccion Test Integral Azure IA 2026 (Editada)' enviada a Corporación Universitaria Minuto de Dios [Nivel: Institución, Etiqueta: Para Mentores, Fecha: 2026-11-13 09:42:44]"
 2026-11-13 09:42:44,SuperAdmin,Material,Limpiar_Catalogo_Global,EXITO,Colección 'Coleccion Test Integral Azure IA 2026 (Editada)' (ID 22) retirada del catálogo global (conservada en 1 institución(es) y en historial anti-duplicados)
 2026-12-10 14:07:48,SuperAdmin,Comunicados,Enviar_Comunicado,EXITO,Comunicado 'Test Lab IA' enviado a Todas las Instituciones
+2026-12-11 14:57:00,Mentor A,Tutorias,Crear_Quiz_Mentor,EXITO,Quiz 'Quiz Test Feedback' creado para aprendices
+2026-12-11 14:57:00,Mentor,Quizzes,Guardar_Retroalimentacion,EXITO,Feedback guardado para aprendiz #2782 en quiz #5
+2026-12-11 14:57:00,Super Administrador,Comunicados,Enviar_Comunicado,EXITO,Comunicado 'SA->Admin' enviado a Administrador (__TEST_ORG_4ROLES__)
+2026-12-11 14:57:00,Administrador,Comunicados,Enviar_Comunicado,EXITO,Comunicado 'Admin->Todos' enviado a Todos (__TEST_ORG_4ROLES__)
+2026-12-11 14:57:00,Mentor,Comunicados,Enviar_Comunicado,EXITO,Comunicado 'MentorA->Grupo' enviado a Aprendiz (__TEST_ORG_4ROLES__ · Mi Grupo)
+2026-12-11 14:57:00,Administrador,Usuarios,Cambiar_Rol_Dinamico,EXITO,Mentor A: Mentor -> Aprendiz (2 aprendiz(ces) pasaron a 'Sin Mentor Asignado')

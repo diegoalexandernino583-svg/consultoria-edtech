@@ -2139,15 +2139,29 @@ def obtener_dataset_powerbi_json(organizacion_id: Optional[int] = None):
 
 @router.post("/api/comunicados/enviar")
 def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
-    """Emisor exclusivo: Superadministrador envía comunicados/invitaciones a Administradores Institucionales"""
+    """
+    Cadena de comunicados unidireccionales (sin respuesta):
+    - Super Administrador -> Administradores Institucionales (todas o 1 institución)
+    - Administrador Institucional -> Mentores y/o Aprendices de su institución
+    - Mentor -> Aprendices de su propio grupo
+    - Aprendiz -> Prohibido (403)
+    """
     rol_req = (datos.remitente_rol or "").strip()
-    if rol_req != "Super Administrador":
-        raise HTTPException(status_code=403, detail="Acceso denegado: Solo el Superadministrador puede redactar y enviar comunicados oficiales.")
+    if rol_req not in ("Super Administrador", "Administrador", "Mentor"):
+        raise HTTPException(status_code=403, detail="Acceso denegado: Tu rol es de solo lectura en el buzón de comunicados.")
 
+    rem_nombre = rol_req
+    rem_org_id = None
     if datos.remitente_id:
-        u_verif = db.execute_query("SELECT rol FROM usuarios WHERE id = ?", (datos.remitente_id,), fetchone=True)
-        if not u_verif or u_verif.get("rol") != "Super Administrador":
-            raise HTTPException(status_code=403, detail="Acceso denegado: El remitente no posee rol de Super Administrador.")
+        u_verif = db.execute_query("SELECT id, nombre, rol, organizacion_id, correo FROM usuarios WHERE id = ?", (datos.remitente_id,), fetchone=True)
+        if not u_verif:
+            raise HTTPException(status_code=403, detail="Remitente no encontrado.")
+        rol_db = str(u_verif.get("rol") or "").strip()
+        if rol_db not in ("Super Administrador", "Administrador", "Mentor"):
+            raise HTTPException(status_code=403, detail="Acceso denegado: Solo Superadministradores, Administradores y Mentores pueden emitir avisos.")
+        rol_req = rol_db
+        rem_nombre = u_verif.get("nombre") or rol_db
+        rem_org_id = u_verif.get("organizacion_id")
 
     titulo = (datos.titulo or "").strip()
     mensaje = (datos.mensaje or "").strip()
@@ -2156,17 +2170,36 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
 
     org_id_val = None
     org_nombre = "Todas las Instituciones"
-    if datos.organizacion_id is not None and str(datos.organizacion_id).strip() not in ("", "0", "all", "todas", "null", "None"):
-        try:
-            org_id_val = int(datos.organizacion_id)
-            org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
-            if not org_row:
-                raise HTTPException(status_code=404, detail="Institución destinataria no encontrada.")
-            org_nombre = org_row["nombre"]
-        except HTTPException:
-            raise
-        except Exception:
-            org_id_val = None
+    dest_rol = "Administrador"
+    mentor_emisor_id = None
+
+    if rol_req == "Super Administrador":
+        dest_rol = "Administrador"
+        if datos.organizacion_id is not None and str(datos.organizacion_id).strip() not in ("", "0", "all", "todas", "null", "None"):
+            try:
+                org_id_val = int(datos.organizacion_id)
+                org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
+                if not org_row:
+                    raise HTTPException(status_code=404, detail="Institución destinataria no encontrada.")
+                org_nombre = org_row["nombre"]
+            except HTTPException:
+                raise
+            except Exception:
+                org_id_val = None
+    elif rol_req == "Administrador":
+        org_id_val = rem_org_id or (int(datos.organizacion_id) if datos.organizacion_id else None)
+        if not org_id_val:
+            raise HTTPException(status_code=400, detail="No se identificó la institución del administrador.")
+        org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
+        org_nombre = org_row["nombre"] if org_row else f"Institución #{org_id_val}"
+        dest_req = (datos.destinatario_rol or "Todos").strip()
+        dest_rol = dest_req if dest_req in ("Mentor", "Aprendiz", "Todos") else "Todos"
+    elif rol_req == "Mentor":
+        org_id_val = rem_org_id or (int(datos.organizacion_id) if datos.organizacion_id else None)
+        org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True) if org_id_val else None
+        org_nombre = (org_row["nombre"] if org_row else "Mi Institución") + " · Mi Grupo"
+        dest_rol = "Aprendiz"
+        mentor_emisor_id = datos.remitente_id or datos.mentor_id
 
     ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     fecha_ev = (datos.fecha_evento or "").strip() or None
@@ -2177,9 +2210,10 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
         """INSERT INTO comunicados_institucionales (
                titulo, mensaje, fecha_evento, enlace_evento,
                organizacion_id, organizacion_nombre,
+               destinatario_rol, mentor_id, remitente_rol,
                remitente_id, remitente_nombre, remitente_correo, fecha_envio
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Super Administrador', ?, ?)""",
-        (titulo, mensaje, fecha_ev, enlace_ev, org_id_val, org_nombre, datos.remitente_id, correo_rem, ahora_str),
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (titulo, mensaje, fecha_ev, enlace_ev, org_id_val, org_nombre, dest_rol, mentor_emisor_id, rol_req, datos.remitente_id, rem_nombre, correo_rem, ahora_str),
         return_id=True,
         commit=True
     )
@@ -2190,53 +2224,113 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
     except Exception:
         pass
 
-    registrar_movimiento("SuperAdmin", "Comunicados", "Enviar_Comunicado", "EXITO", f"Comunicado '{titulo}' enviado a {org_nombre}")
+    registrar_movimiento(rol_req, "Comunicados", "Enviar_Comunicado", "EXITO", f"Comunicado '{titulo}' enviado a {dest_rol} ({org_nombre})")
     return {
         "status": "success",
-        "mensaje": f"✓ Comunicado '{titulo}' enviado con éxito a {org_nombre}.",
+        "mensaje": f"✓ Comunicado '{titulo}' enviado con éxito a {dest_rol} ({org_nombre}).",
         "id": com_id
     }
 
 
 @router.get("/api/comunicados/listar")
 def listar_comunicados_buzon(usuario_id: Optional[int] = None, rol: Optional[str] = None, organizacion_id: Optional[int] = None):
-    """Lista comunicados: SuperAdmin ve todos los enviados; Administrador Institucional ve los recibidos (solo lectura)."""
+    """Lista comunicados recibidos (solo lectura, sin respuesta) y enviados según la cadena jerárquica del rol."""
     rol_norm = (rol or "").strip()
+    u_info = db.execute_query("SELECT id, rol, organizacion_id, mentor_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True) if usuario_id else None
+    if u_info:
+        if not organizacion_id:
+            organizacion_id = u_info.get("organizacion_id")
+        if not rol_norm:
+            rol_norm = str(u_info.get("rol") or "").strip()
+    mentor_asignado_id = u_info.get("mentor_id") if u_info else None
+
     if rol_norm == "Super Administrador":
-        rows = db.execute_query(
+        enviados = db.execute_query(
             """SELECT c.*,
                       (SELECT COUNT(*) FROM comunicados_leidos l WHERE l.comunicado_id = c.id) as total_lecturas
                FROM comunicados_institucionales c
+               WHERE COALESCE(c.remitente_rol, 'Super Administrador') = 'Super Administrador'
                ORDER BY c.id DESC""",
             fetchall=True
         ) or []
-        return {"status": "success", "data": rows, "no_leidos": 0, "solo_lectura": False}
+        return {"status": "success", "data": enviados, "recibidos": [], "enviados": enviados, "no_leidos": 0, "puede_enviar": True, "solo_lectura": False}
 
     if rol_norm == "Administrador":
-        if not organizacion_id and usuario_id:
-            u = db.execute_query("SELECT organizacion_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
-            if u:
-                organizacion_id = u.get("organizacion_id")
-        rows = db.execute_query(
+        recibidos = db.execute_query(
             """SELECT c.*,
                       CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END as leido,
                       l.fecha_lectura
                FROM comunicados_institucionales c
                LEFT JOIN comunicados_leidos l ON l.comunicado_id = c.id AND l.usuario_id = ?
-               WHERE c.organizacion_id IS NULL OR c.organizacion_id = ?
+               WHERE COALESCE(c.destinatario_rol, 'Administrador') = 'Administrador'
+                 AND (c.organizacion_id IS NULL OR c.organizacion_id = ?)
                ORDER BY c.id DESC""",
             (usuario_id or 0, organizacion_id or 0),
             fetchall=True
         ) or []
-        no_leidos = sum(1 for r in rows if not r.get("leido"))
-        return {"status": "success", "data": rows, "no_leidos": no_leidos, "solo_lectura": True}
+        enviados = db.execute_query(
+            """SELECT c.*,
+                      (SELECT COUNT(*) FROM comunicados_leidos l WHERE l.comunicado_id = c.id) as total_lecturas
+               FROM comunicados_institucionales c
+               WHERE c.remitente_rol = 'Administrador' AND c.organizacion_id = ?
+               ORDER BY c.id DESC""",
+            (organizacion_id or 0,),
+            fetchall=True
+        ) or []
+        no_leidos = sum(1 for r in recibidos if not r.get("leido"))
+        return {"status": "success", "data": recibidos, "recibidos": recibidos, "enviados": enviados, "no_leidos": no_leidos, "puede_enviar": True, "solo_lectura": False}
 
-    return {"status": "success", "data": [], "no_leidos": 0, "solo_lectura": True}
+    if rol_norm == "Mentor":
+        recibidos = db.execute_query(
+            """SELECT c.*,
+                      CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END as leido,
+                      l.fecha_lectura
+               FROM comunicados_institucionales c
+               LEFT JOIN comunicados_leidos l ON l.comunicado_id = c.id AND l.usuario_id = ?
+               WHERE c.organizacion_id = ?
+                 AND c.remitente_rol = 'Administrador'
+                 AND c.destinatario_rol IN ('Mentor', 'Todos')
+               ORDER BY c.id DESC""",
+            (usuario_id or 0, organizacion_id or 0),
+            fetchall=True
+        ) or []
+        enviados = db.execute_query(
+            """SELECT c.*,
+                      (SELECT COUNT(*) FROM comunicados_leidos l WHERE l.comunicado_id = c.id) as total_lecturas
+               FROM comunicados_institucionales c
+               WHERE c.remitente_rol = 'Mentor' AND (c.remitente_id = ? OR c.mentor_id = ?)
+               ORDER BY c.id DESC""",
+            (usuario_id or 0, usuario_id or 0),
+            fetchall=True
+        ) or []
+        no_leidos = sum(1 for r in recibidos if not r.get("leido"))
+        return {"status": "success", "data": recibidos, "recibidos": recibidos, "enviados": enviados, "no_leidos": no_leidos, "puede_enviar": True, "solo_lectura": False}
+
+    if rol_norm in ("Aprendiz", "Estudiante"):
+        recibidos = db.execute_query(
+            """SELECT c.*,
+                      CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END as leido,
+                      l.fecha_lectura
+               FROM comunicados_institucionales c
+               LEFT JOIN comunicados_leidos l ON l.comunicado_id = c.id AND l.usuario_id = ?
+               WHERE c.organizacion_id = ?
+                 AND (
+                     (c.remitente_rol = 'Administrador' AND c.destinatario_rol IN ('Aprendiz', 'Todos'))
+                     OR (c.remitente_rol = 'Mentor' AND c.destinatario_rol = 'Aprendiz' AND c.mentor_id = ?)
+                 )
+               ORDER BY c.id DESC""",
+            (usuario_id or 0, organizacion_id or 0, mentor_asignado_id or -1),
+            fetchall=True
+        ) or []
+        no_leidos = sum(1 for r in recibidos if not r.get("leido"))
+        return {"status": "success", "data": recibidos, "recibidos": recibidos, "enviados": [], "no_leidos": no_leidos, "puede_enviar": False, "solo_lectura": True}
+
+    return {"status": "success", "data": [], "recibidos": [], "enviados": [], "no_leidos": 0, "puede_enviar": False, "solo_lectura": True}
 
 
 @router.post("/api/comunicados/{comunicado_id}/marcar-leido")
 def marcar_comunicado_leido(comunicado_id: int, datos: MarcarComunicadoLeidoReq):
-    """Marca un comunicado oficial como leído por un Administrador Institucional."""
+    """Marca un comunicado oficial como leído por el usuario destinatario."""
     existe = db.execute_query(
         "SELECT id FROM comunicados_leidos WHERE comunicado_id = ? AND usuario_id = ?",
         (comunicado_id, datos.usuario_id),
@@ -2258,26 +2352,17 @@ def marcar_comunicado_leido(comunicado_id: int, datos: MarcarComunicadoLeidoReq)
 
 @router.post("/api/comunicados/marcar-todos-leidos")
 def marcar_todos_comunicados_leidos(datos: MarcarComunicadoLeidoReq):
-    """Marca todos los comunicados visibles para un Administrador Institucional como leídos."""
-    org_id = datos.organizacion_id
-    if not org_id:
-        u = db.execute_query("SELECT organizacion_id FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
-        if u:
-            org_id = u.get("organizacion_id")
-    pendientes = db.execute_query(
-        """SELECT c.id FROM comunicados_institucionales c
-           WHERE (c.organizacion_id IS NULL OR c.organizacion_id = ?)
-             AND NOT EXISTS (
-                 SELECT 1 FROM comunicados_leidos l WHERE l.comunicado_id = c.id AND l.usuario_id = ?
-             )""",
-        (org_id or 0, datos.usuario_id),
-        fetchall=True
-    ) or []
+    """Marca todos los comunicados recibidos por el usuario como leídos."""
+    u = db.execute_query("SELECT id, rol, organizacion_id, mentor_id FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True) or {}
+    rol_u = (datos.rol or u.get("rol") or "Administrador").strip()
+    org_id = datos.organizacion_id or u.get("organizacion_id") or 0
+    lista_actual = listar_comunicados_buzon(usuario_id=datos.usuario_id, rol=rol_u, organizacion_id=org_id)
+    pendientes = [c["id"] for c in (lista_actual.get("recibidos") or []) if not c.get("leido")]
     ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    for p in pendientes:
+    for cid in pendientes:
         db.execute_query(
             "INSERT INTO comunicados_leidos (comunicado_id, usuario_id, fecha_lectura) VALUES (?, ?, ?)",
-            (p["id"], datos.usuario_id, ahora_str),
+            (cid, datos.usuario_id, ahora_str),
             commit=True
         )
     if pendientes:

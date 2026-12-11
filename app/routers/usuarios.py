@@ -380,9 +380,18 @@ def actualizar_usuario(usuario_id: int, datos: ActualizarUsuarioRequest):
         if m_row:
             mentor_id_final = m_row["id"]
 
+    # Si un Mentor cambia a otro rol (ej. Aprendiz o Administrador), sus antiguos aprendices pasan a "Sin Mentor Asignado"
+    aprendices_desvinculados = 0
+    if rol_actual_upper == "MENTOR" and rol_nuevo.upper() != "MENTOR":
+        antiguos = db.execute_query("SELECT id FROM usuarios WHERE mentor_id = ?", (usuario_id,), fetchall=True) or []
+        aprendices_desvinculados = len(antiguos)
+        if aprendices_desvinculados > 0:
+            db.execute_query("UPDATE usuarios SET mentor_id = NULL WHERE mentor_id = ?", (usuario_id,), commit=True)
+
     db.execute_query("""
         UPDATE usuarios
-        SET nombre = ?, correo = ?, rol = ?, organizacion_id = ?, mentor_id = ?
+        SET nombre = ?, correo = ?, rol = ?, organizacion_id = ?, mentor_id = ?,
+            session_version = COALESCE(session_version, 1) + 1
         WHERE id = ?
     """, (nombre_nuevo, correo_nuevo, rol_nuevo, org_id_final, mentor_id_final, usuario_id), commit=True)
 
@@ -2829,4 +2838,187 @@ def descargar_respaldo_consolidado_mensual(respaldo_id: int):
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'}
     )
+
+
+# =====================================================================
+# COMPARATIVA ANÓNIMA/AGREGADA ENTRE MENTORES DE LA MISMA INSTITUCIÓN
+# =====================================================================
+@router.get("/api/mentor/{mentor_id}/comparativa-institucional")
+def obtener_comparativa_mentores_institucion(mentor_id: int):
+    """Métricas agregadas de rendimiento de cada grupo de mentor dentro de la misma institución (sin exponer datos individuales de otros mentores)."""
+    m_actual = db.execute_query(
+        "SELECT id, nombre, organizacion_id FROM usuarios WHERE id = ?",
+        (mentor_id,),
+        fetchone=True
+    )
+    if not m_actual:
+        raise HTTPException(status_code=404, detail="Mentor no encontrado.")
+
+    org_id = m_actual.get("organizacion_id")
+    if not org_id:
+        return {"status": "success", "comparativa": [], "mi_posicion": 1, "total_mentores": 1}
+
+    mentores_org = db.execute_query(
+        "SELECT id, nombre FROM usuarios WHERE organizacion_id = ? AND rol = 'Mentor' ORDER BY id ASC",
+        (org_id,),
+        fetchall=True
+    ) or []
+
+    comparativa = []
+    contador_colega = 0
+    for m in mentores_org:
+        mid = m["id"]
+        es_yo = (int(mid) == int(mentor_id))
+        if not es_yo:
+            contador_colega += 1
+        aprs = db.execute_query(
+            "SELECT id FROM usuarios WHERE organizacion_id = ? AND mentor_id = ? AND rol = 'Aprendiz'",
+            (org_id, mid),
+            fetchall=True
+        ) or []
+        apr_ids = [a["id"] for a in aprs]
+        total_apr = len(apr_ids)
+        avance_prom = 0.0
+        quizzes_prom = 0.0
+        tasa_aprob = 0.0
+        if total_apr > 0:
+            ph = ",".join("?" for _ in apr_ids)
+            row_av = db.execute_query(
+                f"SELECT ROUND(AVG(porcentaje_avance), 1) as av FROM progreso_cursos WHERE usuario_id IN ({ph})",
+                tuple(apr_ids),
+                fetchone=True
+            ) or {}
+            avance_prom = float(row_av.get("av") or 0.0)
+            row_qz = db.execute_query(
+                f"SELECT ROUND(AVG(calificacion), 1) as qz, SUM(CASE WHEN aprobado = 1 THEN 1 ELSE 0 END) as apr_ok, COUNT(*) as tot_qz FROM progreso_quizzes WHERE aprendiz_id IN ({ph})",
+                tuple(apr_ids),
+                fetchone=True
+            ) or {}
+            quizzes_prom = float(row_qz.get("qz") or 0.0)
+            tot_qz = int(row_qz.get("tot_qz") or 0)
+            apr_ok = int(row_qz.get("apr_ok") or 0)
+            tasa_aprob = round((apr_ok / tot_qz) * 100.0, 1) if tot_qz > 0 else 0.0
+
+        indice_compuesto = round((avance_prom * 0.6) + (quizzes_prom * 0.4), 1)
+        comparativa.append({
+            "grupo_codigo": "Mi Grupo" if es_yo else f"Grupo Colega #{contador_colega}",
+            "es_mi_grupo": es_yo,
+            "total_aprendices": total_apr,
+            "avance_cursos_promedio": avance_prom,
+            "promedio_quizzes": quizzes_prom,
+            "tasa_aprobacion": tasa_aprob,
+            "indice_rendimiento": indice_compuesto
+        })
+
+    comparativa.sort(key=lambda x: (x["indice_rendimiento"], x["avance_cursos_promedio"]), reverse=True)
+    mi_posicion = 1
+    for idx_c, item in enumerate(comparativa, start=1):
+        item["posicion"] = idx_c
+        if item["es_mi_grupo"]:
+            mi_posicion = idx_c
+
+    return {
+        "status": "success",
+        "comparativa": comparativa,
+        "mi_posicion": mi_posicion,
+        "total_mentores": len(comparativa)
+    }
+
+
+# =====================================================================
+# CAMBIO DINÁMICO DE ROL (1 CLIC Y EN LOTE) CON DESVINCULACIÓN AUTOMÁTICA
+# =====================================================================
+def _aplicar_cambio_rol_usuario(usuario_id: int, rol_nuevo: str, solicitante_rol: str, solicitante_org_id: Optional[int] = None):
+    sol_norm = (solicitante_rol or "").strip().lower()
+    if sol_norm not in ("super administrador", "administrador"):
+        raise HTTPException(status_code=403, detail="Solo el Superadministrador o el Administrador Institucional pueden cambiar roles.")
+
+    rol_norm_map = {
+        "administrador": "Administrador",
+        "mentor": "Mentor",
+        "aprendiz": "Aprendiz",
+    }
+    rol_dest = rol_norm_map.get((rol_nuevo or "").strip().lower())
+    if not rol_dest:
+        raise HTTPException(status_code=400, detail="Rol destino inválido. Usa: Administrador, Mentor o Aprendiz.")
+
+    u = db.execute_query("SELECT id, nombre, correo, rol, organizacion_id, mentor_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    rol_actual = str(u.get("rol") or "").strip()
+    if "super" in rol_actual.lower() or "bodega" in rol_actual.lower() or "auditor" in rol_actual.lower():
+        raise HTTPException(status_code=403, detail="No está permitido modificar el rol de cuentas globales o legales desde este módulo.")
+
+    if sol_norm == "administrador" and solicitante_org_id and int(u.get("organizacion_id") or 0) != int(solicitante_org_id):
+        raise HTTPException(status_code=403, detail="Solo puedes modificar roles de integrantes de tu propia institución.")
+
+    aprendices_liberados = 0
+    if rol_actual.lower() == "mentor" and rol_dest != "Mentor":
+        antiguos = db.execute_query("SELECT id FROM usuarios WHERE mentor_id = ?", (usuario_id,), fetchall=True) or []
+        aprendices_liberados = len(antiguos)
+        if aprendices_liberados > 0:
+            db.execute_query("UPDATE usuarios SET mentor_id = NULL WHERE mentor_id = ?", (usuario_id,), commit=True)
+
+    nuevo_mentor_id = u.get("mentor_id") if rol_dest == "Aprendiz" else None
+    db.execute_query(
+        """UPDATE usuarios
+           SET rol = ?, mentor_id = ?, session_version = COALESCE(session_version, 1) + 1
+           WHERE id = ?""",
+        (rol_dest, nuevo_mentor_id, usuario_id),
+        commit=True
+    )
+    try:
+        db.execute_query(
+            "UPDATE historial_nuevos_integrantes SET rol = ? WHERE usuario_id = ? OR LOWER(TRIM(correo)) = ?",
+            (rol_dest, usuario_id, str(u.get("correo") or "").strip().lower()),
+            commit=True
+        )
+    except Exception:
+        pass
+    return {"usuario_id": usuario_id, "nombre": u["nombre"], "rol_anterior": rol_actual, "rol_nuevo": rol_dest, "aprendices_sin_mentor": aprendices_liberados}
+
+
+@router.post("/api/usuarios/{usuario_id}/cambiar-rol")
+def cambiar_rol_usuario_rapido(usuario_id: int, datos: CambiarRolRapidoReq):
+    """Cambia en 1 clic el rol de un integrante; si un Mentor pasa a Aprendiz/Admin, sus antiguos aprendices pasan a 'Sin Mentor Asignado'."""
+    res = _aplicar_cambio_rol_usuario(usuario_id, datos.rol, datos.solicitante_rol or "", datos.solicitante_org_id)
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        cache_metricas_invalidar()
+        replicador_azure.sincronizar_inmediato(["usuarios", "historial_nuevos_integrantes"])
+    except Exception:
+        pass
+    extra_msg = f" ({res['aprendices_sin_mentor']} aprendiz(ces) pasaron a 'Sin Mentor Asignado')" if res["aprendices_sin_mentor"] > 0 else ""
+    registrar_movimiento(datos.solicitante_rol or "Admin", "Usuarios", "Cambiar_Rol_Dinamico", "EXITO", f"{res['nombre']}: {res['rol_anterior']} -> {res['rol_nuevo']}{extra_msg}")
+    return {
+        "status": "success",
+        "mensaje": f"✓ Rol de '{res['nombre']}' actualizado a {res['rol_nuevo']}{extra_msg}.",
+        **res
+    }
+
+
+@router.post("/api/usuarios/cambiar-rol-lote")
+def cambiar_rol_usuarios_lote(datos: CambiarRolLoteReq):
+    """Cambia en lote el rol de varios integrantes de una misma institución."""
+    if not datos.usuario_ids:
+        raise HTTPException(status_code=400, detail="Selecciona al menos un usuario.")
+    resultados = []
+    total_liberados = 0
+    for uid in datos.usuario_ids:
+        r = _aplicar_cambio_rol_usuario(uid, datos.rol, datos.solicitante_rol or "", datos.solicitante_org_id)
+        resultados.append(r)
+        total_liberados += r["aprendices_sin_mentor"]
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        cache_metricas_invalidar()
+        replicador_azure.sincronizar_inmediato(["usuarios", "historial_nuevos_integrantes"])
+    except Exception:
+        pass
+    return {
+        "status": "success",
+        "mensaje": f"✓ Se actualizaron {len(resultados)} integrante(s) al rol {datos.rol}." + (f" ({total_liberados} aprendices pasaron a 'Sin Mentor Asignado')." if total_liberados > 0 else ""),
+        "actualizados": len(resultados),
+        "aprendices_sin_mentor": total_liberados
+    }
 

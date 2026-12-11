@@ -1590,6 +1590,18 @@ class DatabaseManager:
                     UNIQUE(comunicado_id, usuario_id)
                 );
             """)
+            # Columnas adicionales para retroalimentación de quizzes, comunicados en cascada y versión de sesión por rol
+            for ddl_extra in (
+                "ALTER TABLE progreso_quizzes ADD COLUMN retroalimentacion_json TEXT NULL",
+                "ALTER TABLE comunicados_institucionales ADD COLUMN destinatario_rol TEXT DEFAULT 'Administrador'",
+                "ALTER TABLE comunicados_institucionales ADD COLUMN mentor_id INTEGER NULL",
+                "ALTER TABLE comunicados_institucionales ADD COLUMN remitente_rol TEXT DEFAULT 'Super Administrador'",
+                "ALTER TABLE usuarios ADD COLUMN session_version INTEGER DEFAULT 1",
+            ):
+                try:
+                    cursor.execute(ddl_extra)
+                except Exception:
+                    pass
             conn.commit()
         except Exception as e_com:
             print(f">> [MIGRACION COMUNICADOS/ENVIOS] Aviso: {e_com}")
@@ -4137,14 +4149,35 @@ class EnviarComunicadoReq(BaseModel):
     mensaje: str
     fecha_evento: Optional[str] = None
     enlace_evento: Optional[str] = None
-    organizacion_id: Optional[Any] = None             # None/0 = Todas las Instituciones
+    organizacion_id: Optional[Any] = None             # None/0 = Todas las Instituciones (solo SuperAdmin)
+    destinatario_rol: Optional[str] = None            # 'Administrador', 'Mentor', 'Aprendiz', 'Todos'
+    mentor_id: Optional[int] = None                   # ID del mentor emisor cuando Mentor -> Aprendices
     remitente_id: Optional[int] = None
     remitente_rol: Optional[str] = None
     remitente_correo: Optional[str] = None
 
 class MarcarComunicadoLeidoReq(BaseModel):
     usuario_id: int
+    rol: Optional[str] = None
     organizacion_id: Optional[int] = None
+    mentor_id: Optional[int] = None
+
+class GuardarRetroalimentacionQuizReq(BaseModel):
+    aprendiz_id: int
+    mentor_id: Optional[int] = None
+    retroalimentacion: Dict[str, str] = {}
+
+class CambiarRolRapidoReq(BaseModel):
+    rol: str
+    solicitante_rol: Optional[str] = None
+    solicitante_org_id: Optional[int] = None
+    mentor_id: Optional[int] = None
+
+class CambiarRolLoteReq(BaseModel):
+    usuario_ids: List[int]
+    rol: str
+    solicitante_rol: Optional[str] = None
+    solicitante_org_id: Optional[int] = None
 
 class ActualizarProgresoModulosReq(BaseModel):
     usuario_id: int

@@ -699,7 +699,9 @@ def validar_sesion(usuario_id: int = Query(...)):
         SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id, u.foto_perfil, u.tema_decorativo,
                u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                u.colores_personalizados, u.disenos_personalizados_json,
+               COALESCE(u.session_version, 1) as session_version,
                o.nombre as organizacion_nombre, o.logo_url as org_logo_url,
+               o.logo_light_url as org_logo_light_url, o.logo_dark_url as org_logo_dark_url,
                o.color_primario as org_color_primario, o.color_secundario as org_color_secundario,
                o.color_acento as org_color_acento, o.color_personalizado as org_color_personalizado
         FROM usuarios u

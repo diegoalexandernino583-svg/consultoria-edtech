@@ -94,7 +94,7 @@ def obtener_progreso_aprendiz(usuario_id: int):
         quizzes = db.execute_query("""
             SELECT q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion,
                    m.nombre as mentor_nombre,
-                   pq.calificacion, pq.aprobado, pq.fecha_completado
+                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
@@ -105,13 +105,13 @@ def obtener_progreso_aprendiz(usuario_id: int):
         quizzes = db.execute_query("""
             SELECT q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion,
                    m.nombre as mentor_nombre,
-                   pq.calificacion, pq.aprobado, pq.fecha_completado
+                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
-            WHERE q.activo = 1
+            WHERE q.organizacion_id = ? AND q.activo = 1
             ORDER BY q.id DESC
-        """, (usuario_id,), fetchall=True) or []
+        """, (usuario_id, org_id), fetchall=True) or []
 
     for q in quizzes:
         try:
@@ -120,6 +120,39 @@ def obtener_progreso_aprendiz(usuario_id: int):
         except Exception:
             q["preguntas"] = []
             q["total_preguntas"] = 0
+        try:
+            q["respuestas_aprendiz"] = json.loads(q.get("respuestas_json") or "{}") if q.get("respuestas_json") else None
+        except Exception:
+            q["respuestas_aprendiz"] = None
+        try:
+            q["retroalimentacion_mentor"] = json.loads(q.get("retroalimentacion_json") or "{}") if q.get("retroalimentacion_json") else {}
+        except Exception:
+            q["retroalimentacion_mentor"] = {}
+
+    # Compañeros del MISMO grupo (mismo mentor_id y misma organizacion_id) — SIN NOTAS DE QUIZZES (Privacidad estricta)
+    companeros_ranking = []
+    if mentor_id:
+        pares = db.execute_query("""
+            SELECT u2.id, u2.nombre, u2.correo, u2.foto_perfil,
+                   COALESCE((
+                       SELECT ROUND(AVG(p2.porcentaje_avance), 1)
+                       FROM progreso_cursos p2
+                       WHERE p2.usuario_id = u2.id
+                   ), 0.0) as porcentaje_avance
+            FROM usuarios u2
+            WHERE u2.organizacion_id = ? AND u2.mentor_id = ? AND u2.rol = 'Aprendiz'
+            ORDER BY porcentaje_avance DESC, u2.nombre ASC
+        """, (org_id, mentor_id), fetchall=True) or []
+        for idx_p, p_row in enumerate(pares, start=1):
+            companeros_ranking.append({
+                "posicion": idx_p,
+                "id": p_row["id"],
+                "nombre": p_row["nombre"],
+                "correo": p_row["correo"],
+                "foto_perfil": p_row.get("foto_perfil") or "",
+                "porcentaje_avance": float(p_row.get("porcentaje_avance") or 0.0),
+                "es_yo": int(p_row["id"]) == int(usuario_id)
+            })
 
     return {
         "status": "success",
@@ -127,7 +160,8 @@ def obtener_progreso_aprendiz(usuario_id: int):
         "usuario": u,
         "estudiante": u,
         "cursos": cursos,
-        "quizzes": quizzes
+        "quizzes": quizzes,
+        "companeros_ranking": companeros_ranking
     }
 
 
@@ -261,6 +295,105 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
         "aciertos": aciertos,
         "total_preguntas": total,
         "mensaje": f"¡Evaluación completada! Nota: {calificacion}% ({aciertos}/{total} aciertos)."
+    }
+
+
+@router.get("/api/quizzes/{quiz_id}/entregas")
+def obtener_entregas_quiz_mentor(quiz_id: int, mentor_id: Optional[int] = None):
+    """Retorna el quiz, sus preguntas y las entregas de los aprendices con respuestas y retroalimentación por pregunta."""
+    q = db.execute_query(
+        "SELECT id, mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json FROM quizzes_evaluaciones WHERE id = ?",
+        (quiz_id,),
+        fetchone=True
+    )
+    if not q:
+        raise HTTPException(status_code=404, detail="Quiz no encontrado.")
+
+    try:
+        preguntas = json.loads(q.get("preguntas_json") or "[]")
+    except Exception:
+        preguntas = []
+
+    params = [quiz_id]
+    filtro_mentor = ""
+    if mentor_id:
+        filtro_mentor = " AND u.mentor_id = ?"
+        params.append(mentor_id)
+
+    entregas_raw = db.execute_query(f"""
+        SELECT pq.id as progreso_id, pq.aprendiz_id, pq.calificacion, pq.aprobado,
+               pq.tiempo_segundos, pq.respuestas_json, pq.retroalimentacion_json, pq.fecha_completado,
+               u.nombre as aprendiz_nombre, u.correo as aprendiz_correo, u.foto_perfil as aprendiz_foto
+        FROM progreso_quizzes pq
+        JOIN usuarios u ON u.id = pq.aprendiz_id
+        WHERE pq.quiz_id = ? {filtro_mentor}
+        ORDER BY pq.fecha_completado DESC
+    """, tuple(params), fetchall=True) or []
+
+    entregas = []
+    for e in entregas_raw:
+        try:
+            resps = json.loads(e.get("respuestas_json") or "{}")
+        except Exception:
+            resps = {}
+        try:
+            retro = json.loads(e.get("retroalimentacion_json") or "{}") if e.get("retroalimentacion_json") else {}
+        except Exception:
+            retro = {}
+        entregas.append({
+            "progreso_id": e["progreso_id"],
+            "aprendiz_id": e["aprendiz_id"],
+            "aprendiz_nombre": e["aprendiz_nombre"],
+            "aprendiz_correo": e["aprendiz_correo"],
+            "aprendiz_foto": e.get("aprendiz_foto") or "",
+            "calificacion": float(e.get("calificacion") or 0.0),
+            "aprobado": bool(e.get("aprobado")),
+            "fecha_completado": e.get("fecha_completado") or "",
+            "respuestas": resps,
+            "retroalimentacion": retro
+        })
+
+    return {
+        "status": "success",
+        "quiz": {
+            "id": q["id"],
+            "titulo": q["titulo"],
+            "tipo": q.get("tipo") or "Quiz",
+            "descripcion": q.get("descripcion") or "",
+            "preguntas": preguntas
+        },
+        "entregas": entregas
+    }
+
+
+@router.post("/api/quizzes/{quiz_id}/retroalimentacion")
+def guardar_retroalimentacion_quiz(quiz_id: int, req: GuardarRetroalimentacionQuizReq):
+    """Permite al Mentor escribir retroalimentación personalizada debajo de cualquier pregunta de un aprendiz."""
+    pq = db.execute_query(
+        "SELECT id FROM progreso_quizzes WHERE quiz_id = ? AND aprendiz_id = ?",
+        (quiz_id, req.aprendiz_id),
+        fetchone=True
+    )
+    if not pq:
+        raise HTTPException(status_code=404, detail="No se encontró una entrega de este aprendiz para el quiz seleccionado.")
+
+    limpia = {str(k): str(v).strip() for k, v in (req.retroalimentacion or {}).items() if str(v).strip()}
+    retro_json = json.dumps(limpia, ensure_ascii=False)
+    db.execute_query(
+        "UPDATE progreso_quizzes SET retroalimentacion_json = ? WHERE id = ?",
+        (retro_json, pq["id"]),
+        commit=True
+    )
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato(["progreso_quizzes"])
+    except Exception:
+        pass
+    registrar_movimiento("Mentor", "Quizzes", "Guardar_Retroalimentacion", "EXITO", f"Feedback guardado para aprendiz #{req.aprendiz_id} en quiz #{quiz_id}")
+    return {
+        "status": "success",
+        "mensaje": "✓ Retroalimentación guardada y visible inmediatamente para el aprendiz.",
+        "retroalimentacion": limpia
     }
 
 
