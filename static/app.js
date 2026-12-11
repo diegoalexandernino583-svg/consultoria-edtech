@@ -4,67 +4,59 @@ function renderizarCuadroHonorTop5AlumnosAdmin(aprendices) {
   if (!container) return;
 
   if (!aprendices || aprendices.length === 0) {
-    container.innerHTML = `<div class="p-6 text-center text-indigo-300/70 col-span-full font-medium">No se encontraron alumnos para el Cuadro de Honor estudiantil.</div>`;
+    container.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No se encontraron aprendices para el Cuadro de Honor estudiantil.</div>`;
     return;
   }
 
-  const top5 = [...aprendices]
+  const top10 = [...aprendices]
     .sort((a, b) => ((b.promedio_avance || 0) - (a.promedio_avance || 0)) || ((b.total_minutos || 0) - (a.total_minutos || 0)) || ((b.racha_semanal || 0) - (a.racha_semanal || 0)))
-    .slice(0, 5);
+    .slice(0, 10);
 
-  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3', '#4', '#5'];
-  const gradientes = [
-    'from-amber-500/20 via-indigo-950/40 to-slate-900/50 border-amber-400/50',
-    'from-slate-300/20 via-indigo-950/40 to-slate-900/50 border-slate-300/50',
-    'from-orange-500/20 via-indigo-950/40 to-slate-900/50 border-orange-400/50',
-    'from-indigo-900/40 to-slate-900/50 border-indigo-700/40',
-    'from-indigo-900/40 to-slate-900/50 border-indigo-700/40'
-  ];
+  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3'];
 
-  container.innerHTML = top5.map((a, idx) => {
+  container.innerHTML = top10.map((a, idx) => {
     const puesto = idx + 1;
-    const medalla = medallas[idx];
-    const grad = gradientes[idx];
+    const medalla = puesto <= 3 ? medallas[idx] : `#${puesto}`;
     const avance = Math.round(a.promedio_avance || 0);
     const tiempo = a.total_minutos || 0;
     const racha = a.racha_semanal || 1;
     const mentor = a.mentor_nombre || 'Sin tutor';
 
     return `
-      <div class="rounded-2xl p-4 bg-gradient-to-b ${grad} border flex flex-col justify-between transition-all hover:scale-[1.02] shadow-sm">
+      <div class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-sky-400 dark:hover:border-[#0EA5E9] shadow-2xs">
         <div>
           <div class="flex items-center justify-between mb-3">
-            <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-white/10 text-white border border-white/20 shadow-2xs">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-sky-50 dark:bg-[#18181F] text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-[#27272A]">
               ${medalla}
             </span>
-            <span class="text-[10px] font-bold text-amber-300">🔥 ${racha} sem</span>
+            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">🔥 ${racha} sem</span>
           </div>
 
           <div class="flex items-center gap-3 mb-3">
-            ${a.foto_perfil 
-              ? `<img src="${a.foto_perfil}" class="w-10 h-10 rounded-xl object-cover border-2 border-indigo-300 shrink-0 shadow-sm">` 
-              : `<div class="w-10 h-10 rounded-xl bg-indigo-600/40 text-indigo-200 font-black text-xs flex items-center justify-center shrink-0 border border-indigo-400/40">${obtenerIniciales(a.nombre)}</div>`}
+            ${a.foto_perfil
+              ? `<img src="${a.foto_perfil}" class="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-[#27272A] shrink-0">`
+              : `<div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-[#18181F] text-sky-700 dark:text-sky-300 font-black text-xs flex items-center justify-center shrink-0 border border-sky-200 dark:border-[#27272A]">${obtenerIniciales(a.nombre)}</div>`}
             <div class="min-w-0">
-              <h5 class="font-extrabold text-white text-xs truncate" title="${escapeHtml(a.nombre)}">${escapeHtml(a.nombre)}</h5>
-              <p class="text-[10px] text-indigo-200/80 font-mono truncate" title="${escapeHtml(a.correo)}">${escapeHtml(a.correo)}</p>
+              <h5 class="font-extrabold text-[#0F172A] dark:text-white text-xs truncate" title="${escapeHtml(a.nombre)}">${escapeHtml(a.nombre)}</h5>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate" title="${escapeHtml(a.correo)}">${escapeHtml(a.correo)}</p>
             </div>
           </div>
         </div>
 
-        <div class="space-y-2 pt-2.5 border-t border-white/10 text-xs">
+        <div class="space-y-2 pt-2.5 border-t border-slate-100 dark:border-[#1E2028] text-xs">
           <div>
             <div class="flex justify-between text-[11px] font-bold mb-1">
-              <span class="text-indigo-200">Avance Total</span>
-              <span class="text-cyan-300 font-extrabold">${avance}%</span>
+              <span class="text-slate-500 dark:text-slate-400">Avance Total</span>
+              <span class="text-sky-700 dark:text-sky-400 font-extrabold">${avance}%</span>
             </div>
-            <div class="w-full bg-slate-900/60 rounded-full h-1.5 overflow-hidden">
-              <div class="bg-gradient-to-r from-cyan-400 to-indigo-400 h-1.5 rounded-full" style="width: ${avance}%"></div>
+            <div class="w-full bg-slate-100 dark:bg-[#18181F] rounded-full h-1.5 overflow-hidden">
+              <div class="bg-gradient-to-r from-sky-500 to-indigo-500 h-1.5 rounded-full" style="width: ${avance}%"></div>
             </div>
           </div>
 
-          <div class="flex items-center justify-between text-[10px] text-indigo-200/90 pt-1 font-semibold">
+          <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-1 font-semibold">
             <span>⏱️ ${tiempo} min</span>
-            <span class="truncate max-w-[100px]" title="Tutor: ${escapeHtml(mentor)}">🎓 ${escapeHtml(mentor)}</span>
+            <span class="truncate max-w-[100px]" title="Tutor: ${escapeHtml(mentor)}">${escapeHtml(mentor)}</span>
           </div>
         </div>
       </div>
@@ -1804,7 +1796,7 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
       </a>
     `;
   } else {
-    // ENTORNO 3: ADMINISTRADOR INSTITUCIONAL (5 secciones dedicadas)
+    // ENTORNO 3: ADMINISTRADOR INSTITUCIONAL (4 secciones limpias en Sidebar; Buzón vive en Navbar)
     linksHtml = `
       <div class="px-3 pt-1 pb-1">
         <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Gestión Institucional</span>
@@ -1821,13 +1813,9 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
         <i data-lucide="bar-chart-2" class="w-4 h-4 shrink-0 text-sky-400"></i>
         <span>Métricas Institucionales</span>
       </a>
-      <a id="nav-item-comunicados" onclick="abrirModalBuzonComunicados()" class="sidebar-link">
-        <i data-lucide="mail" class="w-4 h-4 shrink-0 text-cyan-300"></i>
-        <span>Buzón de Comunicados</span>
-      </a>
       <a id="nav-item-configuraciones" onclick="navegarVista('configuraciones')" class="sidebar-link">
         <i data-lucide="settings" class="w-4 h-4 shrink-0 text-slate-300"></i>
-        <span>Configuración Institucional (Doble Logo)</span>
+        <span>Configuración Institucional</span>
       </a>
     `;
   }
@@ -3398,6 +3386,32 @@ async function cargarJerarquia3Columnas(orgId = null) {
   }
   _abortControllerJerarquia = new AbortController();
   const signal = _abortControllerJerarquia.signal;
+
+  // Para Administrador Institucional: fijar su institución real y ocultar el desplegable "Todas las instituciones"
+  const esAdminInst = currentUser && currentUser.rol === 'Administrador';
+  const selOrgJer = document.getElementById('select-filtro-org-jerarquia');
+  const badgeOrgFijo = document.getElementById('badge-nombre-org-fijo-estructura');
+  const lblPaso1 = document.getElementById('lbl-paso1-estructura');
+
+  if (esAdminInst) {
+    orgId = orgId || currentUser.organizacion_id || adminConvenioData?.organizacion?.id || null;
+    if (selOrgJer) {
+      selOrgJer.classList.add('hidden');
+      if (orgId) selOrgJer.value = String(orgId);
+    }
+    const orgEncontrada = (allOrganizations || []).find(o => Number(o.id) === Number(orgId)) || adminConvenioData?.organizacion || null;
+    const nombreOrgReal = orgEncontrada?.nombre || currentUser.organizacion_nombre || 'Mi Institución';
+    if (lblPaso1) lblPaso1.innerText = 'Institución Activa';
+    if (badgeOrgFijo) {
+      badgeOrgFijo.innerHTML = `<i data-lucide="building-2" class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0"></i><span>${escapeHtml(nombreOrgReal)}</span>`;
+      badgeOrgFijo.classList.remove('hidden');
+    }
+    actualizarPreviewLogoEstructura(orgId);
+  } else {
+    if (selOrgJer) selOrgJer.classList.remove('hidden');
+    if (badgeOrgFijo) badgeOrgFijo.classList.add('hidden');
+    if (lblPaso1) lblPaso1.innerText = 'Paso 1 · Seleccionar Institución';
+  }
 
   // Limpiar estado previo en memoria inmediatamente para evitar contaminación cruzada entre instituciones
   allHierarchyData = { administradores: [], mentores: [], aprendices: [], totales: { administradores: 0, mentores: 0, aprendices: 0, total_general: 0 } };
@@ -5642,22 +5656,14 @@ function renderizarTablaAprendicesAdmin() {
         <td class="py-3 text-slate-600 font-medium">${a.total_minutos || 0} min</td>
         <td class="py-3 text-right">
           <div class="flex items-center justify-end gap-1.5 flex-wrap">
-            <select onchange="cambiarCargoUsuarioTiempoReal(${a.id}, this.value)" class="px-2 py-1 rounded-lg border border-cyan-300 bg-cyan-50/70 text-[#0a192f] text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500" title="Cambiar cargo en tiempo real">
+            <select onchange="cambiarCargoUsuarioTiempoReal(${a.id}, this.value)" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#121216] text-[#0F172A] dark:text-white text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500" title="Cambiar cargo en tiempo real">
               <option value="Administrador">🛡️ Administrador</option>
               <option value="Mentor">🎓 Mentor</option>
               <option value="Aprendiz" selected>📘 Aprendiz</option>
             </select>
-            <button onclick="abrirDetalleProgresoAprendiz(${a.id})" class="px-2 py-1 rounded-lg bg-[#091b2c] hover:bg-[#0f273f] text-cyan-300 hover:text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-2xs" title="Ver auditoría académica completa">
-              <i data-lucide="eye" class="w-3 h-3 text-cyan-400"></i>
-              <span>Auditoría</span>
-            </button>
-            <button onclick="abrirModalEditarUsuario(${a.id}, '${escapeHtml(a.nombre)}', '${a.correo}', 'Aprendiz', ${a.organizacion_id || (adminConvenioData?.organizacion?.id || 13)}, ${a.mentor_id || 'null'})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1 transition-colors border border-amber-200" title="Editar datos del estudiante">
-              <i data-lucide="edit-3" class="w-3 h-3 text-amber-600"></i>
-              <span>Editar</span>
-            </button>
-            <button onclick="abrirModalEliminarUsuario(${a.id}, '${escapeHtml(a.nombre)}', '${a.correo}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors border border-rose-200" title="Eliminar estudiante con respaldo en papelera">
-              <i data-lucide="trash-2" class="w-3 h-3 text-rose-600"></i>
-              <span>Eliminar</span>
+            <button onclick="abrirDetalleProgresoAprendiz(${a.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer" title="Ver avances académicos del estudiante">
+              <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+              <span>Avances</span>
             </button>
           </div>
         </td>
@@ -5765,65 +5771,57 @@ function renderizarCuadroHonorTop5MentoresAdmin(mentores) {
   if (!container) return;
 
   if (!mentores || mentores.length === 0) {
-    container.innerHTML = `<div class="p-6 text-center text-purple-300/70 col-span-full font-medium">No se encontraron mentores para el Cuadro de Honor docente.</div>`;
+    container.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No se encontraron mentores para el Cuadro de Honor docente.</div>`;
     return;
   }
 
-  const top5 = [...mentores]
+  const top10 = [...mentores]
     .sort((a, b) => ((b.promedio_formacion_pct || 0) - (a.promedio_formacion_pct || 0)) || ((b.cursos_completados || 0) - (a.cursos_completados || 0)) || ((b.aprendices_a_cargo || 0) - (a.aprendices_a_cargo || 0)))
-    .slice(0, 5);
+    .slice(0, 10);
 
-  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3', '#4', '#5'];
-  const gradientes = [
-    'from-amber-500/20 via-amber-900/30 to-slate-900/40 border-amber-400/50',
-    'from-slate-400/20 via-slate-700/30 to-slate-900/40 border-slate-300/50',
-    'from-orange-500/20 via-orange-900/30 to-slate-900/40 border-orange-400/50',
-    'from-purple-900/40 to-slate-900/40 border-purple-700/40',
-    'from-purple-900/40 to-slate-900/40 border-purple-700/40'
-  ];
+  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3'];
 
-  container.innerHTML = top5.map((m, idx) => {
+  container.innerHTML = top10.map((m, idx) => {
     const puesto = idx + 1;
-    const medalla = medallas[idx];
-    const grad = gradientes[idx];
+    const medalla = puesto <= 3 ? medallas[idx] : `#${puesto}`;
     const pct = Math.round(m.promedio_formacion_pct || 0);
     const alumnos = m.aprendices_a_cargo || 0;
     const cursos = m.cursos_completados || 0;
     const racha = m.racha || 3;
 
     return `
-      <div class="rounded-2xl p-4 bg-gradient-to-b ${grad} border flex flex-col justify-between transition-all hover:scale-[1.02] shadow-sm">
+      <div class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-purple-400 dark:hover:border-[#8B5CF6] shadow-2xs">
         <div>
           <div class="flex items-center justify-between mb-3">
-            <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-white/10 text-white border border-white/20 shadow-2xs">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A]">
               ${medalla}
             </span>
-            <span class="text-[10px] font-bold text-amber-300">🔥 ${racha} sem</span>
+            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">🔥 ${racha} sem</span>
           </div>
 
           <div class="flex items-center gap-3 mb-3">
-            ${m.foto_perfil 
-              ? `<img src="${m.foto_perfil}" class="w-10 h-10 rounded-xl object-cover border-2 border-purple-300 shrink-0 shadow-sm">` 
-              : `<div class="w-10 h-10 rounded-xl bg-purple-600/40 text-purple-200 font-black text-xs flex items-center justify-center shrink-0 border border-purple-400/40">${obtenerIniciales(m.nombre)}</div>`}
+            ${m.foto_perfil
+              ? `<img src="${m.foto_perfil}" class="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-[#27272A] shrink-0">`
+              : `<div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 font-black text-xs flex items-center justify-center shrink-0 border border-purple-200 dark:border-[#27272A]">${obtenerIniciales(m.nombre)}</div>`}
             <div class="min-w-0">
-              <h5 class="font-extrabold text-white text-xs truncate" title="${escapeHtml(m.nombre)}">${escapeHtml(m.nombre)}</h5>
-              <p class="text-[10px] text-purple-200/80 font-mono truncate" title="${escapeHtml(m.correo)}">${escapeHtml(m.correo)}</p>
+              <h5 class="font-extrabold text-[#0F172A] dark:text-white text-xs truncate" title="${escapeHtml(m.nombre)}">${escapeHtml(m.nombre)}</h5>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate" title="${escapeHtml(m.correo)}">${escapeHtml(m.correo)}</p>
             </div>
           </div>
         </div>
 
-        <div class="space-y-2 pt-2.5 border-t border-white/10 text-xs">
+        <div class="space-y-2 pt-2.5 border-t border-slate-100 dark:border-[#1E2028] text-xs">
           <div>
             <div class="flex justify-between text-[11px] font-bold mb-1">
-              <span class="text-purple-200">Formación</span>
-              <span class="text-emerald-300 font-extrabold">${pct}%</span>
+              <span class="text-slate-500 dark:text-slate-400">Formación</span>
+              <span class="text-purple-700 dark:text-purple-300 font-extrabold">${pct}%</span>
             </div>
-            <div class="w-full bg-slate-900/60 rounded-full h-1.5 overflow-hidden">
-              <div class="bg-gradient-to-r from-emerald-400 to-teal-400 h-1.5 rounded-full" style="width: ${pct}%"></div>
+            <div class="w-full bg-slate-100 dark:bg-[#18181F] rounded-full h-1.5 overflow-hidden">
+              <div class="bg-gradient-to-r from-purple-500 to-sky-500 h-1.5 rounded-full" style="width: ${pct}%"></div>
             </div>
           </div>
 
-          <div class="flex items-center justify-between text-[10px] text-purple-200/90 pt-1 font-semibold">
+          <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-1 font-semibold">
             <span>👥 ${alumnos} alumnos</span>
             <span>📚 ${cursos} cursos</span>
           </div>
@@ -6185,6 +6183,17 @@ function descargarInformeExcelMentor() {
 // Subtabs y Gestión de Formación de Mentores para Administradores Institucionales
 let adminMentoresFormacionData = null;
 
+function toggleAcordeonAdmin(idCuerpo, idIcono) {
+  const cuerpo = document.getElementById(idCuerpo);
+  const icono = document.getElementById(idIcono);
+  if (!cuerpo) return;
+  const ahoraOculto = cuerpo.classList.toggle('hidden');
+  if (icono) {
+    icono.style.transform = ahoraOculto ? 'rotate(0deg)' : 'rotate(180deg)';
+  }
+  refrescarIconos();
+}
+
 function cambiarSubTabAdminConvenio(tab) {
   const btnApr = document.getElementById('btn-subtab-admin-aprendices');
   const btnMen = document.getElementById('btn-subtab-admin-mentores');
@@ -6193,17 +6202,13 @@ function cambiarSubTabAdminConvenio(tab) {
   if (!secApr || !secMen) return;
 
   if (tab === 'aprendices') {
-    btnApr?.classList.remove('bg-slate-100', 'text-slate-700');
-    btnApr?.classList.add('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnMen?.classList.remove('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnMen?.classList.add('bg-slate-100', 'text-slate-700');
+    btnApr?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    btnMen?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
     secApr.classList.remove('hidden');
     secMen.classList.add('hidden');
   } else {
-    btnMen?.classList.remove('bg-slate-100', 'text-slate-700');
-    btnMen?.classList.add('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnApr?.classList.remove('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnApr?.classList.add('bg-slate-100', 'text-slate-700');
+    btnMen?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    btnApr?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
     secApr.classList.add('hidden');
     secMen.classList.remove('hidden');
     cargarMentoresRendimientoAdmin();
@@ -6325,17 +6330,9 @@ async function cargarMentoresRendimientoAdmin() {
             </td>
             <td class="py-3 text-right">
               <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                <button onclick="abrirModalDetalleMentorAdmin(${m.id})" class="px-2.5 py-1.5 rounded-xl bg-[#091b2c] hover:bg-[#0f273f] text-cyan-300 hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-colors shadow-2xs" title="Ver formación, cursos y alumnos del mentor">
-                  <i data-lucide="eye" class="w-3.5 h-3.5 text-cyan-400"></i>
+                <button onclick="abrirModalDetalleMentorAdmin(${m.id})" class="btn-admin-blanco px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all cursor-pointer" title="Ver formación, cursos y alumnos del mentor">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                   <span>Ver Cursos</span>
-                </button>
-                <button onclick="abrirModalEditarUsuario(${m.id}, '${escapeHtml(m.nombre)}', '${m.correo}', 'Mentor', ${m.organizacion_id || (adminConvenioData?.organizacion?.id || 'null')}, null)" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold inline-flex items-center gap-1 transition-colors border border-amber-200" title="Editar mentor">
-                  <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-600"></i>
-                  <span>Editar</span>
-                </button>
-                <button onclick="abrirModalEliminarUsuario(${m.id}, '${escapeHtml(m.nombre)}', '${m.correo}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold inline-flex items-center gap-1 transition-colors border border-rose-200" title="Eliminar mentor con respaldo en papelera">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-600"></i>
-                  <span>Eliminar</span>
                 </button>
               </div>
             </td>
@@ -9887,13 +9884,21 @@ let organizacionGruposId = null;
 
 async function abrirModalOrganizarGrupos(orgId = null, mentorIdFoco = null) {
   const selectOrg = document.getElementById('select-org-grupos');
+  const badgeOrgFija = document.getElementById('badge-org-fija-grupos');
+  const badgeRolGrupos = document.getElementById('badge-rol-modal-grupos');
   if (!selectOrg) return;
 
+  const esAdminInst = currentUser && currentUser.rol === 'Administrador';
+  if (badgeRolGrupos) {
+    badgeRolGrupos.innerText = esAdminInst ? 'Administrador' : (currentUser?.rol || 'SuperAdmin');
+  }
+
+  let orgs = [];
   // Cargar lista de organizaciones en el select
   try {
     const res = await fetch(`${API_BASE}/api/organizaciones/listar`);
     const raw = await res.json();
-    const orgs = Array.isArray(raw) ? raw : (raw.data || []);
+    orgs = Array.isArray(raw) ? raw : (raw.data || []);
     if (orgs && orgs.length > 0) {
       selectOrg.innerHTML = orgs.map(o => `
         <option value="${o.id}">${escapeHtml(o.nombre)} (${o.tipo_organizacion})</option>
@@ -9904,19 +9909,32 @@ async function abrirModalOrganizarGrupos(orgId = null, mentorIdFoco = null) {
   }
 
   // Determinar organización inicial
-  if (orgId) {
-    organizacionGruposId = parseInt(orgId);
-    selectOrg.value = String(orgId);
+  if (esAdminInst) {
+    organizacionGruposId = parseInt(orgId || currentUser.organizacion_id || adminConvenioData?.organizacion?.id || 0, 10) || null;
+    if (organizacionGruposId) selectOrg.value = String(organizacionGruposId);
+    selectOrg.classList.add('hidden');
+    if (badgeOrgFija) {
+      const orgObj = orgs.find(o => Number(o.id) === Number(organizacionGruposId)) || adminConvenioData?.organizacion;
+      badgeOrgFija.innerText = orgObj?.nombre || currentUser.organizacion_nombre || 'Mi Institución';
+      badgeOrgFija.classList.remove('hidden');
+    }
   } else {
-    const filtroVal = document.getElementById('select-filtro-org-jerarquia')?.value;
-    if (filtroVal) {
-      organizacionGruposId = parseInt(filtroVal);
-      selectOrg.value = String(filtroVal);
-    } else if (selectOrg.value) {
-      organizacionGruposId = parseInt(selectOrg.value);
-    } else if (currentUser?.organizacion_id) {
-      organizacionGruposId = currentUser.organizacion_id;
-      selectOrg.value = String(currentUser.organizacion_id);
+    selectOrg.classList.remove('hidden');
+    if (badgeOrgFija) badgeOrgFija.classList.add('hidden');
+    if (orgId) {
+      organizacionGruposId = parseInt(orgId);
+      selectOrg.value = String(orgId);
+    } else {
+      const filtroVal = document.getElementById('select-filtro-org-jerarquia')?.value;
+      if (filtroVal) {
+        organizacionGruposId = parseInt(filtroVal);
+        selectOrg.value = String(filtroVal);
+      } else if (selectOrg.value) {
+        organizacionGruposId = parseInt(selectOrg.value);
+      } else if (currentUser?.organizacion_id) {
+        organizacionGruposId = currentUser.organizacion_id;
+        selectOrg.value = String(currentUser.organizacion_id);
+      }
     }
   }
 
@@ -10044,12 +10062,12 @@ function renderizarListaMentoresIzquierda() {
 
   const activoSin = _gruposMentorSeleccionado === 'SIN_MENTOR';
   let html = `
-    <button type="button" onclick="seleccionarMentorPanelGrupos('SIN_MENTOR')" class="w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activoSin ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-amber-300'}">
+    <button type="button" onclick="seleccionarMentorPanelGrupos('SIN_MENTOR')" class="btn-mentor-selector-grupo w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activoSin ? 'bg-sky-50 dark:bg-[#061A33] border-sky-500 ring-1 ring-sky-400' : 'bg-white dark:bg-[#121216] border-slate-200 dark:border-[#22222A] hover:border-sky-400'}">
       <div class="min-w-0">
-        <p class="text-xs font-bold text-amber-800 dark:text-amber-300 truncate">Sin Mentor Asignado</p>
-        <p class="text-[10px] text-slate-500 dark:text-slate-400">Bandeja pendiente</p>
+        <p class="text-xs font-bold text-[#0F172A] dark:text-white truncate">Sin Mentor Asignado</p>
+        <p class="text-[10px] text-slate-500 dark:text-slate-400">Pendientes por asignar</p>
       </div>
-      <span class="px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200 font-extrabold text-[10px] shrink-0">${sin_mentor.length}</span>
+      <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#18181F] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#27272A] font-extrabold text-[10px] shrink-0">${sin_mentor.length}</span>
     </button>
   `;
 
@@ -10061,7 +10079,7 @@ function renderizarListaMentoresIzquierda() {
       const fotoMentor = m.foto_perfil || m.avatar_url || m.foto_url || '';
       const inisMentor = obtenerIniciales(m.nombre || 'Mentor');
       return `
-        <button type="button" onclick="seleccionarMentorPanelGrupos(${m.id})" class="w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activo ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-1 ring-purple-500' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-purple-300'}">
+        <button type="button" onclick="seleccionarMentorPanelGrupos(${m.id})" class="btn-mentor-selector-grupo w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${activo ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-1 ring-purple-500' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-purple-300'}">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-full font-extrabold flex items-center justify-center text-[11px] overflow-hidden shrink-0 ${fotoMentor ? 'avatar-con-foto border border-slate-300 dark:border-slate-700' : 'bg-purple-100 dark:bg-[#1E1633] text-purple-800 dark:text-white border border-purple-200 dark:border-[#8B5CF6]/50'}">
               ${fotoMentor ? `<img src="${fotoMentor}" alt="${escapeHtml(m.nombre)}" class="avatar-usuario-foto w-full h-full object-cover">` : inisMentor}
@@ -10116,14 +10134,17 @@ function renderizarDetalleMentorDerecha() {
       panelEl.innerHTML = `<div class="p-8 text-center text-emerald-600 dark:text-emerald-400 text-xs font-bold">✓ Todos los aprendices tienen mentor asignado.</div>`;
     } else {
       panelEl.innerHTML = sin_mentor.map(a => `
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="min-w-0">
-            <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer">${escapeHtml(a.nombre)}</button>
-            <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+        <div class="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0 flex items-center gap-2.5">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-300 dark:border-[#27272A] text-slate-600 dark:text-slate-300 text-[10px] font-bold shrink-0">Pendiente</span>
+            <div class="min-w-0">
+              <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer border-0 bg-transparent p-0 shadow-none">${escapeHtml(a.nombre)}</button>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+            </div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <select onchange="if(this.value !== '') reasignarMentorInstantaneo(${a.id}, this.value)" class="corp-input px-2.5 py-1 rounded-lg text-[11px] font-semibold">
-              <option value="">Reasignar Mentor...</option>
+              <option value="">Asignar Mentor...</option>
               ${mentores.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)}</option>`).join('')}
             </select>
           </div>
@@ -10155,8 +10176,8 @@ function renderizarDetalleMentorDerecha() {
       </div>
     </div>
     <div class="flex items-center gap-1.5">
-      <button type="button" onclick="abrirExpedienteUsuario(${mentor.id})" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold cursor-pointer">Ver Expediente</button>
-      <button type="button" onclick="abrirModalSubirExcelMentor(${mentor.id}, '${nomEsc}', '${corEsc}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">+ Excel</button>
+      <button type="button" onclick="abrirExpedienteUsuario(${mentor.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">Ver Expediente</button>
+      <button type="button" onclick="abrirModalSubirExcelMentor(${mentor.id}, '${nomEsc}', '${corEsc}')" class="btn-admin-blanco btn-acento-morado px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">+ Excel</button>
     </div>
   `;
 
@@ -10164,10 +10185,13 @@ function renderizarDetalleMentorDerecha() {
     panelEl.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Este mentor aún no tiene aprendices asignados.</div>`;
   } else {
     panelEl.innerHTML = mentor.aprendices.map(a => `
-      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="min-w-0">
-          <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer">${escapeHtml(a.nombre)}</button>
-          <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+      <div class="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="min-w-0 flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 text-[11px] font-black shrink-0" title="Asignado a ${escapeHtml(mentor.nombre)}">✓</span>
+          <div class="min-w-0">
+            <button type="button" onclick="abrirExpedienteUsuario(${a.id})" class="text-xs font-bold text-[#0a192f] dark:text-white hover:text-cyan-600 truncate block text-left cursor-pointer border-0 bg-transparent p-0 shadow-none">${escapeHtml(a.nombre)}</button>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · Avance: ${Math.round(a.promedio_avance || 0)}%</p>
+          </div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span class="text-[10px] text-slate-400">Reasignar:</span>
@@ -14837,8 +14861,6 @@ function conectarTiempoReal(tenantId, token) {
 
     wsConexionTiempoReal.onopen = function () {
       console.log(`>> [REALTIME] Conexión WebSocket establecida con Tenant ${tenantId}`);
-      if (badge) badge.classList.remove('hidden');
-      if (lblStatus) lblStatus.textContent = 'En Vivo (WS)';
     };
 
     wsConexionTiempoReal.onmessage = function (event) {
@@ -14878,8 +14900,6 @@ function iniciarFallbackSSE(tenantId, token) {
 
     sseConexionTiempoReal.onopen = function () {
       console.log(`>> [REALTIME] Fallback Server-Sent Events (SSE) activo para Tenant ${tenantId}`);
-      if (badge) badge.classList.remove('hidden');
-      if (lblStatus) lblStatus.textContent = 'En Vivo (SSE)';
     };
 
     sseConexionTiempoReal.addEventListener('LOGISTICA_ACTUALIZADA', function (e) {
@@ -15308,22 +15328,90 @@ async function actualizarVisibilidadBuzonComunicados() {
   } catch (e) {}
 }
 
+let _coleccionesDisponiblesBuzon = [];
+
+async function poblarColeccionesAdjuntasBuzon() {
+  const sel = document.getElementById('com-coleccion-adjunta-select');
+  if (!sel || !currentUser) return;
+  let lista = [];
+  if (adminConvenioData && Array.isArray(adminConvenioData.colecciones_recibidas) && adminConvenioData.colecciones_recibidas.length > 0) {
+    lista = adminConvenioData.colecciones_recibidas;
+  } else {
+    try {
+      const orgId = currentUser.organizacion_id || '';
+      const q = orgId ? `?organizacion_id=${encodeURIComponent(orgId)}` : '';
+      const res = await fetch(`${API_BASE}/api/material/catalogo${q}`);
+      const json = await res.json();
+      lista = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+    } catch (_) {}
+  }
+  _coleccionesDisponiblesBuzon = lista;
+  sel.innerHTML = '<option value="">Selecciona una colección / material para adjuntar...</option>' +
+    lista.map((m, idx) => `<option value="${idx}">${escapeHtml(m.titulo || 'Colección')} (${escapeHtml(m.tipo_material || 'Material')})</option>`).join('');
+}
+
+function toggleSelectorColeccionComunicado() {
+  const wrap = document.getElementById('wrap-adjuntar-coleccion-com');
+  if (!wrap) return;
+  const oculto = wrap.classList.toggle('hidden');
+  if (!oculto) {
+    poblarColeccionesAdjuntasBuzon();
+  }
+}
+
+function aplicarColeccionAdjuntaComunicado(idxStr) {
+  if (idxStr === '' || idxStr === null || idxStr === undefined) return;
+  const m = _coleccionesDisponiblesBuzon[parseInt(idxStr, 10)];
+  if (!m) return;
+  const inpEnlace = document.getElementById('com-enlace-evento');
+  const inpMensaje = document.getElementById('com-mensaje');
+  const inpTitulo = document.getElementById('com-titulo');
+  if (inpEnlace && m.enlace_url) {
+    inpEnlace.value = m.enlace_url;
+  }
+  if (inpTitulo && !inpTitulo.value.trim()) {
+    inpTitulo.value = `Colección asignada: ${m.titulo}`;
+  }
+  if (inpMensaje) {
+    const notaCol = `Colección adjunta: ${m.titulo}`;
+    if (!inpMensaje.value.includes(m.titulo)) {
+      inpMensaje.value = inpMensaje.value.trim() ? `${inpMensaje.value.trim()}\n\n${notaCol}` : `${notaCol}\nPor favor revisa y socializa este material con tu grupo.`;
+    }
+  }
+  mostrarToast(`✓ Colección "${m.titulo}" adjuntada al comunicado.`, 'exito');
+}
+
 function cambiarTabBuzonComunicados(tab) {
   _tabBuzonActual = tab;
   const btnRec = document.getElementById('btn-tab-buzon-recibidos');
-  const btnEnv = document.getElementById('btn-tab-buzon-enviar');
+  const btnEnvLista = document.getElementById('btn-tab-buzon-enviados');
+  const btnRedactar = document.getElementById('btn-tab-buzon-enviar');
   const formRedactar = document.getElementById('panel-buzon-redactar');
-  const barraSoloLectura = document.getElementById('barra-buzon-solo-lectura');
+  const barraRecibidos = document.getElementById('barra-buzon-solo-lectura');
+  const listaEl = document.getElementById('lista-buzon-comunicados');
 
-  if (btnRec && btnEnv) {
-    const activeCls = 'px-3.5 py-1.5 rounded-xl bg-[#0D0E12] text-white text-xs font-bold border border-[#0EA5E9] cursor-pointer';
-    const idleCls = 'px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#121216] text-slate-700 dark:text-slate-300 text-xs font-bold border border-slate-200 dark:border-[#22222A] cursor-pointer';
-    btnRec.className = (tab === 'recibidos') ? activeCls : idleCls;
-    btnEnv.className = (tab === 'enviar') ? activeCls : idleCls;
-  }
+  [
+    { el: btnRec, key: 'recibidos' },
+    { el: btnEnvLista, key: 'enviados' },
+    { el: btnRedactar, key: 'enviar' }
+  ].forEach(({ el, key }) => {
+    if (!el) return;
+    if (tab === key) {
+      el.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    } else {
+      el.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    }
+  });
+
   if (formRedactar) formRedactar.classList.toggle('hidden', tab !== 'enviar');
-  if (barraSoloLectura) barraSoloLectura.classList.toggle('hidden', tab !== 'recibidos');
-  cargarComunicadosBuzon();
+  if (barraRecibidos) barraRecibidos.classList.toggle('hidden', tab !== 'recibidos');
+  if (listaEl) listaEl.classList.toggle('hidden', tab === 'enviar');
+
+  if (tab === 'enviar') {
+    poblarColeccionesAdjuntasBuzon();
+  } else {
+    cargarComunicadosBuzon();
+  }
 }
 
 async function abrirModalBuzonComunicados() {
@@ -15337,11 +15425,14 @@ async function abrirModalBuzonComunicados() {
   const tabsBox = document.getElementById('tabs-buzon-comunicados');
   const formRedactar = document.getElementById('panel-buzon-redactar');
   const barraSoloLectura = document.getElementById('barra-buzon-solo-lectura');
+  const listaEl = document.getElementById('lista-buzon-comunicados');
   const subtitulo = document.getElementById('subtitulo-buzon-comunicados');
   const lblEmisor = document.getElementById('lbl-emisor-buzon-rol');
   const wrapOrg = document.getElementById('com-destinatario-org-wrap');
   const wrapRol = document.getElementById('com-destinatario-rol-wrap');
   const wrapGrupo = document.getElementById('com-destinatario-grupo-wrap');
+  const wrapAdjCol = document.getElementById('wrap-adjuntar-coleccion-com');
+  if (wrapAdjCol) wrapAdjCol.classList.add('hidden');
 
   if (wrapOrg) wrapOrg.classList.toggle('hidden', !esSuper);
   if (wrapRol) wrapRol.classList.toggle('hidden', !esAdmin);
@@ -15353,6 +15444,7 @@ async function abrirModalBuzonComunicados() {
     if (tabsBox) tabsBox.classList.add('hidden');
     if (formRedactar) formRedactar.classList.remove('hidden');
     if (barraSoloLectura) barraSoloLectura.classList.add('hidden');
+    if (listaEl) listaEl.classList.remove('hidden');
     if (subtitulo) subtitulo.innerText = 'Superadministrador: envía comunicados e invitaciones oficiales a Administradores Institucionales.';
     const selOrg = document.getElementById('com-destinatario-org');
     if (selOrg) {
@@ -15363,29 +15455,33 @@ async function abrirModalBuzonComunicados() {
           allOrganizations = j.data || [];
         } catch (_) {}
       }
-      selOrg.innerHTML = '<option value="">🌐 Todas las Instituciones</option>' +
-        allOrganizations.map(o => `<option value="${o.id}">🏛️ ${escapeHtml(o.nombre)}</option>`).join('');
+      selOrg.innerHTML = '<option value="">Todas las Instituciones</option>' +
+        allOrganizations.map(o => `<option value="${o.id}">${escapeHtml(o.nombre)}</option>`).join('');
     }
+    poblarColeccionesAdjuntasBuzon();
   } else if (esAdmin || esMentor) {
     _tabBuzonActual = 'recibidos';
     if (tabsBox) tabsBox.classList.remove('hidden');
     if (subtitulo) {
       subtitulo.innerText = esAdmin
-        ? 'Lee comunicados de Consultoría (solo lectura) o emite avisos unidireccionales a tus Mentores y Aprendices.'
-        : 'Lee comunicados institucionales (solo lectura) o envía recordatorios unidireccionales a los Aprendices de tu grupo.';
+        ? 'Gestiona tus comunicados recibidos de Consultoría y envía avisos oficiales exclusivamente a tus Mentores.'
+        : 'Consulta comunicados institucionales y envía recordatorios a los Aprendices de tu grupo.';
     }
     cambiarTabBuzonComunicados('recibidos');
   } else {
-    // Aprendiz: ESTRICTAMENTE SOLO LECTURA (sin formulario ni respuesta)
+    // Aprendiz: bandeja de avisos recibidos
     _tabBuzonActual = 'recibidos';
     if (tabsBox) tabsBox.classList.add('hidden');
     if (formRedactar) formRedactar.classList.add('hidden');
     if (barraSoloLectura) barraSoloLectura.classList.remove('hidden');
-    if (subtitulo) subtitulo.innerText = 'Avisos oficiales de tu institución y tu mentor (bandeja de solo lectura sin respuesta).';
+    if (listaEl) listaEl.classList.remove('hidden');
+    if (subtitulo) subtitulo.innerText = 'Avisos oficiales de tu institución y tu mentor.';
   }
 
   modal.classList.remove('hidden');
-  await cargarComunicadosBuzon();
+  if (_tabBuzonActual !== 'enviar' || esSuper) {
+    await cargarComunicadosBuzon();
+  }
   refrescarIconos();
 }
 
@@ -15400,7 +15496,7 @@ async function cargarComunicadosBuzon() {
     });
     const res = await fetch(`${API_BASE}/api/comunicados/listar?${params.toString()}`);
     const json = await res.json();
-    const mostrandoEnviados = (_tabBuzonActual === 'enviar' || currentUser.rol === 'Super Administrador');
+    const mostrandoEnviados = (_tabBuzonActual === 'enviados' || _tabBuzonActual === 'enviar' || currentUser.rol === 'Super Administrador');
     const items = mostrandoEnviados ? (json.enviados || json.data || []) : (json.recibidos || json.data || []);
 
     if (items.length === 0) {
@@ -15413,7 +15509,7 @@ async function cargarComunicadosBuzon() {
       const badgeEstado = mostrandoEnviados
         ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#18181F] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#27272A]">Lecturas: ${c.total_lecturas || 0}</span>`
         : (noLeido
-          ? `<button type="button" onclick="marcarComunicadoLeido(${c.id})" class="px-2.5 py-1 rounded-lg bg-[#0D0E12] hover:bg-[#061A33] border border-[#1E2028] hover:border-[#0EA5E9] text-white text-[10px] font-bold transition-colors cursor-pointer">Marcar como leído</button>`
+          ? `<button type="button" onclick="marcarComunicadoLeido(${c.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer">Marcar como leído</button>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#121216] text-slate-600 dark:text-sky-400 border border-slate-200 dark:border-[#27272A]">✓ Leído</span>`
         );
 
@@ -15426,16 +15522,15 @@ async function cargarComunicadosBuzon() {
                 <h5 class="text-sm font-bold text-[#0a192f] dark:text-white">${escapeHtml(c.titulo)}</h5>
               </div>
               <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                De: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(c.remitente_nombre || c.remitente_rol || 'Consultoría')}</strong> · Para: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(c.destinatario_rol || 'Administradores')} (${escapeHtml(c.organizacion_nombre || 'Todas')})</strong> · ${escapeHtml(c.fecha_envio || '')}
+                De: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(c.remitente_nombre || c.remitente_rol || 'Consultoría')}</strong> · Para: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(c.destinatario_rol || 'Mentores')} (${escapeHtml(c.organizacion_nombre || 'Todas')})</strong> · ${escapeHtml(c.fecha_envio || '')}
               </p>
             </div>
             <div class="shrink-0">${badgeEstado}</div>
           </div>
           <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">${escapeHtml(c.mensaje)}</p>
-          ${(c.fecha_evento || c.enlace_evento) ? `
-            <div class="pt-2 border-t border-slate-100 dark:border-[#22222A] flex items-center justify-between gap-2 flex-wrap text-[11px]">
-              ${c.fecha_evento ? `<span class="text-sky-700 dark:text-sky-400 font-semibold">📅 ${escapeHtml(c.fecha_evento)}</span>` : '<span></span>'}
-              ${c.enlace_evento ? `<a href="${escapeHtml(c.enlace_evento)}" target="_blank" class="text-sky-600 dark:text-sky-400 hover:underline font-bold inline-flex items-center gap-1">Abrir enlace <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
+          ${c.enlace_evento ? `
+            <div class="pt-2 border-t border-slate-100 dark:border-[#22222A] flex items-center justify-end gap-2 flex-wrap text-[11px]">
+              <a href="${escapeHtml(c.enlace_evento)}" target="_blank" class="text-sky-600 dark:text-sky-400 hover:underline font-bold inline-flex items-center gap-1">Abrir colección / enlace <i data-lucide="external-link" class="w-3 h-3"></i></a>
             </div>
           ` : ''}
         </div>
@@ -15452,19 +15547,19 @@ async function enviarComunicadoOficial(event) {
   event.preventDefault();
   const rol = currentUser?.rol || '';
   if (!currentUser || !['Super Administrador', 'Administrador', 'Mentor'].includes(rol)) {
-    mostrarToast('Tu rol es de solo lectura en el buzón de comunicados.', 'error');
+    mostrarToast('Tu rol no tiene permisos para redactar comunicados.', 'error');
     return;
   }
   const btn = document.getElementById('btn-enviar-comunicado');
   const titulo = document.getElementById('com-titulo')?.value?.trim() || '';
   const mensaje = document.getElementById('com-mensaje')?.value?.trim() || '';
-  const fecha_evento = document.getElementById('com-fecha-evento')?.value?.trim() || null;
   const enlace_evento = document.getElementById('com-enlace-evento')?.value?.trim() || null;
   const orgVal = (rol === 'Super Administrador') ? (document.getElementById('com-destinatario-org')?.value || '') : (currentUser.organizacion_id || '');
   const organizacion_id = orgVal ? parseInt(orgVal, 10) : null;
+  // Administrador Institucional envía EXCLUSIVAMENTE a Mentores
   const destinatario_rol = (rol === 'Super Administrador')
     ? 'Administrador'
-    : (rol === 'Administrador' ? (document.getElementById('com-destinatario-rol')?.value || 'Todos') : 'Aprendiz');
+    : (rol === 'Administrador' ? 'Mentor' : 'Aprendiz');
 
   try {
     if (btn) btn.disabled = true;
@@ -15474,7 +15569,7 @@ async function enviarComunicadoOficial(event) {
       body: JSON.stringify({
         titulo,
         mensaje,
-        fecha_evento,
+        fecha_evento: null,
         enlace_evento,
         organizacion_id,
         destinatario_rol,
@@ -15486,12 +15581,16 @@ async function enviarComunicadoOficial(event) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'No se pudo enviar el comunicado');
-    mostrarToast(data.mensaje || '✓ Comunicado enviado.', 'exito');
-    document.getElementById('com-titulo').value = '';
-    document.getElementById('com-mensaje').value = '';
-    document.getElementById('com-fecha-evento').value = '';
-    document.getElementById('com-enlace-evento').value = '';
-    await cargarComunicadosBuzon();
+    mostrarToast(data.mensaje || '✓ Comunicado enviado oficialmente.', 'exito');
+    if (document.getElementById('com-titulo')) document.getElementById('com-titulo').value = '';
+    if (document.getElementById('com-mensaje')) document.getElementById('com-mensaje').value = '';
+    if (document.getElementById('com-enlace-evento')) document.getElementById('com-enlace-evento').value = '';
+    if (document.getElementById('com-coleccion-adjunta-select')) document.getElementById('com-coleccion-adjunta-select').value = '';
+    if (rol === 'Administrador' || rol === 'Mentor') {
+      cambiarTabBuzonComunicados('enviados');
+    } else {
+      await cargarComunicadosBuzon();
+    }
   } catch (err) {
     mostrarToast(err.message, 'error');
   } finally {

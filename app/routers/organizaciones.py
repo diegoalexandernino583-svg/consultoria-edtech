@@ -2209,8 +2209,8 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
             raise HTTPException(status_code=400, detail="No se identificó la institución del administrador.")
         org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
         org_nombre = org_row["nombre"] if org_row else f"Institución #{org_id_val}"
-        dest_req = (datos.destinatario_rol or "Todos").strip()
-        dest_rol = dest_req if dest_req in ("Mentor", "Aprendiz", "Todos") else "Todos"
+        # El Administrador Institucional envía comunicados EXCLUSIVAMENTE a sus Mentores
+        dest_rol = "Mentor"
     elif rol_req == "Mentor":
         org_id_val = rem_org_id or (int(datos.organizacion_id) if datos.organizacion_id else None)
         org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True) if org_id_val else None

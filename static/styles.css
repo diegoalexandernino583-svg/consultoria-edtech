@@ -5165,3 +5165,141 @@ body.tema-oscuro #badge-comunicados-no-leidos {
   background-color: #0EA5E9 !important;
   color: #FFFFFF !important;
 }
+
+/* =====================================================================
+   MODO CLARO EJECUTIVO UNIFORME (BLANCO PURO + ACENTOS AZUL / MORADO)
+   - Erradica bloques morados/oscuros en Cuadros de Honor en Modo Claro
+   - Estandariza TODOS los botones en blanco limpio con borde sutil
+   - Oculta badge técnico "En Vivo WS"
+   ===================================================================== */
+#badge-tiempo-real-saas {
+  display: none !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #top-aprendiz-admin-card,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-mentores-admin,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-alumnos-admin,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-aprendices-admin {
+  background: #FFFFFF !important;
+  background-image: none !important;
+  color: #0F172A !important;
+  border: 1px solid #E2E8F0 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #top-aprendiz-admin-card h3,
+html:not(.dark) body:not(.tema-oscuro) #top-aprendiz-admin-card h4,
+html:not(.dark) body:not(.tema-oscuro) #top-aprendiz-admin-card strong,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-mentores-admin h3,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-mentores-admin h4,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-mentores-admin h5,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-alumnos-admin h3,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-alumnos-admin h4,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-alumnos-admin h5 {
+  color: #0F172A !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #top-aprendiz-admin-card p,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-mentores-admin p,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-cuadro-honor-alumnos-admin p {
+  color: #475569 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .card-cuadro-honor-admin {
+  background: #FFFFFF !important;
+  background-image: none !important;
+  border: 1px solid #E2E8F0 !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .card-cuadro-honor-admin:hover {
+  border-color: #7C3AED !important;
+  background: #FAF9FF !important;
+}
+
+/* Estandarización uniforme de botones en Modo Claro (Blanco puro + acento azul/morado) */
+html:not(.dark) body:not(.tema-oscuro) .btn-corp-primario,
+html:not(.dark) body:not(.tema-oscuro) .btn-corp-secundario,
+html:not(.dark) body:not(.tema-oscuro) .btn-excel-descarga,
+html:not(.dark) body:not(.tema-oscuro) .btn-excel-link,
+html:not(.dark) body:not(.tema-oscuro) .btn-icon-edit,
+html:not(.dark) body:not(.tema-oscuro) .btn-icon-delete,
+html:not(.dark) body:not(.tema-oscuro) .btn-ver-metricas,
+html:not(.dark) body:not(.tema-oscuro) .btn-catalogo-enviar,
+html:not(.dark) body:not(.tema-oscuro) .btn-catalogo-explorar,
+html:not(.dark) body:not(.tema-oscuro) .btn-alerta-amber,
+html:not(.dark) body:not(.tema-oscuro) .btn-alerta-rose,
+html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber,
+html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco,
+html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle),
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button,
+html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card),
+html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon),
+html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon) {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  transition: all 0.18s ease !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .btn-corp-primario svg,
+html:not(.dark) body:not(.tema-oscuro) .btn-excel-descarga svg,
+html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco svg,
+html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle) svg,
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button svg,
+html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon) svg {
+  color: #0284C7 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .btn-corp-primario:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-corp-secundario:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-excel-descarga:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-excel-link:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-icon-edit:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-icon-delete:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-ver-metricas:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-catalogo-enviar:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-catalogo-explorar:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-alerta-amber:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-alerta-rose:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber:hover,
+html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco:hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle):hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card):hover,
+html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon):hover,
+html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon):hover {
+  background: #EFF6FF !important;
+  background-color: #EFF6FF !important;
+  border-color: #0284C7 !important;
+  color: #0284C7 !important;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12) !important;
+}
+
+/* Botones de pestaña activa en Modo Claro: blanco limpio con borde azul/morado */
+html:not(.dark) body:not(.tema-oscuro) .btn-tab-activo-claro {
+  background: #EFF6FF !important;
+  background-color: #EFF6FF !important;
+  border: 1px solid #0284C7 !important;
+  color: #0284C7 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado {
+  background: #FFFFFF !important;
+  border: 1px solid #C4B5FD !important;
+  color: #7C3AED !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado:hover {
+  background: #F5F3FF !important;
+  border-color: #7C3AED !important;
+  color: #6D28D9 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado svg {
+  color: #7C3AED !important;
+}
