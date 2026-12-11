@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v37">
+  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v38">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -370,6 +370,15 @@
             <i data-lucide="menu" class="w-4 h-4 text-cyan-600"></i>
             <span data-i18n="hdr_menu_principal">Menú Principal</span>
           </button>
+
+          <!-- Identidad Institucional Discreta en Barra Superior (Exclusiva para Mentor y Aprendiz, sincronizada Claro/Oscuro, sin subida) -->
+          <div id="header-org-identidad-usuario" class="hidden items-center gap-2 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#0D0E12] border border-slate-200/80 dark:border-[#1E2028] shadow-2xs max-w-[260px]">
+            <div id="header-org-identidad-logo-wrap" class="w-6 h-6 rounded-lg bg-slate-50 dark:bg-[#121216] border border-slate-200/80 dark:border-[#22222A] flex items-center justify-center overflow-hidden shrink-0">
+              <img id="header-org-identidad-logo" src="" alt="Logo Institución" class="w-full h-full object-contain p-0.5 hidden">
+              <span id="header-org-identidad-ini" class="text-[10px] font-black text-sky-700 dark:text-sky-400"></span>
+            </div>
+            <span id="header-org-identidad-nombre" class="text-xs font-bold text-[#0F172A] dark:text-white truncate"></span>
+          </div>
 
           <span id="top-title-contexto" data-i18n="hdr_centro_comando" class="text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:inline">Centro de Comando EdTech</span>
         </div>
@@ -878,92 +887,75 @@
              VISTA 3: VISTA DE APRENDIZ (RUTAS MICROSOFT, MENTOR, RACHA & QUIZZES)
              =============================================================== -->
         <section id="vista-aprendiz" class="vista-seccion hidden space-y-6">
-          <!-- Banner Superior Institucional: Mentor, Institución, Racha y Tiempo -->
-          <div class="corp-card p-6 bg-gradient-to-br from-[#0a192f] via-[#0f273f] to-[#1e3a8a] text-white shadow-xl relative overflow-hidden">
-            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div class="space-y-2">
+          <!-- Cabecera Minimalista y Seria del Aprendiz (Blanco Puro en Modo Claro · Negro Mate en Modo Oscuro) -->
+          <div class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#1C1C22] shadow-xs">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div class="space-y-2 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-cyan-400 text-[#0a192f]">ESTUDIANTE ACTIVO</span>
-                  <span id="aprendiz-banner-org" class="text-xs text-cyan-200 font-semibold flex items-center gap-1">
-                    <i data-lucide="building" class="w-3.5 h-3.5"></i>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-[#121318] text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-[#27272A]">APRENDIZ ESTUDIANTIL</span>
+                  <span id="aprendiz-banner-org" class="text-xs text-slate-600 dark:text-slate-300 font-semibold flex items-center gap-1">
+                    <i data-lucide="building-2" class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400"></i>
                     <span id="aprendiz-org-nombre">Cargando institución...</span>
                   </span>
                 </div>
-                <h1 id="aprendiz-saludo-nombre" class="text-2xl sm:text-3xl font-black tracking-tight text-white">Mis Rutas de Aprendizaje</h1>
-                <p class="text-xs text-slate-300 max-w-xl leading-relaxed">
-                  Accede a tus colecciones de Microsoft Learn, completa las evaluaciones creadas por tu mentor y acumula tu racha semanal.
+                <h1 id="aprendiz-saludo-nombre" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F172A] dark:text-white">Mis Rutas de Aprendizaje</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed">
+                  Accede a tus colecciones de Microsoft, completa los quizzes de tu mentor y haz seguimiento a tu avance individual.
                 </p>
 
                 <!-- Mentor Asignado -->
-                <div class="pt-2 flex items-center gap-2.5 text-xs">
-                  <div id="aprendiz-mentor-avatar" class="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 font-bold shrink-0 overflow-hidden">
+                <div class="pt-1.5 flex items-center gap-2.5 text-xs">
+                  <div id="aprendiz-mentor-avatar" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-sky-700 dark:text-sky-400 font-bold shrink-0 overflow-hidden">
                     <i data-lucide="graduation-cap" class="w-4 h-4"></i>
                   </div>
-                  <div>
-                    <span class="text-[10px] text-cyan-300 uppercase font-bold tracking-wider block">Tutor / Mentor Guía:</span>
-                    <strong id="aprendiz-mentor-nombre" class="text-white text-xs">Asignando tutor...</strong>
-                    <span id="aprendiz-mentor-correo" class="text-slate-400 text-[11px] font-mono ml-1.5"></span>
+                  <div class="min-w-0">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider block">Mentor Asignado</span>
+                    <strong id="aprendiz-mentor-nombre" class="text-[#0F172A] dark:text-white text-xs">Asignando mentor...</strong>
+                    <span id="aprendiz-mentor-correo" class="text-slate-500 dark:text-slate-400 text-[11px] font-mono ml-1.5"></span>
                   </div>
                 </div>
               </div>
 
-              <!-- Indicadores de Racha y Dedicación -->
-              <div class="flex flex-col sm:flex-row items-stretch lg:items-center gap-3">
-                <!-- Tarjeta Racha Semanal -->
-                <div class="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3.5 min-w-[170px]">
-                  <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 flex items-center justify-center text-white text-2xl shadow-md shrink-0">
-                    🔥
-                  </div>
-                  <div>
-                    <div class="flex items-center gap-1.5">
-                      <span id="aprendiz-racha-semanas" class="text-2xl font-black text-amber-300">0</span>
-                      <span class="text-xs font-bold text-amber-100">sem.</span>
-                    </div>
-                    <span class="text-[10px] uppercase font-bold tracking-wider text-slate-300 block">Racha Semanal</span>
-                  </div>
-                </div>
-
-                <!-- Tarjeta Tiempo Dedicado -->
-                <div class="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3.5 min-w-[170px]">
-                  <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white text-xl shadow-md shrink-0">
-                    <i data-lucide="clock" class="w-6 h-6"></i>
+              <!-- Indicadores Limpios de Racha y Dedicación -->
+              <div class="flex flex-col sm:flex-row items-stretch lg:items-center gap-3 shrink-0">
+                <div class="p-3.5 rounded-2xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center gap-3 min-w-[155px]">
+                  <div class="w-10 h-10 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                    <i data-lucide="flame" class="w-5 h-5"></i>
                   </div>
                   <div>
                     <div class="flex items-center gap-1">
-                      <span id="aprendiz-tiempo-dedicado" class="text-2xl font-black text-cyan-300">0</span>
-                      <span class="text-xs font-bold text-cyan-100">min</span>
+                      <span id="aprendiz-racha-semanas" class="text-xl font-black text-[#0F172A] dark:text-white">0</span>
+                      <span class="text-xs font-bold text-slate-500 dark:text-slate-400">sem.</span>
                     </div>
-                    <span class="text-[10px] uppercase font-bold tracking-wider text-slate-300 block">Tiempo Dedicado</span>
+                    <span class="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 block">Racha Semanal</span>
+                  </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center gap-3 min-w-[155px]">
+                  <div class="w-10 h-10 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
+                    <i data-lucide="clock" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-1">
+                      <span id="aprendiz-tiempo-dedicado" class="text-xl font-black text-[#0F172A] dark:text-white">0</span>
+                      <span class="text-xs font-bold text-slate-500 dark:text-slate-400">min</span>
+                    </div>
+                    <span class="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 block">Tiempo Dedicado</span>
                   </div>
                 </div>
               </div>
             </div>
-
-            <!-- Banner Alerta de Personalización / Racha Desbloqueada -->
-            <div id="banner-desbloqueo-racha" class="mt-5 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div class="flex items-center gap-2">
-                <span id="badge-icono-racha" class="text-base">✨</span>
-                <span id="texto-estado-racha" class="text-slate-200 font-medium">
-                  Cargando estado de racha y personalización...
-                </span>
-              </div>
-              <button onclick="abrirConfiguracionEspacioDesdeAprendiz()" class="px-3.5 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#0a192f] text-xs font-black shadow transition-all flex items-center gap-1.5 self-start sm:self-auto">
-                <i data-lucide="palette" class="w-3.5 h-3.5"></i>
-                <span>Personalizar Mi Espacio</span>
-              </button>
-            </div>
           </div>
 
-          <!-- SECCIÓN 1: RUTAS FORMATIVAS MICROSOFT LEARN (SIN TEST SIMULADO, PROGRESO DIRECTO) -->
+          <!-- SECCIÓN 1: COLECCIONES & RUTAS DE MICROSOFT -->
           <div class="space-y-4">
             <div class="flex items-center justify-between">
               <div>
-                <span class="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">PLATAFORMA OFICIAL</span>
-                <h2 class="text-lg font-bold text-[#0a192f] flex items-center gap-2">
-                  <i data-lucide="book-open" class="w-5 h-5 text-cyan-600"></i>
-                  <span>Colecciones & Rutas de Microsoft Learn</span>
+                <h2 class="text-lg font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="book-open" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
+                  <span>Colecciones & Rutas de Microsoft</span>
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">Estudia directamente en Microsoft Learn con tu cuenta institucional para acreditar tus insignias y trofeos.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Estudia directamente en Microsoft Learn con tu cuenta institucional para acreditar tus módulos e insignias.</p>
               </div>
             </div>
 
@@ -974,17 +966,16 @@
           </div>
 
           <!-- SECCIÓN 2: QUIZZES Y EVALUACIONES DEL MENTOR -->
-          <div class="space-y-4 pt-4 border-t border-slate-200">
+          <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-[#1C1C22]">
             <div class="flex items-center justify-between">
               <div>
-                <span class="text-[10px] font-bold text-purple-600 uppercase tracking-wider">EVALUACIONES PERSONALIZADAS</span>
-                <h2 class="text-lg font-bold text-[#0a192f] flex items-center gap-2">
-                  <i data-lucide="clipboard-check" class="w-5 h-5 text-purple-600"></i>
+                <h2 class="text-lg font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="clipboard-check" class="w-5 h-5 text-purple-600 dark:text-purple-400"></i>
                   <span>Quizzes & Evaluaciones de tu Mentor</span>
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">Tests, desafíos y preguntas diseñadas por tu tutor para validar tus conocimientos adquiridos.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Evaluaciones diseñadas por tu mentor para validar los conocimientos adquiridos.</p>
               </div>
-              <span id="badge-total-quizzes-aprendiz" class="badge-corp badge-corp-mentor font-bold">0 asignados</span>
+              <span id="badge-total-quizzes-aprendiz" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F8FAFC] dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[#0F172A] dark:text-white">0 asignados</span>
             </div>
 
             <!-- Grid de Quizzes del Aprendiz -->
@@ -993,49 +984,20 @@
             </div>
           </div>
 
-          <!-- SECCIÓN 2B: COMPAÑEROS DE GRUPO & RANKING (PRIVACIDAD: SIN NOTAS DE QUIZZES DE COMPAÑEROS) -->
-          <div id="card-aprendiz-ranking-grupo" class="corp-card p-5 sm:p-6 border border-slate-200 dark:border-[#1C1C22] space-y-4">
+          <!-- SECCIÓN 3: COMPAÑEROS DE GRUPO & RANKING (PRIVACIDAD: SIN NOTAS DE QUIZZES DE COMPAÑEROS) -->
+          <div id="card-aprendiz-ranking-grupo" class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1C1C22]">
               <div>
-                <span class="text-[10px] font-bold text-cyan-600 dark:text-sky-400 uppercase tracking-wider">MI GRUPO DE ESTUDIO</span>
-                <h2 class="text-base font-extrabold text-[#0a192f] dark:text-white flex items-center gap-2">
-                  <i data-lucide="trophy" class="w-4 h-4 text-cyan-600 dark:text-sky-400"></i>
-                  <span>Compañeros de Grupo & Ranking de Avance</span>
+                <h2 class="text-base font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="trophy" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+                  <span>Ranking de Compañeros de Grupo</span>
                 </h2>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Posición de avance entre integrantes de tu mismo grupo (las calificaciones de quizzes son privadas para cada estudiante).</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Integrantes y posición dentro de tu grupo de estudio (las calificaciones individuales son estrictamente privadas).</p>
               </div>
               <span id="badge-aprendiz-total-grupo" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F8FAFC] dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white self-start sm:self-auto">0 integrantes</span>
             </div>
             <div id="lista-aprendiz-ranking-grupo" class="space-y-2.5">
               <div class="p-4 text-center text-xs text-slate-400">Cargando ranking de tu grupo...</div>
-            </div>
-          </div>
-
-          <!-- SECCIÓN 3: VIDEOJUEGO INTERACTIVO DE MATEMÁTICAS (ESCOLARIZADO, EDUCATIVO, VOCACIONAL) -->
-          <div class="space-y-4 pt-6 border-t border-slate-200">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
-                  <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  PENSAMIENTO LÓGICO & GAMIFICACIÓN EDUCATIVA
-                </span>
-                <h2 class="text-xl font-extrabold text-[#0a192f] dark:text-slate-100 flex items-center gap-2">
-                  <span>🎮 Videojuego Educativo de Matemáticas</span>
-                  <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-black uppercase">3 Niveles Oficiales</span>
-                </h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Explora los desafíos de los niveles <strong>Escolarizado</strong>, <strong>Educativo</strong> y <strong>Vocacional</strong>. Gana medallas, estrellas y racha académica en tiempo real.
-                </p>
-              </div>
-              <button onclick="abrirModalVideojuegoMatematicas()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-extrabold text-xs shadow-md hover:shadow-lg transition-all flex items-center gap-2 shrink-0 cursor-pointer">
-                <i data-lucide="gamepad-2" class="w-4 h-4"></i>
-                <span>¡Jugar Desafío Matemático!</span>
-              </button>
-            </div>
-
-            <!-- Cards de los 3 Niveles en el Dashboard del Estudiante -->
-            <div id="grid-niveles-videojuego-resumen" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <!-- Cargado dinámicamente -->
             </div>
           </div>
         </section>
@@ -1047,17 +1009,13 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p class="text-xs font-bold text-slate-500 tracking-[0.16em] uppercase mb-1" data-i18n="v_mentor_cat">AULA & TUTORÍA</p>
-              <h1 class="text-3xl font-extrabold text-[#0a192f] tracking-tight" data-i18n="v_mentor_tit">Mi Clase & Supervisión de Progreso</h1>
-              <p class="text-xs text-slate-500 mt-1" data-i18n="v_mentor_desc">Monitorea el avance académico real, tiempo dedicado y rendimiento en quizzes de tus aprendices (Solo Lectura).</p>
+              <h1 class="text-3xl font-extrabold text-[#0a192f] dark:text-white tracking-tight" data-i18n="v_mentor_tit">Mi Clase & Supervisión de Progreso</h1>
+              <p class="text-xs text-slate-500 mt-1" data-i18n="v_mentor_desc">Monitorea el avance académico real, tiempo dedicado y rendimiento en quizzes de tus aprendices.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <button onclick="descargarInformeExcelMentor()" class="btn-excel-descarga" title="Descargar informe completo de mi clase en Excel con gráficas nativas">
                 <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                 <span>Descargar Informe de Mi Clase (.xlsx)</span>
-              </button>
-              <button onclick="abrirModalCrearQuizMentor()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-800 hover:to-indigo-900 text-white text-xs font-bold shadow-md flex items-center gap-2 transition-all">
-                <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                <span>+ Crear Quiz / Evaluación</span>
               </button>
             </div>
           </div>
@@ -1674,28 +1632,28 @@
             </div>
           </div>
 
-          <!-- CONTENEDOR EXCLUSIVO PARA APRENDIZ: MÉTRICAS Y GRÁFICAS PERSONALES Y PRIVADAS -->
+          <!-- CONTENEDOR EXCLUSIVO PARA APRENDIZ: MÉTRICAS INDIVIDUALES Y RANKING DE GRUPO (BLANCO PURO EN MODO CLARO) -->
           <div id="contenedor-metricas-aprendiz-privadas" class="hidden space-y-6">
-            <div class="corp-card p-6 bg-gradient-to-br from-[#0a192f] via-[#0f273f] to-[#1e3a8a] text-white shadow-lg">
+            <div class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#1C1C22] shadow-xs">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="flex items-center gap-4">
-                  <div id="aprendiz-priv-avatar" class="w-16 h-16 rounded-2xl bg-cyan-400 text-[#0a192f] font-black text-xl flex items-center justify-center shadow-md overflow-hidden shrink-0">
+                  <div id="aprendiz-priv-avatar" class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[#0F172A] dark:text-white font-black text-lg flex items-center justify-center overflow-hidden shrink-0">
                     AP
                   </div>
                   <div>
-                    <span class="badge-corp bg-cyan-400/20 text-cyan-300 font-extrabold text-[10px] uppercase tracking-wider">EXPEDIENTE PRIVADO INDIVIDUAL</span>
-                    <h2 id="aprendiz-priv-nombre" class="text-xl font-black text-white mt-1">Mi Progreso Académico</h2>
-                    <p class="text-xs text-slate-300">Tus métricas de avance en Microsoft Learn, calificaciones de evaluaciones y dedicación son privadas.</p>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-[#121318] text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-[#27272A] font-extrabold text-[10px] uppercase tracking-wider">MI PROGRESO INDIVIDUAL</span>
+                    <h2 id="aprendiz-priv-nombre" class="text-xl font-extrabold text-[#0F172A] dark:text-white mt-1">Mi Progreso Académico</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Tus métricas de colecciones completadas, módulos hechos, calificaciones de quizzes y tiempo dedicado son estrictamente privadas.</p>
                   </div>
                 </div>
-                <div class="flex items-center gap-3">
-                  <div class="bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700 text-center">
-                    <span class="text-[10px] text-slate-400 block font-medium">Racha Semanal</span>
-                    <span id="aprendiz-priv-racha" class="text-lg font-black text-amber-400">🔥 1</span>
+                <div class="flex items-center gap-3 shrink-0">
+                  <div class="bg-[#F8FAFC] dark:bg-[#121216] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#22222A] text-center">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Racha Semanal</span>
+                    <span id="aprendiz-priv-racha" class="text-lg font-black text-[#0F172A] dark:text-white">🔥 1</span>
                   </div>
-                  <div class="bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700 text-center">
-                    <span class="text-[10px] text-slate-400 block font-medium">Tiempo en Aula</span>
-                    <span id="aprendiz-priv-tiempo" class="text-lg font-black text-emerald-400">0 min</span>
+                  <div class="bg-[#F8FAFC] dark:bg-[#121216] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#22222A] text-center">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Tiempo Dedicado</span>
+                    <span id="aprendiz-priv-tiempo" class="text-lg font-black text-sky-700 dark:text-sky-400">0 min</span>
                   </div>
                 </div>
               </div>
@@ -1703,40 +1661,40 @@
 
             <!-- KPIs Personales del Aprendiz -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div class="corp-card p-4.5 border border-slate-200">
+              <div class="corp-card p-4.5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
                 <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1">
-                  <span>Cursos Asignados</span>
-                  <i data-lucide="layers" class="w-4 h-4 text-cyan-600"></i>
+                  <span>Colecciones & Módulos</span>
+                  <i data-lucide="layers" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
                 </div>
-                <div id="kpi-aprendiz-priv-cursos" class="text-2xl font-black text-[#0a192f]">0</div>
-                <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Colecciones Microsoft</p>
+                <div id="kpi-aprendiz-priv-cursos" class="text-2xl font-black text-[#0F172A] dark:text-white">0</div>
+                <p id="kpi-aprendiz-priv-modulos-sub" class="text-[11px] text-slate-400 mt-0.5 font-medium">Colecciones Microsoft</p>
               </div>
 
-              <div class="corp-card p-4.5 border border-slate-200">
+              <div class="corp-card p-4.5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
                 <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1">
-                  <span>Avance General</span>
-                  <i data-lucide="trending-up" class="w-4 h-4 text-emerald-600"></i>
+                  <span>Avance Individual</span>
+                  <i data-lucide="trending-up" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
                 </div>
-                <div id="kpi-aprendiz-priv-avance" class="text-2xl font-black text-emerald-600">0%</div>
-                <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Promedio completado</p>
+                <div id="kpi-aprendiz-priv-avance" class="text-2xl font-black text-sky-700 dark:text-sky-400">0%</div>
+                <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Colecciones completadas</p>
               </div>
 
-              <div class="corp-card p-4.5 border border-slate-200">
+              <div class="corp-card p-4.5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
                 <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1">
                   <span>Quizzes Realizados</span>
-                  <i data-lucide="check-circle" class="w-4 h-4 text-purple-600"></i>
+                  <i data-lucide="check-circle" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
                 </div>
-                <div id="kpi-aprendiz-priv-quizzes-hechos" class="text-2xl font-black text-purple-600">0</div>
+                <div id="kpi-aprendiz-priv-quizzes-hechos" class="text-2xl font-black text-purple-700 dark:text-purple-400">0</div>
                 <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Evaluaciones resueltas</p>
               </div>
 
-              <div class="corp-card p-4.5 border border-slate-200">
+              <div class="corp-card p-4.5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
                 <div class="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1">
-                  <span>Promedio Quizzes</span>
-                  <i data-lucide="award" class="w-4 h-4 text-amber-600"></i>
+                  <span>Mi Promedio Quizzes</span>
+                  <i data-lucide="award" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
                 </div>
-                <div id="kpi-aprendiz-priv-quizzes-nota" class="text-2xl font-black text-amber-600">0.0%</div>
-                <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Calificación promedio</p>
+                <div id="kpi-aprendiz-priv-quizzes-nota" class="text-2xl font-black text-[#0F172A] dark:text-white">0.0%</div>
+                <p class="text-[11px] text-slate-400 mt-0.5 font-medium">Calificación propia</p>
               </div>
             </div>
 
@@ -1744,8 +1702,8 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div class="chart-container-card">
                 <div class="flex items-center justify-between mb-3">
-                  <h4 class="text-xs font-bold text-[#0a192f] uppercase tracking-wider">Mi Avance por Curso Microsoft Learn</h4>
-                  <span class="text-[10px] font-bold text-cyan-600 bg-cyan-50 px-2 py-0.5 rounded">Personal</span>
+                  <h4 class="text-xs font-bold text-[#0F172A] dark:text-white uppercase tracking-wider">Mi Avance por Colección Microsoft</h4>
+                  <span class="text-[10px] font-bold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] px-2 py-0.5 rounded">Individual</span>
                 </div>
                 <div class="relative h-60 flex items-center justify-center">
                   <canvas id="chartAprendizPrivAvance"></canvas>
@@ -1754,8 +1712,8 @@
 
               <div class="chart-container-card">
                 <div class="flex items-center justify-between mb-3">
-                  <h4 class="text-xs font-bold text-[#0a192f] uppercase tracking-wider">Historial de Calificaciones en Quizzes</h4>
-                  <span class="text-[10px] font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded">Evaluaciones</span>
+                  <h4 class="text-xs font-bold text-[#0F172A] dark:text-white uppercase tracking-wider">Mis Calificaciones en Quizzes</h4>
+                  <span class="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] px-2 py-0.5 rounded">Privado</span>
                 </div>
                 <div class="relative h-60 flex items-center justify-center">
                   <canvas id="chartAprendizPrivQuizzes"></canvas>
@@ -1763,30 +1721,47 @@
               </div>
             </div>
 
-            <!-- Tabla Detallada de Evaluaciones y Quizzes del Aprendiz -->
-            <div class="corp-card p-6">
-              <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+            <!-- Tabla Detallada de Evaluaciones y Quizzes Propios del Aprendiz -->
+            <div class="corp-card p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
+              <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-[#1E2028]">
                 <div class="flex items-center gap-2">
-                  <i data-lucide="clipboard-check" class="w-5 h-5 text-purple-600"></i>
-                  <h3 class="text-base font-bold text-[#0a192f]">Historial de Quizzes y Evaluaciones Completadas</h3>
+                  <i data-lucide="clipboard-check" class="w-5 h-5 text-purple-600 dark:text-purple-400"></i>
+                  <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Mis Evaluaciones y Quizzes Completados</h3>
                 </div>
-                <span id="badge-aprendiz-priv-total-quizzes" class="badge-corp badge-corp-aprendiz font-bold">0 evaluaciones</span>
+                <span id="badge-aprendiz-priv-total-quizzes" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F8FAFC] dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[#0F172A] dark:text-white">0 evaluaciones</span>
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
-                  <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100">
+                  <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100 dark:border-[#1E2028]">
                     <tr>
                       <th class="pb-2.5">Título del Quiz</th>
                       <th class="pb-2.5">Mentor Evaluador</th>
-                      <th class="pb-2.5">Puntaje Obtenido</th>
+                      <th class="pb-2.5">Mi Puntaje</th>
                       <th class="pb-2.5">Estado</th>
                       <th class="pb-2.5">Fecha</th>
                     </tr>
                   </thead>
-                  <tbody id="tabla-aprendiz-priv-quizzes-body" class="divide-y divide-slate-100 text-slate-700 font-medium">
+                  <tbody id="tabla-aprendiz-priv-quizzes-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium">
                     <!-- Filas cargadas dinámicamente -->
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            <!-- Ranking Privado de Compañeros de Grupo (Nombre, Correo y Posición · Sin exponer notas) -->
+            <div class="corp-card p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+                <div>
+                  <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                    <i data-lucide="trophy" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+                    <span>Ranking de Compañeros de Grupo</span>
+                  </h3>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Tu posición junto a los integrantes de tu grupo (sin exponer las calificaciones ni notas de tus compañeros).</p>
+                </div>
+                <span id="badge-aprendiz-priv-posicion" class="px-3 py-1 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] text-sky-700 dark:text-sky-400 self-start sm:self-auto">Grupo activo</span>
+              </div>
+              <div id="lista-aprendiz-priv-ranking-grupo" class="space-y-2.5">
+                <div class="p-4 text-center text-xs text-slate-400">Cargando ranking de tu grupo...</div>
               </div>
             </div>
           </div>
@@ -3977,64 +3952,64 @@
   <div id="modal-detalle-progreso-aprendiz" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
     <div class="bg-white p-6 sm:p-7 rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
       
-      <div class="flex items-start justify-between pb-4 border-b border-slate-100">
+      <div class="flex items-start justify-between pb-4 border-b border-slate-100 dark:border-[#1E2028]">
         <div class="flex items-center space-x-3.5">
-          <div id="detalle-apr-avatar" class="w-12 h-12 rounded-2xl bg-[#091b2c] text-cyan-400 font-extrabold flex items-center justify-center text-sm shadow-md overflow-hidden shrink-0 border border-slate-200">
+          <div id="detalle-apr-avatar" class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-[#121318] text-[#0F172A] dark:text-white font-extrabold flex items-center justify-center text-sm overflow-hidden shrink-0 border border-slate-200 dark:border-[#27272A]">
             CA
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <h3 id="detalle-apr-nombre" class="text-base font-extrabold text-[#0a192f] leading-snug">Nombre del Aprendiz</h3>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
-                🔒 Solo Visualización
+              <h3 id="detalle-apr-nombre" class="text-base font-extrabold text-[#0F172A] dark:text-white leading-snug">Nombre del Aprendiz</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F8FAFC] dark:bg-[#121318] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#27272A] flex items-center gap-1">
+                Solo Visualización
               </span>
             </div>
-            <p id="detalle-apr-correo" class="text-xs font-mono text-cyan-700">correo@institucion.edu.co</p>
-            <p id="detalle-apr-meta" class="text-[11px] text-slate-500 mt-0.5">Institución · Mentor Asignado</p>
+            <p id="detalle-apr-correo" class="text-xs font-mono text-sky-700 dark:text-sky-400">correo@institucion.edu.co</p>
+            <p id="detalle-apr-meta" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Institución · Mentor Asignado</p>
           </div>
         </div>
-        <button onclick="cerrarModal('modal-detalle-progreso-aprendiz')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition-colors">
+        <button onclick="cerrarModal('modal-detalle-progreso-aprendiz')" class="btn-cerrar-modal-icon text-slate-400 hover:text-slate-600 dark:hover:text-white p-1.5 rounded-xl transition-colors cursor-pointer">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Resumen Métrico del Estudiante (5 Indicadores) -->
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 my-4">
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+        <div class="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center">
           <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Avance Cursos</span>
-          <span id="detalle-apr-promedio" class="text-lg font-black text-blue-600 block mt-0.5">0%</span>
+          <span id="detalle-apr-promedio" class="text-lg font-black text-sky-700 dark:text-sky-400 block mt-0.5">0%</span>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+        <div class="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center">
           <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Cursos Comp.</span>
-          <span id="detalle-apr-cursos-completados" class="text-lg font-black text-emerald-600 block mt-0.5">0 de 0</span>
+          <span id="detalle-apr-cursos-completados" class="text-lg font-black text-[#0F172A] dark:text-white block mt-0.5">0 de 0</span>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+        <div class="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center">
           <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Promedio Quizzes</span>
-          <span id="detalle-apr-promedio-quizzes" class="text-lg font-black text-purple-600 block mt-0.5">0%</span>
+          <span id="detalle-apr-promedio-quizzes" class="text-lg font-black text-purple-700 dark:text-purple-400 block mt-0.5">0%</span>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+        <div class="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center">
           <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Quizzes Aprob.</span>
-          <span id="detalle-apr-quizzes-aprobados" class="text-lg font-black text-indigo-600 block mt-0.5">0 de 0</span>
+          <span id="detalle-apr-quizzes-aprobados" class="text-lg font-black text-[#0F172A] dark:text-white block mt-0.5">0 de 0</span>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center col-span-2 sm:col-span-1">
+        <div class="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center col-span-2 sm:col-span-1">
           <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Tiempo Dedicado</span>
-          <span id="detalle-apr-tiempo" class="text-lg font-black text-[#0a192f] block mt-0.5">0 min</span>
+          <span id="detalle-apr-tiempo" class="text-lg font-black text-[#0F172A] dark:text-white block mt-0.5">0 min</span>
         </div>
       </div>
 
-      <!-- Pestañas de Navegación de la Auditoría: Cursos vs Quizzes -->
-      <div class="flex items-center gap-2 border-b border-slate-200 pb-2 mb-3">
-        <button id="btn-tab-detalle-cursos" onclick="cambiarTabDetalleAprendiz('cursos')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#091b2c] text-white shadow-xs flex items-center gap-1.5">
-          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-          <span>📚 Colecciones Microsoft Learn</span>
-        </button>
-        <button id="btn-tab-detalle-quizzes" onclick="cambiarTabDetalleAprendiz('quizzes')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5">
+      <!-- Pestañas Limpias en Blanco (Sin botón negro sólido) -->
+      <div class="flex items-center gap-2 border-b border-slate-200 dark:border-[#1E2028] pb-2 mb-3">
+        <button id="btn-tab-detalle-quizzes" onclick="cambiarTabDetalleAprendiz('quizzes')" class="btn-admin-blanco px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
           <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
-          <span>📝 Quizzes y Evaluaciones</span>
+          <span>Quizzes y Evaluaciones</span>
+        </button>
+        <button id="btn-tab-detalle-cursos" onclick="cambiarTabDetalleAprendiz('cursos')" class="btn-admin-blanco btn-tab-activo-claro px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+          <span>Progreso en Rutas</span>
         </button>
       </div>
 
-      <!-- Contenedor 1: Colecciones Microsoft Learn -->
+      <!-- Contenedor 1: Progreso en Rutas -->
       <div id="detalle-apr-contenedor-cursos" class="flex-1 overflow-y-auto space-y-3 pr-1">
         <div id="detalle-apr-lista-cursos" class="space-y-2.5">
           <!-- Tarjetas de cada curso con estado de test y avance -->
@@ -4048,10 +4023,10 @@
         </div>
       </div>
 
-      <div class="pt-4 border-t border-slate-100 flex items-center justify-between mt-4">
-        <span class="text-[11px] text-slate-400 italic">Auditoría en tiempo real. Los registros no son editables desde esta vista.</span>
-        <button onclick="cerrarModal('modal-detalle-progreso-aprendiz')" class="py-2 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition-colors">
-          Cerrar Auditoría
+      <div class="pt-4 border-t border-slate-100 dark:border-[#1E2028] flex items-center justify-between mt-4">
+        <span class="text-[11px] text-slate-400 italic">Seguimiento en tiempo real. Los registros no son editables desde esta vista.</span>
+        <button onclick="cerrarModal('modal-detalle-progreso-aprendiz')" class="btn-admin-blanco py-2 px-5 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+          Cerrar
         </button>
       </div>
 
@@ -5461,209 +5436,6 @@
   </div>
 
   <!-- ===============================================================
-       MODAL: VIDEOJUEGO DE MATEMÁTICAS (DIAGRAMA DE SECUENCIA)
-       =============================================================== -->
-  <div id="modal-videojuego-matematicas" class="hidden fixed inset-0 z-50 bg-slate-900/80 dark:bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-    <div class="bg-white dark:bg-[#101014] w-full max-w-4xl rounded-3xl shadow-2xl border border-emerald-500/30 overflow-hidden flex flex-col max-h-[92vh] transition-all">
-      
-      <!-- CABECERA DEL JUEGO -->
-      <div class="px-6 py-4 bg-gradient-to-r from-emerald-900 via-teal-900 to-[#0a192f] text-white flex items-center justify-between border-b border-emerald-700/40">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-xl shadow-inner">
-            🎮
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-400 text-slate-900">ACTIVIDAD INTERACTIVA</span>
-              <span id="vj-badge-nivel-activo" class="text-xs text-emerald-300 font-bold">Selección de Nivel</span>
-            </div>
-            <h3 class="text-base font-extrabold text-white">Videojuego Educativo de Matemáticas</h3>
-          </div>
-        </div>
-        <button onclick="cerrarVideojuegoMatematicas()" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" title="Cerrar juego">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-
-      <!-- CUERPO PRINCIPAL DEL JUEGO (PANTALLAS) -->
-      <div class="p-6 overflow-y-auto flex-1 space-y-6">
-
-        <!-- PANTALLA 1: SELECCIÓN DE NIVEL (ESCOLARIZADO, EDUCATIVO, VOCACIONAL) -->
-        <div id="vj-pantalla-seleccion-nivel" class="space-y-6">
-          <div class="text-center max-w-xl mx-auto space-y-1.5">
-            <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">Paso 1: Selecciona tu Desafío</span>
-            <h4 class="text-2xl font-black text-[#0a192f] dark:text-white">Elige tu Nivel de Aprendizaje</h4>
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-              Cada nivel cuenta con ejercicios interactivos, temporizador, vidas y recompensas pedagógicas avaladas institucionalmente.
-            </p>
-          </div>
-
-          <div id="vj-grid-niveles-selector" class="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <!-- Cargado dinámicamente -->
-          </div>
-        </div>
-
-        <!-- PANTALLA 2: GUÍA DE USUARIO E INICIO -->
-        <div id="vj-pantalla-guia-usuario" class="hidden max-w-2xl mx-auto space-y-6 py-4">
-          <div class="p-6 rounded-3xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-center space-y-4">
-            <div id="vj-guia-icono" class="text-5xl mx-auto">🎒</div>
-            <div>
-              <span id="vj-guia-nivel-sub" class="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">NIVEL SELECCIONADO</span>
-              <h3 id="vj-guia-nivel-titulo" class="text-2xl font-black text-[#0a192f] dark:text-white">Nivel Escolarizado</h3>
-              <p id="vj-guia-nivel-desc" class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1"></p>
-            </div>
-
-            <!-- Reglas y parámetros -->
-            <div class="grid grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-center text-xs">
-              <div class="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Vidas</span>
-                <strong class="text-rose-500 font-black text-lg">❤️ 3</strong>
-              </div>
-              <div class="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Tiempo Total</span>
-                <strong id="vj-guia-tiempo" class="text-cyan-600 font-black text-lg">180s</strong>
-              </div>
-              <div class="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Ejercicios</span>
-                <strong id="vj-guia-total-ejercicios" class="text-emerald-600 font-black text-lg">4</strong>
-              </div>
-            </div>
-
-            <!-- Instrucciones de la Guía -->
-            <div class="text-left p-4 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 space-y-2">
-              <h5 class="text-xs font-bold text-[#0a192f] dark:text-white flex items-center gap-1.5">
-                <i data-lucide="info" class="w-4 h-4 text-emerald-500"></i>
-                <span>Guía del Estudiante:</span>
-              </h5>
-              <ul id="vj-guia-lista-instrucciones" class="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-disc list-inside">
-              </ul>
-            </div>
-
-            <div class="flex items-center justify-center gap-3 pt-2">
-              <button onclick="volverASeleccionNivelMatematicas()" class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer">
-                ← Cambiar Nivel
-              </button>
-              <button onclick="comenzarPartidaNivelMatematicas()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black shadow-lg transition-all flex items-center gap-2 cursor-pointer">
-                <span>¡Iniciar Actividad!</span>
-                <i data-lucide="arrow-right" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- PANTALLA 3: ARENA DE JUEGO INTERACTIVA (PREGUNTAS Y EJERCICIOS) -->
-        <div id="vj-pantalla-arena-juego" class="hidden max-w-2xl mx-auto space-y-5">
-          <!-- Barra de Estado: Vidas, Temporizador, Pregunta y Puntaje -->
-          <div class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
-            <div class="flex items-center gap-2">
-              <span id="vj-arena-vidas" class="text-base tracking-widest">❤️❤️❤️</span>
-            </div>
-            <div class="flex items-center gap-2 font-mono font-bold">
-              <i data-lucide="clock" class="w-4 h-4 text-cyan-600 animate-spin"></i>
-              <span id="vj-arena-timer" class="text-sm text-cyan-700 dark:text-cyan-400">03:00</span>
-            </div>
-            <div class="flex items-center gap-1.5 font-bold">
-              <span class="text-slate-400 text-[10px] uppercase">Puntos:</span>
-              <span id="vj-arena-puntaje-actual" class="text-emerald-600 font-black text-sm">0</span>
-            </div>
-          </div>
-
-          <!-- Barra de Progreso de Preguntas -->
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500">
-              <span id="vj-arena-progreso-texto">Ejercicio 1 de 4</span>
-              <span id="vj-arena-categoria-badge" class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px]">Conteo</span>
-            </div>
-            <div class="progress-track-cyan h-2 rounded-full overflow-hidden">
-              <div id="vj-arena-barra-progreso" class="progress-bar-cyan h-full transition-all duration-300" style="width: 25%;"></div>
-            </div>
-          </div>
-
-          <!-- Tarjeta del Ejercicio Actual -->
-          <div class="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md space-y-5">
-            <div class="flex items-start gap-4">
-              <div id="vj-arena-ejercicio-icono" class="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-center text-3xl shrink-0">
-                🍎
-              </div>
-              <div class="space-y-1 flex-1">
-                <h4 id="vj-arena-ejercicio-titulo" class="text-sm font-black text-[#0a192f] dark:text-white">Conteo de Manzanas</h4>
-                <p id="vj-arena-ejercicio-enunciado" class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
-                  Cargando enunciado...
-                </p>
-              </div>
-            </div>
-
-            <!-- Opciones de Respuesta -->
-            <div id="vj-arena-grid-opciones" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <!-- Renderizado dinámicamente -->
-            </div>
-
-            <!-- Retroalimentación instantánea del ejercicio -->
-            <div id="vj-arena-feedback-instantaneo" class="hidden p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2">
-            </div>
-
-            <!-- Botón Siguiente / Enviar -->
-            <div class="flex justify-end pt-2">
-              <button id="vj-btn-siguiente-ejercicio" onclick="siguienteEjercicioMatematicas()" disabled class="px-6 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-800 text-slate-500 font-black text-xs transition-all flex items-center gap-2 cursor-not-allowed">
-                <span>Continuar</span>
-                <i data-lucide="chevron-right" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- PANTALLA 4: RESULTADOS, FEEDBACK PEDAGÓGICO Y RECOMPENSAS VISUALES -->
-        <div id="vj-pantalla-recompensas" class="hidden max-w-xl mx-auto space-y-6 text-center py-4">
-          <div class="p-8 rounded-3xl bg-gradient-to-b from-slate-50 to-white dark:from-slate-900 dark:to-[#0c1322] border border-slate-200 dark:border-slate-800 shadow-xl space-y-5">
-            <!-- Estrellas Animadas -->
-            <div id="vj-recompensas-estrellas" class="text-5xl animate-bounce tracking-widest">
-              ⭐⭐⭐
-            </div>
-
-            <div class="space-y-1">
-              <span id="vj-recompensas-badge-medalla" class="px-3 py-1 rounded-full text-xs font-black bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 inline-block">
-                🥇 Medalla de Oro en Pensamiento Matemático
-              </span>
-              <h3 id="vj-recompensas-titulo" class="text-2xl font-black text-[#0a192f] dark:text-white mt-2">¡Felicitaciones! Desafío Superado</h3>
-              <p id="vj-recompensas-mensaje-feedback" class="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-                Has demostrado un excelente dominio matemático. Tus puntos han sido persistidos en Azure SQL.
-              </p>
-            </div>
-
-            <!-- Métricas Resumen -->
-            <div class="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs">
-              <div>
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Puntaje</span>
-                <strong id="vj-resumen-puntos" class="text-emerald-600 font-black text-xl">400</strong>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Aciertos</span>
-                <strong id="vj-resumen-aciertos" class="text-cyan-600 font-black text-xl">4 / 4</strong>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[10px] uppercase font-bold block">Tiempo</span>
-                <strong id="vj-resumen-tiempo" class="text-purple-600 font-black text-xl">45s</strong>
-              </div>
-            </div>
-
-            <!-- Botones de Acción -->
-            <div class="flex items-center justify-center gap-3 pt-3">
-              <button onclick="volverASeleccionNivelMatematicas()" class="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer">
-                Elegir Otro Nivel
-              </button>
-              <button onclick="reiniciarNivelMatematicasActual()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                <span>Jugar de Nuevo</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  <!-- ===============================================================
        MODAL: BUZÓN DE COMUNICADOS UNIDIRECCIONAL EN CASCADA (SIN RESPUESTA)
        =============================================================== -->
   <div id="modal-buzon-comunicados" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
@@ -5838,6 +5610,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261211_admin_v37"></script>
+  <script src="/static/app.js?v=20261211_admin_v38"></script>
 </body>
 </html>

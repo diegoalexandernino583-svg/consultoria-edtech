@@ -5235,6 +5235,8 @@ html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle),
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle),
 html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle),
+html:not(.dark) body:not(.tema-oscuro) #vista-aprendiz button:not(.btn-acordeon-toggle),
+html:not(.dark) body:not(.tema-oscuro) #modal-detalle-progreso-aprendiz button:not(.btn-cerrar-modal-icon),
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card),
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon),
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon) {
@@ -5253,6 +5255,8 @@ html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle) svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle) svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle) svg,
+html:not(.dark) body:not(.tema-oscuro) #vista-aprendiz button:not(.btn-acordeon-toggle) svg,
+html:not(.dark) body:not(.tema-oscuro) #modal-detalle-progreso-aprendiz button:not(.btn-cerrar-modal-icon) svg,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon) svg {
   color: #0284C7 !important;
 }
@@ -5273,6 +5277,8 @@ html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco:hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle):hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-aprendiz button:not(.btn-acordeon-toggle):hover,
+html:not(.dark) body:not(.tema-oscuro) #modal-detalle-progreso-aprendiz button:not(.btn-cerrar-modal-icon):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon):hover {

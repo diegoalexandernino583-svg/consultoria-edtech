@@ -543,6 +543,36 @@ function actualizarBrandingOrganizacionUI() {
   }
   let orgLogo = obtenerLogoInstitucionPorTema(orgMerged);
 
+  // Identidad institucional discreta en barra superior EXCLUSIVA para Mentor y Aprendiz (sin subida de archivos)
+  const rolLowerB = String(currentUser.rol || '').trim().toLowerCase();
+  const mostrarHeaderOrgRol = rolLowerB.includes('mentor') || rolLowerB.includes('aprendiz') || rolLowerB.includes('estudiante');
+  const hdrIdentidad = document.getElementById('header-org-identidad-usuario');
+  const hdrLogo = document.getElementById('header-org-identidad-logo');
+  const hdrIni = document.getElementById('header-org-identidad-ini');
+  const hdrNom = document.getElementById('header-org-identidad-nombre');
+
+  if (hdrIdentidad) {
+    if (mostrarHeaderOrgRol && orgNombre) {
+      hdrIdentidad.classList.remove('hidden');
+      hdrIdentidad.classList.add('flex');
+      if (hdrNom) hdrNom.innerText = orgNombre;
+      if (orgLogo && hdrLogo) {
+        hdrLogo.src = orgLogo;
+        hdrLogo.classList.remove('hidden');
+        if (hdrIni) hdrIni.classList.add('hidden');
+      } else {
+        if (hdrLogo) hdrLogo.classList.add('hidden');
+        if (hdrIni) {
+          hdrIni.innerText = obtenerIniciales(orgNombre);
+          hdrIni.classList.remove('hidden');
+        }
+      }
+    } else {
+      hdrIdentidad.classList.add('hidden');
+      hdrIdentidad.classList.remove('flex');
+    }
+  }
+
   // Sincronizar encabezado limpio de Métricas Institucionales con logo dinámico y nombre real
   const badgeMetLogo = document.getElementById('badge-analitica-org-logo');
   const badgeMetNom = document.getElementById('badge-analitica-org-nombre');
@@ -1777,7 +1807,7 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
     } else if (rol.includes('bodega') || rol.includes('auditor') || (currentUser && ['diegoalexander.nino.583@hotmail.com', 'diego.alexander.nino.583@hotmail.com'].includes(String(currentUser.correo || '').toLowerCase().trim()))) {
       navegarVista('boveda-legal');
     } else if (rol.includes('mentor')) {
-      navegarVista('mentor-clase');
+      navegarVista('catalogo');
     } else if (rol.includes('aprendiz') || rol.includes('estudiante')) {
       navegarVista('aprendiz');
     } else {
@@ -4256,25 +4286,19 @@ async function cargarCursosAprendiz() {
       if (estudiante.mentor_foto_perfil) {
         mentorAvatarEl.innerHTML = `<img src="${estudiante.mentor_foto_perfil}" alt="Mentor" class="w-full h-full object-cover">`;
       } else if (estudiante.mentor_nombre) {
-        mentorAvatarEl.innerHTML = `<span class="text-xs font-bold text-cyan-300">${obtenerIniciales(estudiante.mentor_nombre)}</span>`;
+        mentorAvatarEl.innerHTML = `<span class="text-xs font-bold text-sky-700 dark:text-sky-400">${obtenerIniciales(estudiante.mentor_nombre)}</span>`;
       } else {
         mentorAvatarEl.innerHTML = `<i data-lucide="graduation-cap" class="w-4 h-4"></i>`;
       }
     }
 
-    const rachaSemanas = (estudiante.racha_semanas !== undefined) ? estudiante.racha_semanas : (currentUser.racha_semanas !== undefined ? currentUser.racha_semanas : 5);
+    const rachaSemanas = (estudiante.racha_semanas !== undefined) ? estudiante.racha_semanas : (currentUser.racha_semanas !== undefined ? currentUser.racha_semanas : 1);
     const tiempoMinutos = estudiante.tiempo_dedicado_minutos || estudiante.minutos_dedicados_totales || currentUser.minutos_dedicados_totales || 0;
     if (rachaEl) rachaEl.innerText = rachaSemanas;
     if (tiempoEl) tiempoEl.innerText = tiempoMinutos;
-
-    if (txtRachaEl) {
-      if (rachaSemanas >= 5) {
-        if (iconoRachaEl) iconoRachaEl.innerText = '🎉';
-        txtRachaEl.innerHTML = `<strong class="text-amber-300">¡Racha de 5 Semanas Lograda!</strong> Tienes desbloqueados todos los temas temáticos y fotos personalizadas en tu perfil.`;
-      } else {
-        if (iconoRachaEl) iconoRachaEl.innerText = '🔥';
-        txtRachaEl.innerHTML = `Llevas <strong>${rachaSemanas}/5 semanas</strong> de racha continua para desbloquear temas festivos y fotos personalizadas.`;
-      }
+    if (estudiante.organizacion_nombre && currentUser && !currentUser.organizacion_nombre) {
+      currentUser.organizacion_nombre = estudiante.organizacion_nombre;
+      actualizarBrandingOrganizacionUI();
     }
 
     // Renderizar Cursos Microsoft Learn (Sin test simulado, directo a la plataforma)
@@ -5295,17 +5319,13 @@ function cambiarTabDetalleAprendiz(tab) {
   if (!contCursos || !contQuizzes) return;
 
   if (tab === 'cursos') {
-    btnCursos?.classList.remove('bg-slate-100', 'text-slate-700');
-    btnCursos?.classList.add('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnQuizzes?.classList.remove('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnQuizzes?.classList.add('bg-slate-100', 'text-slate-700');
+    btnCursos?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    btnQuizzes?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
     contCursos.classList.remove('hidden');
     contQuizzes.classList.add('hidden');
   } else {
-    btnQuizzes?.classList.remove('bg-slate-100', 'text-slate-700');
-    btnQuizzes?.classList.add('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnCursos?.classList.remove('bg-[#091b2c]', 'text-white', 'shadow-xs');
-    btnCursos?.classList.add('bg-slate-100', 'text-slate-700');
+    btnQuizzes?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
+    btnCursos?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
     contCursos.classList.add('hidden');
     contQuizzes.classList.remove('hidden');
   }
@@ -6090,9 +6110,9 @@ async function cargarProgresoAlumnosMentor() {
               </span>
             </td>
             <td class="py-3 text-right">
-              <button onclick="event.stopPropagation(); abrirDetalleProgresoAprendiz(${a.id})" class="btn-admin-blanco px-3 py-1.5 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Ver auditoría académica completa">
-                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                <span>Ver Auditoría</span>
+              <button onclick="event.stopPropagation(); abrirDetalleProgresoAprendiz(${a.id})" class="btn-admin-blanco px-3 py-1.5 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Ver progreso académico del estudiante">
+                <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                <span>Ver Progreso</span>
               </button>
             </td>
           </tr>
@@ -7502,9 +7522,25 @@ async function cargarMetricasPrivadasAprendiz() {
     const kpiQzNota = document.getElementById('kpi-aprendiz-priv-quizzes-nota');
 
     if (kpiCur) kpiCur.innerText = kpis.total_cursos || cursos.length || 0;
+    const modSub = document.getElementById('kpi-aprendiz-priv-modulos-sub');
+    if (modSub) {
+      const modCompTot = cursos.reduce((acc, c) => acc + Number(c.modulos_completados || 0), 0);
+      const modAsigTot = cursos.reduce((acc, c) => acc + Number(c.total_modulos || 3), 0);
+      modSub.innerText = `${modCompTot} / ${modAsigTot} módulos hechos`;
+    }
     if (kpiAvPct) kpiAvPct.innerText = `${Math.round(kpis.promedio_general || 0)}%`;
     if (kpiQzH) kpiQzH.innerText = kpis.total_quizzes || quizzes.length || 0;
     if (kpiQzNota) kpiQzNota.innerText = `${Math.round(kpis.promedio_quizzes || 0)}%`;
+
+    // Cargar Ranking Privado de Compañeros de Grupo dentro de Mi Progreso
+    try {
+      const rProg = await fetch(`${API_BASE}/api/aprendiz/progreso/${currentUser.id}`);
+      if (rProg.ok) {
+        const jProg = await rProg.json();
+        const comps = jProg.companeros_grupo || (jProg.data && jProg.data.companeros_grupo) || [];
+        renderizarRankingCompanerosAprendiz(comps);
+      }
+    } catch (_) {}
 
     // Gráfica 1: Avance por Curso
     const canvasAv = document.getElementById('chartAprendizPrivAvance');
@@ -15379,42 +15415,49 @@ function mostrarToastTiempoReal(titulo, mensaje, tipo = 'info') {
 // FUNCIONES DE ENTORNO: RANKING APRENDIZ, FEEDBACK QUIZZES, COMPARATIVA MENTORES Y CAMBIO DE ROL EN LOTE
 // =====================================================================
 function renderizarRankingCompanerosAprendiz(companeros) {
-  const cont = document.getElementById('lista-aprendiz-ranking-grupo');
+  const contenedores = [
+    document.getElementById('lista-aprendiz-ranking-grupo'),
+    document.getElementById('lista-aprendiz-priv-ranking-grupo')
+  ].filter(Boolean);
   const badge = document.getElementById('badge-aprendiz-total-grupo');
-  if (!cont) return;
+  const badgePrivPos = document.getElementById('badge-aprendiz-priv-posicion');
+  if (contenedores.length === 0) return;
+
   const lista = Array.isArray(companeros) ? companeros : [];
   if (badge) badge.innerText = `${lista.length} ${lista.length === 1 ? 'integrante' : 'integrantes'}`;
-  if (lista.length === 0) {
-    cont.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Aún no hay compañeros asignados en tu grupo.</div>`;
-    return;
+  const miItem = lista.find(p => p.es_yo);
+  if (badgePrivPos) {
+    badgePrivPos.innerText = miItem ? `Tu posición: #${miItem.posicion} de ${lista.length}` : `${lista.length} integrantes`;
   }
-  cont.innerHTML = lista.map(p => {
-    const pct = Math.min(100, Math.max(0, Math.round(p.porcentaje_avance || 0)));
-    const ini = obtenerIniciales(p.nombre || 'A');
-    const avatarHtml = p.foto_perfil
-      ? `<img src="${escapeHtml(p.foto_perfil)}" alt="${escapeHtml(p.nombre)}" class="w-full h-full object-cover">`
-      : `<span class="text-xs font-extrabold text-[#07101E] dark:text-white">${ini}</span>`;
-    return `
-      <div class="p-3 rounded-xl border ${p.es_yo ? 'border-cyan-500 bg-sky-50/60 dark:bg-[#061A33] dark:border-[#0EA5E9]' : 'border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216]'} flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <span class="w-8 h-8 rounded-lg bg-[#F8FAFC] dark:bg-[#0D0E12] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-black text-[#0F172A] dark:text-sky-400 flex items-center justify-center shrink-0">#${p.posicion}</span>
-          <div class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center overflow-hidden shrink-0">
-            ${avatarHtml}
+
+  const htmlContenido = lista.length === 0
+    ? `<div class="p-4 text-center text-xs text-slate-400">Aún no hay compañeros asignados en tu grupo.</div>`
+    : lista.map(p => {
+        const ini = obtenerIniciales(p.nombre || 'A');
+        const avatarHtml = p.foto_perfil
+          ? `<img src="${escapeHtml(p.foto_perfil)}" alt="${escapeHtml(p.nombre)}" class="w-full h-full object-cover">`
+          : `<span class="text-xs font-extrabold text-[#07101E] dark:text-white">${ini}</span>`;
+        // Privacidad estricta: mostrar posición, nombre y correo sin exponer notas ni porcentajes de compañeros
+        return `
+          <div class="p-3 rounded-xl border ${p.es_yo ? 'border-sky-400 bg-sky-50/60 dark:bg-[#061A33] dark:border-[#0EA5E9]' : 'border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216]'} flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-8 h-8 rounded-lg bg-[#F8FAFC] dark:bg-[#0D0E12] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-black text-[#0F172A] dark:text-sky-400 flex items-center justify-center shrink-0">#${p.posicion}</span>
+              <div class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center overflow-hidden shrink-0">
+                ${avatarHtml}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(p.nombre)} ${p.es_yo ? '<span class="ml-1 text-[10px] font-bold text-sky-600 dark:text-sky-400">(Tú)</span>' : ''}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(p.correo)}</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#F8FAFC] dark:bg-[#0D0E12] border border-slate-200 dark:border-[#27272A] text-slate-600 dark:text-slate-300 shrink-0">
+              Puesto #${p.posicion}
+            </span>
           </div>
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-[#0a192f] dark:text-white truncate">${escapeHtml(p.nombre)} ${p.es_yo ? '<span class="ml-1 text-[10px] font-bold text-sky-600 dark:text-sky-400">(Tú)</span>' : ''}</p>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(p.correo)}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <div class="hidden sm:block w-24 h-2 rounded-full bg-slate-100 dark:bg-[#1E2028] overflow-hidden">
-            <div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div>
-          </div>
-          <span class="text-xs font-black text-[#0a192f] dark:text-white min-w-[38px] text-right">${pct}%</span>
-        </div>
-      </div>
-    `;
-  }).join('');
+        `;
+      }).join('');
+
+  contenedores.forEach(cont => { cont.innerHTML = htmlContenido; });
 }
 
 let _feedbackQuizMentorActual = null;
