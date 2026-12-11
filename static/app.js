@@ -1690,7 +1690,7 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
       </a>
     `;
   } else if (rol.includes('mentor')) {
-    // ENTORNO 2: MENTOR (5 secciones dedicadas)
+    // ENTORNO 2: MENTOR (3 secciones limpias en Sidebar; Quizzes en Mi Grupo y Buzón en Navbar)
     linksHtml = `
       <div class="px-3 pt-1 pb-1">
         <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Entorno Mentor</span>
@@ -1699,17 +1699,9 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
         <i data-lucide="layers" class="w-4 h-4 shrink-0 text-cyan-400"></i>
         <span>Mis Colecciones & Publicación</span>
       </a>
-      <a id="nav-item-mentor-quizzes" onclick="navegarVista('mentor-clase'); setTimeout(() => document.getElementById('seccion-mentor-quizzes-feedback')?.scrollIntoView({behavior:'smooth'}), 180);" class="sidebar-link">
-        <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0 text-purple-400"></i>
-        <span>Quizzes & Retroalimentación</span>
-      </a>
       <a id="nav-item-mentor-clase" onclick="navegarVista('mentor-clase')" class="sidebar-link">
         <i data-lucide="users" class="w-4 h-4 shrink-0 text-sky-400"></i>
         <span>Mi Grupo & Comparativa Institucional</span>
-      </a>
-      <a id="nav-item-comunicados" onclick="abrirModalBuzonComunicados()" class="sidebar-link">
-        <i data-lucide="mail" class="w-4 h-4 shrink-0 text-cyan-300"></i>
-        <span>Buzón de Comunicados</span>
       </a>
       <a id="nav-item-configuraciones" onclick="navegarVista('configuraciones')" class="sidebar-link">
         <i data-lucide="settings" class="w-4 h-4 shrink-0 text-slate-300"></i>
@@ -1762,10 +1754,10 @@ function configurarVistasSegunRol(forzarNavegacionInicial = false) {
 
   navContainer.innerHTML = linksHtml;
 
-  // Visibilidad de botones del catálogo según rol (Aprendices no suben material ni envían colecciones)
+  // Visibilidad de botones del catálogo según rol (Aprendices y Mentores no muestran "Enviar Colección a Organización")
   const contAccionesCat = document.getElementById('contenedor-acciones-catalogo');
   if (contAccionesCat) {
-    if (rol.includes('aprendiz') || rol.includes('estudiante')) {
+    if (rol.includes('aprendiz') || rol.includes('estudiante') || rol.includes('mentor')) {
       contAccionesCat.classList.add('hidden');
     } else {
       contAccionesCat.classList.remove('hidden');
@@ -4453,8 +4445,11 @@ let currentQuizRespuestas = {};
 let quizTimerInterval = null;
 let quizSecondsElapsed = 0;
 
+let mentorQuizzesAsignadosActuales = [];
+
 function abrirModalResolverQuiz(quizId) {
-  const quiz = (aprendizQuizzesActuales || []).find(q => q.id === quizId);
+  const quiz = (aprendizQuizzesActuales || []).find(q => Number(q.id) === Number(quizId))
+    || (mentorQuizzesAsignadosActuales || []).find(q => Number(q.id) === Number(quizId));
   if (!quiz) {
     mostrarToast('No se encontró información del quiz seleccionado.', 'error');
     return;
@@ -4646,6 +4641,9 @@ async function enviarRespuestasQuiz() {
 
     if (currentUser) {
       currentUser.racha_semanas = json.racha_semanas;
+      if (currentUser.rol === 'Mentor' && typeof cargarQuizzesAsignadosAlMentor === 'function') {
+        cargarQuizzesAsignadosAlMentor();
+      }
     }
 
     refrescarIconos();
@@ -4665,11 +4663,19 @@ function abrirModalCrearQuizMentor() {
   const inDesc = document.getElementById('quiz-input-descripcion');
   const inDur = document.getElementById('quiz-input-duracion');
   const inTipo = document.getElementById('quiz-input-tipo');
+  const inDest = document.getElementById('quiz-input-destinatario-rol');
+  const wrapCol = document.getElementById('wrap-quiz-coleccion-admin');
+  const subModal = document.getElementById('subtitulo-modal-crear-quiz');
+  const lblBtn = document.getElementById('lbl-submit-crear-quiz');
 
   if (inTit) inTit.value = '';
   if (inDesc) inDesc.value = '';
   if (inDur) inDur.value = '20';
   if (inTipo) inTipo.value = 'Quiz';
+  if (inDest) inDest.value = 'Aprendiz';
+  if (wrapCol) wrapCol.classList.add('hidden');
+  if (subModal) subModal.innerText = 'Crea preguntas interactivas para evaluar el aprendizaje de tus estudiantes';
+  if (lblBtn) lblBtn.innerText = 'Publicar Quiz para Aprendices';
 
   // Iniciar con 2 preguntas de ejemplo
   quizBuilderPreguntas = [
@@ -4684,6 +4690,64 @@ function abrirModalCrearQuizMentor() {
       pregunta: '¿Qué componente asegura la privacidad de los datos en tránsito?',
       opciones: ['Protocolo HTTP sin cifrado', 'Protocolo HTTPS / TLS con certificados digitales', 'Impresión de logs en texto claro', 'Desactivación de contraseñas'],
       correcta: 1
+    }
+  ];
+
+  renderizarPreguntasQuizBuilder();
+  const modal = document.getElementById('modal-crear-quiz-mentor');
+  if (modal) modal.classList.remove('hidden');
+  refrescarIconos();
+}
+
+async function abrirModalCrearQuizParaMentores() {
+  const inTit = document.getElementById('quiz-input-titulo');
+  const inDesc = document.getElementById('quiz-input-descripcion');
+  const inDur = document.getElementById('quiz-input-duracion');
+  const inTipo = document.getElementById('quiz-input-tipo');
+  const inDest = document.getElementById('quiz-input-destinatario-rol');
+  const wrapCol = document.getElementById('wrap-quiz-coleccion-admin');
+  const selCol = document.getElementById('quiz-input-coleccion');
+  const subModal = document.getElementById('subtitulo-modal-crear-quiz');
+  const lblBtn = document.getElementById('lbl-submit-crear-quiz');
+
+  if (inTit) inTit.value = '';
+  if (inDesc) inDesc.value = '';
+  if (inDur) inDur.value = '20';
+  if (inTipo) inTipo.value = 'Evaluación';
+  if (inDest) inDest.value = 'Mentor';
+  if (wrapCol) wrapCol.classList.remove('hidden');
+  if (subModal) subModal.innerText = 'Evalúa el dominio de tus mentores sobre las colecciones de Microsoft asignadas';
+  if (lblBtn) lblBtn.innerText = 'Publicar Quiz para Mentores';
+
+  if (selCol) {
+    let cols = (adminConvenioData?.colecciones_recibidas && adminConvenioData.colecciones_recibidas.length > 0)
+      ? adminConvenioData.colecciones_recibidas
+      : [];
+    if (cols.length === 0) {
+      try {
+        const orgId = _analiticaOrgActiva || currentUser?.organizacion_id || '';
+        const q = orgId ? `?organizacion_id=${encodeURIComponent(orgId)}` : '';
+        const r = await fetch(`${API_BASE}/api/material/catalogo${q}`);
+        const j = await r.json();
+        cols = Array.isArray(j.data) ? j.data : [];
+      } catch (_) {}
+    }
+    selCol.innerHTML = '<option value="Colección Microsoft">Colección Microsoft (General)</option>' +
+      cols.map(c => `<option value="${escapeHtml(c.titulo || 'Colección Microsoft')}">${escapeHtml(c.titulo || 'Colección Microsoft')}</option>`).join('');
+  }
+
+  quizBuilderPreguntas = [
+    {
+      id: 1,
+      pregunta: '¿Qué servicio de Microsoft Azure permite gestionar identidad y acceso de forma centralizada?',
+      opciones: ['Microsoft Entra ID (Azure AD)', 'Bloc de notas local', 'Paint 3D', 'Visor de eventos local'],
+      correcta: 0
+    },
+    {
+      id: 2,
+      pregunta: '¿Cuál es una buena práctica al acompañar a aprendices en rutas de Microsoft Learn?',
+      opciones: ['Revisar el avance por módulos y dar retroalimentación oportuna', 'Omitir los ejercicios prácticos', 'No evaluar los conocimientos adquiridos', 'Compartir contraseñas entre usuarios'],
+      correcta: 0
     }
   ];
 
@@ -4789,27 +4853,37 @@ async function guardarQuizMentor(event) {
     correcta: p.correcta
   }));
 
+  const destinatario_rol = document.getElementById('quiz-input-destinatario-rol')?.value || (currentUser.rol === 'Administrador' ? 'Mentor' : 'Aprendiz');
+  const coleccion_titulo = destinatario_rol === 'Mentor' ? (document.getElementById('quiz-input-coleccion')?.value || 'Colección Microsoft') : null;
+  const orgIdTarget = (destinatario_rol === 'Mentor' && _analiticaOrgActiva > 0) ? _analiticaOrgActiva : currentUser.organizacion_id;
+
   try {
     const res = await fetch(`${API_BASE}/api/quizzes/crear`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mentor_id: currentUser.id,
-        organizacion_id: currentUser.organizacion_id,
+        organizacion_id: orgIdTarget,
         titulo,
         tipo,
         descripcion,
         duracion_minutos: duracion,
-        preguntas: payloadPreguntas
+        preguntas: payloadPreguntas,
+        destinatario_rol,
+        coleccion_titulo
       })
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al guardar quiz');
 
-    mostrarToast(`¡${tipo} '${titulo}' creado y asignado a tus estudiantes!`, 'exito');
+    mostrarToast(json.mensaje || `¡${tipo} '${titulo}' publicado exitosamente!`, 'exito');
     cerrarModal('modal-crear-quiz-mentor');
-    cargarQuizzesMentor();
-    if (typeof cargarProgresoAlumnosMentor === 'function') cargarProgresoAlumnosMentor();
+    if (destinatario_rol === 'Mentor') {
+      if (typeof cargarQuizzesParaMentoresAdmin === 'function') cargarQuizzesParaMentoresAdmin(orgIdTarget);
+    } else {
+      cargarQuizzesMentor();
+      if (typeof cargarProgresoAlumnosMentor === 'function') cargarProgresoAlumnosMentor();
+    }
   } catch (err) {
     console.error(err);
     mostrarToast(err.message, 'error');
@@ -5972,54 +6046,34 @@ async function cargarProgresoAlumnosMentor() {
     renderizarCuadroHonorTop5AprendicesMentor(alumnos);
 
     if (alumnos.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">No tienes aprendices asignados en este momento.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">No tienes aprendices asignados en este momento.</td></tr>`;
     } else {
-      const mapeoTemas = {
-        'estandar': { icono: '🏛️', nombre: 'Estándar' },
-        'navidad': { icono: '🎄', nombre: 'Navideño' },
-        'halloween': { icono: '🎃', nombre: 'Halloween' },
-        'pascua': { icono: '🐰', nombre: 'Pascuas' },
-        'superheroes': { icono: '🦸', nombre: 'Superhéroes' },
-        'galaxia': { icono: '🌌', nombre: 'Galaxia' },
-        'cyberpunk': { icono: '🕹️', nombre: 'Cyberpunk' }
-      };
-
       tbody.innerHTML = alumnos.map(a => {
         const pct = Math.round(a.promedio_avance || 0);
-        const temaKey = a.tema_decorativo || 'estandar';
-        const temaInfo = mapeoTemas[temaKey] || { icono: '✨', nombre: temaKey };
-        const tieneFoto = Boolean(a.fondo_personalizado);
         const racha = (a.racha_semanas !== undefined) ? a.racha_semanas : 5;
         const mins = a.minutos_dedicados || a.total_minutos || 0;
         const quizzesHechos = a.quizzes_completados || 0;
         const quizzesAprob = a.quizzes_aprobados || 0;
 
         return `
-          <tr class="hover:bg-slate-50 transition-colors">
+          <tr ondblclick="abrirExpedienteUsuario(${a.id})" title="Doble clic para ver gráficas y métricas individuales" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
             <td class="py-3">
               <div class="flex items-center gap-3">
                 ${a.foto_perfil 
-                  ? `<img src="${a.foto_perfil}" class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0 shadow-2xs">` 
-                  : `<div class="w-9 h-9 rounded-full bg-slate-200 text-[#0a192f] font-bold text-xs flex items-center justify-center shrink-0">${obtenerIniciales(a.nombre)}</div>`}
+                  ? `<img src="${a.foto_perfil}" class="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-[#27272A] shrink-0 shadow-2xs">` 
+                  : `<div class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#27272A] font-bold text-xs flex items-center justify-center shrink-0">${obtenerIniciales(a.nombre)}</div>`}
                 <div class="min-w-0">
-                  <strong class="font-bold text-[#0a192f] block truncate">${escapeHtml(a.nombre)}</strong>
-                  <span class="font-mono text-[11px] text-cyan-700 block truncate">${escapeHtml(a.correo)}</span>
+                  <strong class="font-bold text-[#0F172A] dark:text-white block truncate">${escapeHtml(a.nombre)}</strong>
+                  <span class="font-mono text-[11px] text-sky-700 dark:text-sky-400 block truncate">${escapeHtml(a.correo)}</span>
                 </div>
               </div>
             </td>
-            <td class="py-3 text-slate-700 font-semibold text-xs">
+            <td class="py-3 text-slate-700 dark:text-slate-300 font-semibold text-xs">
               ⏱️ ${mins} min
             </td>
             <td class="py-3">
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-extrabold text-xs">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#18181F] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#27272A] font-extrabold text-xs">
                 🔥 ${racha} sem
-              </span>
-            </td>
-            <td class="py-3">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200">
-                <span>${temaInfo.icono}</span>
-                <span>${temaInfo.nombre}</span>
-                ${tieneFoto ? '<span title="Foto personalizada activa">🖼️</span>' : ''}
               </span>
             </td>
             <td class="py-3">
@@ -6027,16 +6081,16 @@ async function cargarProgresoAlumnosMentor() {
                 <div class="progress-track-cyan w-20">
                   <div class="progress-bar-cyan" style="width: ${pct}%;"></div>
                 </div>
-                <span class="font-bold text-xs text-[#0a192f]">${pct}%</span>
+                <span class="font-bold text-xs text-[#0F172A] dark:text-white">${pct}%</span>
               </div>
             </td>
             <td class="py-3">
-              <span class="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 font-bold text-xs border border-purple-200">
+              <span class="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-[#18181F] text-purple-800 dark:text-purple-300 font-bold text-xs border border-purple-200 dark:border-[#27272A]">
                 ${quizzesHechos} hechos (${quizzesAprob} aprob.)
               </span>
             </td>
             <td class="py-3 text-right">
-              <button onclick="abrirDetalleProgresoAprendiz(${a.id})" class="px-3 py-1.5 rounded-xl bg-[#091b2c] hover:bg-[#0f273f] text-cyan-300 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs" title="Ver auditoría académica completa">
+              <button onclick="event.stopPropagation(); abrirDetalleProgresoAprendiz(${a.id})" class="btn-admin-blanco px-3 py-1.5 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Ver auditoría académica completa">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                 <span>Ver Auditoría</span>
               </button>
@@ -6048,6 +6102,7 @@ async function cargarProgresoAlumnosMentor() {
 
     cargarMetricasYGraficasMentor();
     cargarQuizzesMentor();
+    cargarQuizzesAsignadosAlMentor();
     cargarCapacitacionesMentor(currentUser.id);
     refrescarIconos();
   } catch (e) {
@@ -6598,12 +6653,17 @@ async function cargarMateriales() {
     catalogoColeccionesActuales = mats;
 
     const contAccionesCatalogo = document.getElementById('contenedor-acciones-catalogo');
+    const esMentorCat = currentUser && currentUser.rol === 'Mentor';
     if (contAccionesCatalogo) {
-      if (esAprendiz) {
+      if (esAprendiz || esMentorCat) {
         contAccionesCatalogo.classList.add('hidden');
       } else {
         contAccionesCatalogo.classList.remove('hidden');
       }
+    }
+    const btnEnviarCat = document.getElementById('btn-enviar-coleccion-catalogo');
+    if (btnEnviarCat) {
+      btnEnviarCat.classList.toggle('hidden', esAprendiz || esMentorCat);
     }
 
     const btnSubirMaterial = document.getElementById('btn-subir-material-catalogo');
@@ -7712,6 +7772,9 @@ async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
       } catch (_) {}
     }
     renderizarCuadroHonorTop10AprendicesMetricas(estudiantes, mentoresRendLista);
+    if (typeof cargarQuizzesParaMentoresAdmin === 'function') {
+      cargarQuizzesParaMentoresAdmin(targetOrgId);
+    }
 
     refrescarIconos();
   } catch (e) {
@@ -7779,6 +7842,181 @@ function renderizarCuadroHonorTop10AprendicesMetricas(estudiantes, mentores) {
         `;
       }).join('');
     }
+  }
+}
+
+let _chartAdminQuizzesMentoresInstance = null;
+
+async function cargarQuizzesAsignadosAlMentor() {
+  if (!currentUser || currentUser.rol !== 'Mentor') return;
+  const grid = document.getElementById('grid-mentor-quizzes-asignados');
+  const badge = document.getElementById('badge-mentor-quizzes-inst-total');
+  if (!grid) return;
+
+  try {
+    const orgId = currentUser.organizacion_id || 0;
+    const res = await fetch(`${API_BASE}/api/quizzes/listar?destinatario_rol=Mentor&organizacion_id=${encodeURIComponent(orgId)}&usuario_id=${encodeURIComponent(currentUser.id)}`);
+    const json = await res.json();
+    const lista = Array.isArray(json.data) ? json.data : [];
+    mentorQuizzesAsignadosActuales = lista;
+    if (badge) badge.innerText = `${lista.length} ${lista.length === 1 ? 'evaluación' : 'evaluaciones'}`;
+
+    if (lista.length === 0) {
+      grid.innerHTML = `<div class="col-span-full p-6 rounded-xl border border-dashed border-slate-200 dark:border-[#22222A] bg-slate-50/50 dark:bg-[#121216] text-center text-xs text-slate-400">Tu Administrador Institucional aún no ha publicado quizzes evaluativos para mentores.</div>`;
+      return;
+    }
+
+    grid.innerHTML = lista.map(q => {
+      const completado = Boolean(q.completado);
+      const nota = Math.round(q.calificacion || 0);
+      const aprobado = Boolean(q.aprobado);
+      return `
+        <div class="p-4 rounded-xl border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#121216] flex flex-col justify-between gap-3 shadow-2xs">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A]">${escapeHtml(q.coleccion_titulo || 'Colección Microsoft')}</span>
+              <span class="text-[10px] font-mono text-slate-400">${q.duracion_minutos || 20} min</span>
+            </div>
+            <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(q.titulo)}</h4>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(q.descripcion || `${q.total_preguntas || 0} preguntas evaluativas`)}</p>
+          </div>
+          <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] flex items-center justify-between gap-2">
+            ${completado
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${aprobado ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#18181F] dark:text-sky-400 dark:border-[#27272A]' : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-[#18181F] dark:text-purple-300 dark:border-[#27272A]'} border">${aprobado ? '✓ Aprobado' : 'Nota'}: ${nota}%</span>`
+              : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#18181F] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#27272A]">Pendiente</span>`}
+            <button type="button" onclick="abrirModalResolverQuiz(${q.id})" class="btn-admin-blanco btn-acento-morado px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <i data-lucide="play" class="w-3 h-3"></i>
+              <span>${completado ? 'Reintentar' : 'Responder Quiz'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    refrescarIconos();
+  } catch (e) {
+    console.error('Error cargando quizzes asignados al mentor:', e);
+  }
+}
+
+async function cargarQuizzesParaMentoresAdmin(orgId) {
+  const sec = document.getElementById('seccion-admin-quizzes-mentores');
+  const grid = document.getElementById('grid-admin-quizzes-mentores');
+  const tbody = document.getElementById('tabla-admin-quizzes-mentores-body');
+  if (!sec || !grid || !tbody) return;
+
+  const esAdminOSuper = currentUser && (currentUser.rol === 'Administrador' || currentUser.rol === 'Super Administrador');
+  const targetOrg = parseInt(orgId || _analiticaOrgActiva || currentUser?.organizacion_id || 0, 10);
+  if (!esAdminOSuper || !targetOrg) {
+    sec.classList.add('hidden');
+    return;
+  }
+
+  sec.classList.remove('hidden');
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/convenio/${encodeURIComponent(targetOrg)}/quizzes-mentores`);
+    const json = await res.json();
+    const quizzes = json.quizzes || [];
+    const resultados = json.resultados_mentores || [];
+
+    if (quizzes.length === 0) {
+      grid.innerHTML = `<div class="col-span-full p-6 rounded-xl border border-dashed border-slate-200 dark:border-[#22222A] bg-slate-50/50 dark:bg-[#121216] text-center text-xs text-slate-400">Aún no has creado quizzes para tus mentores. Pulsa <strong>+ Crear Quiz para Mentores</strong> para publicar el primero.</div>`;
+    } else {
+      grid.innerHTML = quizzes.map(q => `
+        <div class="p-4 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex flex-col justify-between gap-2.5 shadow-2xs">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A]">${escapeHtml(q.coleccion_titulo || 'Colección Microsoft')}</span>
+              <span class="text-[10px] font-mono text-slate-400">${q.duracion_minutos || 20} min</span>
+            </div>
+            <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(q.titulo)}</h4>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">${q.total_preguntas || 0} preguntas · Promedio: <strong class="text-purple-700 dark:text-purple-400">${q.promedio_calificacion || 0}%</strong></p>
+          </div>
+          <div class="pt-2.5 border-t border-slate-100 dark:border-[#1E2028] flex items-center justify-between text-[11px]">
+            <span class="text-slate-500 dark:text-slate-400">Entregas: <strong class="text-[#0F172A] dark:text-white">${q.total_entregas || 0}</strong> (${q.total_aprobados || 0} aprob.)</span>
+            <button type="button" onclick="eliminarQuizParaMentoresAdmin(${q.id}, '${escapeHtml(q.titulo)}', ${targetOrg})" class="btn-admin-blanco px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <i data-lucide="trash-2" class="w-3 h-3"></i>
+              <span>Eliminar</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    if (resultados.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No hay mentores registrados en esta institución.</td></tr>`;
+    } else {
+      tbody.innerHTML = resultados.map(r => `
+        <tr ondblclick="abrirExpedienteUsuario(${r.mentor_id})" title="Doble clic para ver expediente individual" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
+          <td class="py-2.5 pr-2">
+            <strong class="font-bold text-[#0F172A] dark:text-white block truncate">${escapeHtml(r.nombre)}</strong>
+            <span class="text-[10px] font-mono text-slate-400 block truncate">${escapeHtml(r.correo)}</span>
+          </td>
+          <td class="py-2.5 px-2 text-center font-semibold">${r.quizzes_respondidos} / ${r.quizzes_totales}</td>
+          <td class="py-2.5 px-2 text-center font-bold text-purple-700 dark:text-purple-400">${r.quizzes_aprobados}</td>
+          <td class="py-2.5 px-2 text-center font-extrabold text-[#0F172A] dark:text-white">${Math.round(r.promedio_calificacion || 0)}%</td>
+          <td class="py-2.5 pl-2 text-right">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${r.estado === 'Aprobado' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#18181F] dark:text-sky-400 dark:border-[#27272A]' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#18181F] dark:text-slate-300 dark:border-[#27272A]'}">${escapeHtml(r.estado)}</span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Gráfica Chart.js de Calificación Quizzes por Mentor (%) en morado vibrante #8B5CF6
+    const canvas = document.getElementById('chart-admin-quizzes-mentores');
+    if (canvas && window.Chart) {
+      if (_chartAdminQuizzesMentoresInstance) {
+        try { _chartAdminQuizzesMentoresInstance.destroy(); } catch (_) {}
+      }
+      const esOscuro = document.documentElement.classList.contains('dark') || document.body.classList.contains('tema-oscuro');
+      const labels = resultados.length > 0 ? resultados.map(r => (r.nombre || 'Mentor').split(' ')[0]) : ['Sin mentores'];
+      const vals = resultados.length > 0 ? resultados.map(r => Math.round(r.promedio_calificacion || 0)) : [0];
+      _chartAdminQuizzesMentoresInstance = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Calificación Quizzes (%)',
+            data: vals,
+            backgroundColor: '#8B5CF6',
+            borderRadius: 8,
+            maxBarThickness: 36
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { color: esOscuro ? '#94A3B8' : '#475569', callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }
+            },
+            x: {
+              ticks: { color: esOscuro ? '#CBD5E1' : '#334155', font: { size: 11, weight: 'bold' } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+    refrescarIconos();
+  } catch (err) {
+    console.error('Error cargando quizzes de mentores:', err);
+  }
+}
+
+async function eliminarQuizParaMentoresAdmin(quizId, titulo, orgId) {
+  if (!confirm(`¿Deseas eliminar el quiz '${titulo}'?`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/quizzes/${quizId}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error al eliminar quiz');
+    mostrarToast(`Quiz '${titulo}' eliminado.`, 'info');
+    cargarQuizzesParaMentoresAdmin(orgId);
+  } catch (err) {
+    mostrarToast(err.message, 'error');
   }
 }
 

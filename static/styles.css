@@ -5234,6 +5234,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle),
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle),
+html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle),
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card),
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon),
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon) {
@@ -5251,6 +5252,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-excel-descarga svg,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle) svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle) svg,
+html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle) svg,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon) svg {
   color: #0284C7 !important;
 }
@@ -5270,6 +5272,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber:hover,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco:hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle):hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-mentor-clase button:not(.btn-acordeon-toggle):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon):hover {
@@ -5302,4 +5305,39 @@ html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado:hover {
 
 html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado svg {
   color: #7C3AED !important;
+}
+
+/* Cabecera y botón principal del modal Diseñar Nuevo Quiz / Evaluación (#8B5CF6 + blanco puro) */
+#header-modal-crear-quiz {
+  background: #8B5CF6 !important;
+  background-color: #8B5CF6 !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+}
+
+#header-modal-crear-quiz h3,
+#header-modal-crear-quiz p,
+#header-modal-crear-quiz span,
+#header-modal-crear-quiz button,
+#header-modal-crear-quiz svg {
+  color: #FFFFFF !important;
+}
+
+#btn-submit-crear-quiz {
+  background: #8B5CF6 !important;
+  background-color: #8B5CF6 !important;
+  background-image: none !important;
+  border: 1px solid #7C3AED !important;
+  color: #FFFFFF !important;
+}
+
+#btn-submit-crear-quiz:hover {
+  background: #7C3AED !important;
+  background-color: #7C3AED !important;
+  border-color: #6D28D9 !important;
+  color: #FFFFFF !important;
+}
+
+#btn-submit-crear-quiz svg {
+  color: #FFFFFF !important;
 }

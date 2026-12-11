@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v36">
+  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v37">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -1219,13 +1219,12 @@
               <table class="w-full text-left text-xs">
                 <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100">
                   <tr>
-                    <th class="pb-2.5">Estudiante & Foto</th>
+                    <th class="pb-2.5">Aprendiz & Foto</th>
                     <th class="pb-2.5">Tiempo Dedicado</th>
                     <th class="pb-2.5">Racha</th>
-                    <th class="pb-2.5">Decoración</th>
                     <th class="pb-2.5">Avance Cursos</th>
                     <th class="pb-2.5">Quizzes</th>
-                    <th class="pb-2.5 text-right">Auditoría / Detalle</th>
+                    <th class="pb-2.5 text-right">Detalle</th>
                   </tr>
                 </thead>
                 <tbody id="tabla-mentor-alumnos-body" class="divide-y divide-slate-100 text-slate-700 font-medium"></tbody>
@@ -1246,6 +1245,24 @@
               </button>
             </div>
             <div id="grid-mentor-quizzes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <!-- Cargado dinámicamente -->
+            </div>
+          </div>
+
+          <!-- SECCIÓN: QUIZZES EVALUATIVOS ASIGNADOS AL MENTOR POR SU ADMINISTRADOR INSTITUCIONAL -->
+          <div id="seccion-mentor-quizzes-institucionales" class="corp-card p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+              <div>
+                <span class="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">EVALUACIÓN DOCENTE INSTITUCIONAL</span>
+                <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="award" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+                  <span>Quizzes Asignados por tu Administrador Institucional</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Responde las evaluaciones sobre las colecciones de Microsoft asignadas a tu institución.</p>
+              </div>
+              <span id="badge-mentor-quizzes-inst-total" class="px-2.5 py-1 rounded-full bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] text-[11px] font-bold text-purple-700 dark:text-purple-300 self-start sm:self-auto">0 evaluaciones</span>
+            </div>
+            <div id="grid-mentor-quizzes-asignados" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <!-- Cargado dinámicamente -->
             </div>
           </div>
@@ -1539,6 +1556,60 @@
                 </table>
               </div>
             </div>
+
+            <!-- EVALUACIONES & QUIZZES DEL ADMINISTRADOR INSTITUCIONAL HACIA SUS MENTORES -->
+            <div id="seccion-admin-quizzes-mentores" class="hidden corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white">Evaluaciones & Quizzes para Mentores</h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Crea quizzes sobre las colecciones de Microsoft y monitorea en tiempo real el puntaje y aprobación de cada mentor.</p>
+                  </div>
+                </div>
+                <button type="button" onclick="abrirModalCrearQuizParaMentores()" class="btn-admin-blanco btn-acento-morado px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>+ Crear Quiz para Mentores</span>
+                </button>
+              </div>
+
+              <!-- Quizzes publicados para Mentores -->
+              <div id="grid-admin-quizzes-mentores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <!-- Cargado dinámicamente -->
+              </div>
+
+              <!-- Gráfica + Tabla de Resultados y Aprobación por Mentor -->
+              <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 pt-2">
+                <div class="lg:col-span-2 p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex flex-col justify-between">
+                  <div>
+                    <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider mb-1">Calificación Quizzes por Mentor (%)</h4>
+                    <p class="text-[11px] text-slate-400 mb-3">Promedio real de aprobación persistido en Azure SQL.</p>
+                  </div>
+                  <div class="relative h-48 w-full">
+                    <canvas id="chart-admin-quizzes-mentores"></canvas>
+                  </div>
+                </div>
+                <div class="lg:col-span-3 p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] overflow-x-auto">
+                  <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider mb-3">Resultados y Aprobación por Mentor</h4>
+                  <table class="w-full text-left text-xs">
+                    <thead class="text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100 dark:border-[#1E2028]">
+                      <tr>
+                        <th class="py-2 pr-2">Mentor</th>
+                        <th class="py-2 px-2 text-center">Respondidos</th>
+                        <th class="py-2 px-2 text-center">Aprobados</th>
+                        <th class="py-2 px-2 text-center">Promedio</th>
+                        <th class="py-2 pl-2 text-right">Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tabla-admin-quizzes-mentores-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium">
+                      <tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando resultados de mentores...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- ===============================================================
@@ -1733,7 +1804,7 @@
               <p class="text-xs text-slate-500 mt-0.5" data-i18n="cat_desc">Explora las rutas formativas y envía colecciones a cada colegio, empresa o institución con alertas anti-duplicados.</p>
             </div>
             <div id="contenedor-acciones-catalogo" class="flex items-center gap-2 flex-wrap">
-              <button onclick="abrirModalEnviarColeccion()" class="btn-corp-primario">
+              <button id="btn-enviar-coleccion-catalogo" onclick="abrirModalEnviarColeccion()" class="btn-corp-primario">
                 <i data-lucide="send" class="w-4 h-4 text-cyan-300"></i>
                 <span data-i18n="cat_btn_enviar">Enviar Colección a Organización</span>
               </button>
@@ -4968,33 +5039,40 @@
   </div>
 
   <!-- ===============================================================
-       MODAL: CREAR QUIZ O EVALUACIÓN (EXCLUSIVO PARA MENTORES)
+       MODAL: CREAR QUIZ O EVALUACIÓN (MENTORES -> APRENDICES | ADMIN -> MENTORES)
        =============================================================== -->
   <div id="modal-crear-quiz-mentor" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/95 backdrop-blur-md dark:backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#101014] dark:border-slate-800 dark:text-slate-100">
-      <div class="p-5 bg-gradient-to-r from-purple-800 to-indigo-900 text-white flex items-center justify-between">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] dark:bg-[#0D0E12] dark:border-[#1E2028] dark:text-slate-100">
+      <div id="header-modal-crear-quiz" class="p-5 flex items-center justify-between" style="background: #8B5CF6 !important; color: #FFFFFF !important;">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-lg">
+          <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg text-white">
             📝
           </div>
           <div>
-            <h3 class="text-base font-bold">Diseñar Nuevo Quiz / Evaluación</h3>
-            <p class="text-xs text-purple-200">Crea preguntas interactivas para evaluar el aprendizaje de tus estudiantes</p>
+            <h3 id="titulo-modal-crear-quiz" class="text-base font-extrabold text-white" style="color: #FFFFFF !important;">Diseñar Nuevo Quiz / Evaluación</h3>
+            <p id="subtitulo-modal-crear-quiz" class="text-xs font-medium text-white/95" style="color: #FFFFFF !important;">Crea preguntas interactivas para evaluar el dominio de los contenidos</p>
           </div>
         </div>
-        <button onclick="cerrarModal('modal-crear-quiz-mentor')" class="text-white/70 hover:text-white">
+        <button type="button" onclick="cerrarModal('modal-crear-quiz-mentor')" class="btn-cerrar-modal-icon text-white hover:bg-white/15 p-1.5 rounded-lg transition-colors cursor-pointer" style="color: #FFFFFF !important;">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <form id="form-crear-quiz" onsubmit="guardarQuizMentor(event)" class="p-6 overflow-y-auto space-y-4 flex-1">
+        <input type="hidden" id="quiz-input-destinatario-rol" value="Aprendiz">
+        <div id="wrap-quiz-coleccion-admin" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Colección Microsoft Evaluada</label>
+          <select id="quiz-input-coleccion" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+            <option value="Colección Microsoft">Colección Microsoft (General)</option>
+          </select>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-bold text-slate-700 mb-1">Título del Quiz / Evaluación *</label>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Título del Quiz / Evaluación *</label>
             <input id="quiz-input-titulo" type="text" required placeholder="Ej. Fundamentos de Redes y Seguridad Cloud" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-bold">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Actividad *</label>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Tipo de Actividad *</label>
             <select id="quiz-input-tipo" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-bold bg-white">
               <option value="Quiz">Quiz Rápido</option>
               <option value="Evaluación">Evaluación Teórica</option>
@@ -5007,23 +5085,23 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-bold text-slate-700 mb-1">Descripción o Instrucciones</label>
-            <input id="quiz-input-descripcion" type="text" placeholder="Instrucciones breves para tus aprendices..." class="corp-input w-full px-3 py-2 rounded-xl text-xs">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Descripción o Instrucciones</label>
+            <input id="quiz-input-descripcion" type="text" placeholder="Instrucciones breves para la evaluación..." class="corp-input w-full px-3 py-2 rounded-xl text-xs">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Tiempo Estimado (min)</label>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Tiempo Estimado (min)</label>
             <input id="quiz-input-duracion" type="number" min="5" max="180" value="20" class="corp-input w-full px-3 py-2 rounded-xl text-xs font-bold">
           </div>
         </div>
 
         <!-- Cuestionario / Preguntas Dinámicas -->
-        <div class="pt-2 border-t border-slate-100 space-y-3">
+        <div class="pt-2 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
           <div class="flex items-center justify-between">
-            <label class="text-xs font-bold text-[#0a192f] flex items-center gap-1.5">
-              <i data-lucide="help-circle" class="w-4 h-4 text-purple-600"></i>
+            <label class="text-xs font-bold text-[#0a192f] dark:text-white flex items-center gap-1.5">
+              <i data-lucide="help-circle" class="w-4 h-4 text-[#8B5CF6]"></i>
               <span>Preguntas del Cuestionario (<span id="contador-preguntas-quiz">0</span>)</span>
             </label>
-            <button type="button" onclick="agregarPreguntaQuizBuilder()" class="px-3 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 text-xs font-bold border border-purple-200 transition-colors flex items-center gap-1">
+            <button type="button" onclick="agregarPreguntaQuizBuilder()" class="btn-admin-blanco btn-acento-morado px-3 py-1 rounded-xl text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span>+ Añadir Pregunta</span>
             </button>
@@ -5034,13 +5112,13 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <button type="button" onclick="cerrarModal('modal-crear-quiz-mentor')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-[#1E2028]">
+          <button type="button" onclick="cerrarModal('modal-crear-quiz-mentor')" class="btn-admin-blanco px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
             Cancelar
           </button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-800 hover:to-indigo-900 text-white text-xs font-bold shadow-md flex items-center gap-2">
+          <button type="submit" id="btn-submit-crear-quiz" class="px-5 py-2 rounded-xl text-white text-xs font-bold shadow-md flex items-center gap-2 cursor-pointer" style="background: #8B5CF6 !important; color: #FFFFFF !important;">
             <i data-lucide="send" class="w-4 h-4"></i>
-            <span>Publicar Quiz para Aprendices</span>
+            <span id="lbl-submit-crear-quiz">Publicar Quiz para Aprendices</span>
           </button>
         </div>
       </form>
@@ -5760,6 +5838,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261211_admin_v36"></script>
+  <script src="/static/app.js?v=20261211_admin_v37"></script>
 </body>
 </html>

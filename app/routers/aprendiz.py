@@ -98,7 +98,7 @@ def obtener_progreso_aprendiz(usuario_id: int):
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
-            WHERE q.mentor_id = ? AND q.activo = 1
+            WHERE q.mentor_id = ? AND q.activo = 1 AND COALESCE(q.destinatario_rol, 'Aprendiz') = 'Aprendiz'
             ORDER BY q.id DESC
         """, (usuario_id, mentor_id), fetchall=True) or []
     else:
@@ -109,7 +109,7 @@ def obtener_progreso_aprendiz(usuario_id: int):
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
-            WHERE q.organizacion_id = ? AND q.activo = 1
+            WHERE q.organizacion_id = ? AND q.activo = 1 AND COALESCE(q.destinatario_rol, 'Aprendiz') = 'Aprendiz'
             ORDER BY q.id DESC
         """, (usuario_id, org_id), fetchall=True) or []
 
@@ -166,8 +166,14 @@ def obtener_progreso_aprendiz(usuario_id: int):
 
 
 @router.get("/api/quizzes/listar")
-def listar_quizzes(mentor_id: Optional[int] = None, aprendiz_id: Optional[int] = None, organizacion_id: Optional[int] = None):
-    """Retorna los quizzes y evaluaciones disponibles"""
+def listar_quizzes(
+    mentor_id: Optional[int] = None,
+    aprendiz_id: Optional[int] = None,
+    organizacion_id: Optional[int] = None,
+    destinatario_rol: Optional[str] = None,
+    usuario_id: Optional[int] = None,
+):
+    """Retorna los quizzes y evaluaciones disponibles (para Aprendices o para Mentores)."""
     params = []
     where_clauses = ["q.activo = 1"]
     if mentor_id:
@@ -176,9 +182,15 @@ def listar_quizzes(mentor_id: Optional[int] = None, aprendiz_id: Optional[int] =
     if organizacion_id:
         where_clauses.append("(q.organizacion_id = ? OR q.organizacion_id IS NULL)")
         params.append(organizacion_id)
+    if destinatario_rol:
+        where_clauses.append("COALESCE(q.destinatario_rol, 'Aprendiz') = ?")
+        params.append(destinatario_rol.strip())
 
     sql = f"""
-        SELECT q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion,
+        SELECT q.id, q.mentor_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos,
+               q.preguntas_json, q.fecha_creacion,
+               COALESCE(q.destinatario_rol, 'Aprendiz') as destinatario_rol,
+               q.coleccion_titulo,
                m.nombre as mentor_nombre, m.correo as mentor_correo,
                COUNT(pq.id) as total_entregas,
                ROUND(AVG(COALESCE(pq.calificacion, 0)), 1) as promedio_calificacion
@@ -186,38 +198,178 @@ def listar_quizzes(mentor_id: Optional[int] = None, aprendiz_id: Optional[int] =
         JOIN usuarios m ON m.id = q.mentor_id
         LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id
         WHERE {" AND ".join(where_clauses)}
-        GROUP BY q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion, m.nombre, m.correo
+        GROUP BY q.id, q.mentor_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos,
+                 q.preguntas_json, q.fecha_creacion, q.destinatario_rol, q.coleccion_titulo, m.nombre, m.correo
         ORDER BY q.id DESC
     """
     rows = db.execute_query(sql, tuple(params), fetchall=True) or []
+
+    progreso_usuario = {}
+    uid_consulta = usuario_id or aprendiz_id
+    if uid_consulta:
+        p_rows = db.execute_query(
+            "SELECT quiz_id, calificacion, aprobado, tiempo_segundos, fecha_completado, respuestas_json, retroalimentacion_json FROM progreso_quizzes WHERE aprendiz_id = ?",
+            (uid_consulta,),
+            fetchall=True
+        ) or []
+        for pr in p_rows:
+            progreso_usuario[pr["quiz_id"]] = pr
+
     for r in rows:
         try:
             pregs = json.loads(r.get("preguntas_json") or "[]")
             r["total_preguntas"] = len(pregs)
+            r["preguntas_count"] = len(pregs)
             r["preguntas"] = pregs
         except Exception:
             r["total_preguntas"] = 0
+            r["preguntas_count"] = 0
             r["preguntas"] = []
+        r["total_respuestas"] = r.get("total_entregas") or 0
+        pr = progreso_usuario.get(r["id"])
+        if pr:
+            r["completado"] = True
+            r["calificacion"] = pr.get("calificacion") or 0
+            r["aprobado"] = bool(pr.get("aprobado"))
+            r["fecha_completado"] = pr.get("fecha_completado")
+        else:
+            r["completado"] = False
+            r["calificacion"] = 0
+            r["aprobado"] = False
     return {"status": "success", "data": rows}
 
 
 @router.post("/api/quizzes/crear")
 def crear_quiz_mentor(req: CrearQuizRequest):
-    """Permite a un mentor crear un Quiz o Evaluación para sus aprendices"""
-    m = db.execute_query("SELECT id, nombre, organizacion_id FROM usuarios WHERE id = ?", (req.mentor_id,), fetchone=True)
+    """Permite a un Mentor crear un Quiz para Aprendices o a un Administrador Institucional crear un Quiz para sus Mentores."""
+    m = db.execute_query("SELECT id, nombre, rol, organizacion_id FROM usuarios WHERE id = ?", (req.mentor_id,), fetchone=True)
     if not m:
-        raise HTTPException(status_code=404, detail="Mentor no encontrado.")
+        raise HTTPException(status_code=404, detail="Usuario creador no encontrado.")
 
     org_id = req.organizacion_id or m.get("organizacion_id")
     pregs_json = json.dumps(req.preguntas, ensure_ascii=False)
+    rol_creador = str(m.get("rol") or "").strip()
+    dest_rol = (req.destinatario_rol or ("Mentor" if rol_creador in ("Administrador", "Super Administrador") else "Aprendiz")).strip()
+    if dest_rol not in ("Mentor", "Aprendiz"):
+        dest_rol = "Aprendiz"
+    col_titulo = (req.coleccion_titulo or "").strip() or None
 
     db.execute_query("""
-        INSERT INTO quizzes_evaluaciones (mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json), commit=True)
+        INSERT INTO quizzes_evaluaciones (mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json, destinatario_rol, coleccion_titulo)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json, dest_rol, col_titulo), commit=True)
 
-    registrar_movimiento(m["nombre"], "Tutorias", "Crear_Quiz_Mentor", "EXITO", f"{req.tipo} '{req.titulo}' creado para aprendices")
-    return {"status": "success", "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus aprendices."}
+    try:
+        replicador_azure.sincronizar_inmediato(["quizzes_evaluaciones"])
+    except Exception:
+        pass
+
+    destino_txt = "mentores" if dest_rol == "Mentor" else "aprendices"
+    registrar_movimiento(m["nombre"], "Tutorias", "Crear_Quiz_Evaluativo", "EXITO", f"{req.tipo} '{req.titulo}' creado para {destino_txt}")
+    return {"status": "success", "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus {destino_txt}."}
+
+
+@router.get("/api/admin/convenio/{org_id}/quizzes-mentores")
+def obtener_quizzes_y_resultados_mentores_admin(org_id: int):
+    """Retorna los quizzes creados por el Administrador Institucional para sus Mentores y la tabla/métricas de resultados por mentor en tiempo real."""
+    quizzes = db.execute_query("""
+        SELECT q.id, q.mentor_id as creador_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion,
+               q.duracion_minutos, q.preguntas_json, q.fecha_creacion, q.coleccion_titulo,
+               u.nombre as creador_nombre
+        FROM quizzes_evaluaciones q
+        JOIN usuarios u ON u.id = q.mentor_id
+        WHERE q.activo = 1
+          AND q.organizacion_id = ?
+          AND COALESCE(q.destinatario_rol, 'Aprendiz') = 'Mentor'
+        ORDER BY q.id DESC
+    """, (org_id,), fetchall=True) or []
+
+    mentores = db.execute_query("""
+        SELECT id, nombre, correo, foto_perfil
+        FROM usuarios
+        WHERE organizacion_id = ? AND rol = 'Mentor'
+        ORDER BY nombre ASC
+    """, (org_id,), fetchall=True) or []
+
+    quiz_ids = [q["id"] for q in quizzes]
+    progresos = []
+    if quiz_ids:
+        ph = ",".join(["?"] * len(quiz_ids))
+        progresos = db.execute_query(f"""
+            SELECT pq.quiz_id, pq.aprendiz_id as mentor_id, pq.calificacion, pq.aprobado,
+                   pq.tiempo_segundos, pq.fecha_completado
+            FROM progreso_quizzes pq
+            WHERE pq.quiz_id IN ({ph})
+        """, tuple(quiz_ids), fetchall=True) or []
+
+    prog_por_quiz = {}
+    prog_por_mentor = {}
+    for p in progresos:
+        prog_por_quiz.setdefault(p["quiz_id"], []).append(p)
+        prog_por_mentor.setdefault(p["mentor_id"], []).append(p)
+
+    quizzes_out = []
+    for q in quizzes:
+        try:
+            pregs = json.loads(q.get("preguntas_json") or "[]")
+        except Exception:
+            pregs = []
+        entregas = prog_por_quiz.get(q["id"], [])
+        aprobados = sum(1 for e in entregas if e.get("aprobado"))
+        prom = round(sum(float(e.get("calificacion") or 0) for e in entregas) / len(entregas), 1) if entregas else 0.0
+        quizzes_out.append({
+            "id": q["id"],
+            "titulo": q["titulo"],
+            "tipo": q.get("tipo") or "Quiz",
+            "descripcion": q.get("descripcion") or "",
+            "coleccion_titulo": q.get("coleccion_titulo") or "Colección Microsoft",
+            "duracion_minutos": q.get("duracion_minutos") or 20,
+            "total_preguntas": len(pregs),
+            "fecha_creacion": q.get("fecha_creacion") or "",
+            "creador_nombre": q.get("creador_nombre") or "Administrador",
+            "total_entregas": len(entregas),
+            "total_aprobados": aprobados,
+            "promedio_calificacion": prom,
+        })
+
+    resultados_mentores = []
+    total_quizzes = len(quizzes_out)
+    for m in mentores:
+        ents = prog_por_mentor.get(m["id"], [])
+        resp_count = len(ents)
+        aprob_count = sum(1 for e in ents if e.get("aprobado"))
+        prom_m = round(sum(float(e.get("calificacion") or 0) for e in ents) / resp_count, 1) if resp_count > 0 else 0.0
+        ultima_fecha = max((str(e.get("fecha_completado") or "") for e in ents), default="") if ents else ""
+        if total_quizzes == 0:
+            estado = "Sin quizzes"
+        elif resp_count == 0:
+            estado = "Pendiente"
+        elif prom_m >= 70.0 and resp_count >= total_quizzes:
+            estado = "Aprobado"
+        elif prom_m >= 70.0:
+            estado = "En Progreso"
+        else:
+            estado = "Requiere Refuerzo"
+        resultados_mentores.append({
+            "mentor_id": m["id"],
+            "nombre": m["nombre"],
+            "correo": m["correo"],
+            "foto_perfil": m.get("foto_perfil"),
+            "quizzes_totales": total_quizzes,
+            "quizzes_respondidos": resp_count,
+            "quizzes_aprobados": aprob_count,
+            "promedio_calificacion": prom_m,
+            "ultima_fecha": ultima_fecha,
+            "estado": estado,
+        })
+
+    return {
+        "status": "success",
+        "quizzes": quizzes_out,
+        "resultados_mentores": resultados_mentores,
+        "total_mentores": len(mentores),
+        "total_quizzes": total_quizzes,
+    }
 
 
 @router.delete("/api/quizzes/{quiz_id}")
@@ -275,7 +427,10 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
             VALUES (?, ?, ?, ?, ?, ?)
         """, (quiz_id, req.aprendiz_id, calificacion, aprobado, req.tiempo_segundos, resp_guardar), commit=True)
 
-    # Sumar tiempo al estudiante y registrar actividad
+    # Sumar tiempo al usuario y registrar actividad con su rol real
+    u_info = db.execute_query("SELECT rol, racha_semanas FROM usuarios WHERE id = ?", (req.aprendiz_id,), fetchone=True) or {}
+    rol_real_usr = u_info.get("rol") or "Aprendiz"
+    racha_actual = int(u_info.get("racha_semanas") or 1)
     minutos_sumar = max(5, round(req.tiempo_segundos / 60))
     db.execute_query("""
         UPDATE usuarios 
@@ -285,8 +440,13 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
 
     db.execute_query("""
         INSERT INTO registro_actividades_tiempo (usuario_id, rol, tipo_actividad, minutos)
-        VALUES (?, 'Aprendiz', 'Evaluación / Quiz', ?)
-    """, (req.aprendiz_id, minutos_sumar), commit=True)
+        VALUES (?, ?, 'Evaluación / Quiz', ?)
+    """, (req.aprendiz_id, rol_real_usr, minutos_sumar), commit=True)
+
+    try:
+        replicador_azure.sincronizar_inmediato(["progreso_quizzes", "usuarios"])
+    except Exception:
+        pass
 
     return {
         "status": "success",
@@ -294,6 +454,7 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
         "aprobado": bool(aprobado),
         "aciertos": aciertos,
         "total_preguntas": total,
+        "racha_semanas": racha_actual,
         "mensaje": f"¡Evaluación completada! Nota: {calificacion}% ({aciertos}/{total} aciertos)."
     }
 
@@ -840,7 +1001,7 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
         FROM quizzes_evaluaciones q
         LEFT JOIN usuarios men ON q.mentor_id = men.id
         LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
-        WHERE q.activo = 1 AND (q.mentor_id = ? OR q.organizacion_id = ? OR pq.id IS NOT NULL)
+        WHERE q.activo = 1 AND COALESCE(q.destinatario_rol, 'Aprendiz') = 'Aprendiz' AND (q.mentor_id = ? OR q.organizacion_id = ? OR pq.id IS NOT NULL)
         ORDER BY q.id ASC
     """, (usuario_id, m_id, org_id), fetchall=True) or []
 

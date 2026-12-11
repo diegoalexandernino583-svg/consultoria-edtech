@@ -1597,6 +1597,8 @@ class DatabaseManager:
                 "ALTER TABLE comunicados_institucionales ADD COLUMN mentor_id INTEGER NULL",
                 "ALTER TABLE comunicados_institucionales ADD COLUMN remitente_rol TEXT DEFAULT 'Super Administrador'",
                 "ALTER TABLE usuarios ADD COLUMN session_version INTEGER DEFAULT 1",
+                "ALTER TABLE quizzes_evaluaciones ADD COLUMN destinatario_rol TEXT DEFAULT 'Aprendiz'",
+                "ALTER TABLE quizzes_evaluaciones ADD COLUMN coleccion_titulo TEXT NULL",
             ):
                 try:
                     cursor.execute(ddl_extra)
@@ -4097,6 +4099,8 @@ class CrearQuizRequest(BaseModel):
     descripcion: Optional[str] = ""
     duracion_minutos: Optional[int] = 15
     preguntas: List[Dict[str, Any]]
+    destinatario_rol: Optional[str] = "Aprendiz"
+    coleccion_titulo: Optional[str] = None
 
 class ResponderQuizRequest(BaseModel):
     aprendiz_id: int
