@@ -23,7 +23,7 @@ function renderizarCuadroHonorTop5AlumnosAdmin(aprendices) {
     const mentor = a.mentor_nombre || 'Sin tutor';
 
     return `
-      <div class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-sky-400 dark:hover:border-[#0EA5E9] shadow-2xs">
+      <div ondblclick="abrirExpedienteUsuario(${a.id})" title="Doble clic para ver gráficas y métricas individuales" class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-sky-400 dark:hover:border-[#0EA5E9] shadow-2xs cursor-pointer">
         <div>
           <div class="flex items-center justify-between mb-3">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-sky-50 dark:bg-[#18181F] text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-[#27272A]">
@@ -506,26 +506,18 @@ function actualizarBrandingOrganizacionUI() {
   if (!currentUser) return;
   actualizarVisibilidadBotonesModoPruebas();
 
+  // Navbar y Sidebar limpios sin recuadros redundantes de institución ni subida de archivos
   const headerBranding = document.getElementById('header-org-branding');
-  const headerLogo = document.getElementById('header-org-logo');
-  const headerNombre = document.getElementById('header-org-nombre');
-
   const sidebarBranding = document.getElementById('sidebar-org-branding');
-  const sidebarLogo = document.getElementById('sidebar-org-logo');
-  const sidebarNombre = document.getElementById('sidebar-org-nombre');
-  const sidebarPlaceholder = document.getElementById('sidebar-org-logo-placeholder');
-
-  // El Superadministrador y el Administrador Institucional Legal son globales: ocultar tarjeta de institución fija debajo de "Centro de Comando"
-  if (currentUser.rol === 'Super Administrador' || esAdminInstitucionalLegal()) {
-    if (headerBranding) {
-      headerBranding.classList.add('hidden');
-      headerBranding.classList.remove('flex');
-    }
-    if (sidebarBranding) {
-      sidebarBranding.classList.add('hidden');
-      sidebarBranding.classList.remove('flex');
-    }
-    return;
+  if (headerBranding) {
+    headerBranding.classList.add('hidden');
+    headerBranding.classList.remove('flex');
+    headerBranding.onclick = null;
+  }
+  if (sidebarBranding) {
+    sidebarBranding.classList.add('hidden');
+    sidebarBranding.classList.remove('flex');
+    sidebarBranding.onclick = null;
   }
 
   let org = currentUser.organizacion || {};
@@ -551,37 +543,16 @@ function actualizarBrandingOrganizacionUI() {
   }
   let orgLogo = obtenerLogoInstitucionPorTema(orgMerged);
 
-  if (orgNombre) {
-    if (headerBranding) {
-      headerBranding.classList.remove('hidden');
-      headerBranding.classList.add('flex');
-    }
-    if (headerNombre) headerNombre.innerText = orgNombre;
-
-    if (sidebarBranding) {
-      sidebarBranding.classList.remove('hidden');
-      sidebarBranding.classList.add('flex');
-    }
-    if (sidebarNombre) sidebarNombre.innerText = orgNombre;
-
+  // Sincronizar encabezado limpio de Métricas Institucionales con logo dinámico y nombre real
+  const badgeMetLogo = document.getElementById('badge-analitica-org-logo');
+  const badgeMetNom = document.getElementById('badge-analitica-org-nombre');
+  if (badgeMetNom && orgNombre) badgeMetNom.innerText = orgNombre;
+  if (badgeMetLogo) {
     if (orgLogo) {
-      if (headerLogo) {
-        headerLogo.src = orgLogo;
-        headerLogo.classList.remove('hidden');
-      }
-      if (sidebarLogo) {
-        sidebarLogo.src = orgLogo;
-        sidebarLogo.classList.remove('hidden');
-      }
-      if (sidebarPlaceholder) sidebarPlaceholder.classList.add('hidden');
-    } else {
-      if (headerLogo) headerLogo.classList.add('hidden');
-      if (sidebarLogo) sidebarLogo.classList.add('hidden');
-      if (sidebarPlaceholder) sidebarPlaceholder.classList.remove('hidden');
+      badgeMetLogo.innerHTML = `<img src="${escapeHtml(orgLogo)}" alt="${escapeHtml(orgNombre || 'Institución')}" class="w-full h-full object-contain p-1">`;
+    } else if (orgNombre) {
+      badgeMetLogo.innerHTML = `<span class="text-xs font-black text-sky-700 dark:text-sky-400">${escapeHtml(obtenerIniciales(orgNombre))}</span>`;
     }
-  } else {
-    if (headerBranding) headerBranding.classList.add('hidden');
-    if (sidebarBranding) sidebarBranding.classList.add('hidden');
   }
 
   // Previsualización en el panel de configuración de identidad si existe
@@ -593,37 +564,6 @@ function actualizarBrandingOrganizacionUI() {
       previewIcon.innerHTML = `<img src="${orgLogo}" class="w-full h-full object-contain p-1 rounded-lg bg-white">`;
     } else {
       previewIcon.innerHTML = `<i data-lucide="building-2" class="w-5 h-5"></i>`;
-    }
-  }
-
-  // Hacer interactivo el branding en el header y sidebar para administradores
-  const esAdminOsuper = currentUser && (currentUser.rol === 'Super Administrador' || currentUser.rol === 'Administrador');
-  if (headerBranding) {
-    if (esAdminOsuper) {
-      headerBranding.style.cursor = 'pointer';
-      headerBranding.title = 'Haz clic para cambiar el logotipo institucional';
-      headerBranding.onclick = () => {
-        const input = document.getElementById('input-logo-org-admin');
-        if (input) input.click();
-      };
-    } else {
-      headerBranding.style.cursor = 'default';
-      headerBranding.title = '';
-      headerBranding.onclick = null;
-    }
-  }
-  if (sidebarBranding) {
-    if (esAdminOsuper) {
-      sidebarBranding.style.cursor = 'pointer';
-      sidebarBranding.title = 'Haz clic para cambiar el logotipo institucional';
-      sidebarBranding.onclick = () => {
-        const input = document.getElementById('input-logo-org-admin');
-        if (input) input.click();
-      };
-    } else {
-      sidebarBranding.style.cursor = 'default';
-      sidebarBranding.title = '';
-      sidebarBranding.onclick = null;
     }
   }
 }
@@ -765,7 +705,7 @@ const I18N_DICCIONARIO = {
     kpi_sub_aprendices: 'Estudiantes registrados',
     kpi_lbl_mentores: 'Mentores Activos',
     kpi_sub_mentores: 'Tutores asignados',
-    kpi_lbl_admins: 'Cuerpo Administrativo',
+    kpi_lbl_admins: 'Administradores',
     kpi_sub_admins: 'Líderes institucionales',
     kpi_lbl_avance: 'Avance Promedio',
     kpi_lbl_modulos: 'Módulos Hechos',
@@ -774,7 +714,7 @@ const I18N_DICCIONARIO = {
     kpi_sub_tasa: 'Certificación alcanzada',
     v_met_drilldown_hint: '💡 Gráficas Interactivas (Drill-Down): Haz clic sobre cualquier segmento del diagrama de pastel/dona o barra para desplegar el desglose explicativo de esa institución o ruta.',
     v_met_comp_tit: 'Consolidado de Instituciones Activas (Haz clic en cualquiera para ver su desglose)',
-    v_met_comp_sub: 'Conteo real de Aprendices, Mentores, Cuerpo Administrativo y porcentaje de avance persistido en Azure SQL.',
+    v_met_comp_sub: 'Conteo real de Administradores, Mentores, Aprendices, Módulos Hechos y porcentaje de avance persistido en Azure SQL.',
     audit_btn_backup: '💾 Copia de Seguridad (.xlsx)',
     cfg_lbl_institucion: 'Alcance / Institución',
     ctrl_avance_titulo: '🎛️ Control Manual de Progreso y Modo de Pruebas',
@@ -5429,8 +5369,8 @@ function renderizarColeccionesRecibidasAdmin(colecciones) {
   if (lista.length === 0) {
     grid.innerHTML = `
       <div class="col-span-full p-8 rounded-2xl border border-dashed border-slate-200 dark:border-[#22222A] bg-slate-50/50 dark:bg-[#121216] text-center space-y-1.5">
-        <p class="text-xs font-bold text-[#0a192f] dark:text-white">Aún no has recibido colecciones del Superadministrador</p>
-        <p class="text-[11px] text-slate-500 dark:text-slate-400">Cuando Consultoría Education Technology envíe material a tu institución, aparecerá aquí con su indicación para distribuirlo.</p>
+        <p class="text-xs font-bold text-[#0a192f] dark:text-white">Aún no has recibido colecciones oficiales</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Cuando Consultoría Education Technology envíe contenidos a tu institución, aparecerán aquí para explorarlos y compartirlos con tus Mentores vía Buzón de Comunicados Oficiales.</p>
       </div>
     `;
     return;
@@ -5439,25 +5379,24 @@ function renderizarColeccionesRecibidasAdmin(colecciones) {
     <div class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] flex flex-col justify-between gap-3 shadow-2xs">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-sky-400">${escapeHtml(c.tipo_material || 'Colección')}</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">${escapeHtml(c.tipo_material || 'Colección')}</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8FAFC] dark:bg-[#0D0E12] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white">${c.total_modulos || 3} Módulos</span>
         </div>
-        <h4 class="text-sm font-bold text-[#0a192f] dark:text-white leading-snug">${escapeHtml(c.titulo)}</h4>
+        <h4 class="text-sm font-bold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(c.titulo)}</h4>
         ${c.mensaje_superadmin ? `
           <div class="p-2.5 rounded-xl bg-sky-50/70 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-[11px] text-[#07101E] dark:text-white">
-            <strong class="block text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-0.5">💬 Indicación de Consultoría</strong>
+            <strong class="block text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-0.5">Indicación de Consultoría</strong>
             <span>${escapeHtml(c.mensaje_superadmin)}</span>
           </div>
         ` : ''}
-        ${c.enlace_url ? `<a href="${escapeHtml(c.enlace_url)}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-600 dark:text-sky-400 hover:underline">Explorar contenido <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
       </div>
-      <div class="pt-3 border-t border-slate-100 dark:border-[#1C1C22] space-y-1.5">
-        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Distribuir a:</span>
-        <div class="grid grid-cols-3 gap-1.5">
-          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Mentores')" class="px-2 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Mentores</button>
-          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Aprendices')" class="px-2 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Aprendices</button>
-          <button type="button" onclick="distribuirColeccionAdminRapido(${c.id}, 'Todos')" class="px-2 py-1.5 rounded-lg bg-[#EFF6FF] hover:bg-sky-100 text-[#0369A1] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer">Todos</button>
-        </div>
+      <div class="pt-3 border-t border-slate-100 dark:border-[#1C1C22]">
+        ${c.enlace_url ? `
+          <a href="${escapeHtml(c.enlace_url)}" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco w-full px-3 py-2 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
+            <span>Explorar Contenidos</span>
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        ` : `<span class="text-[11px] text-slate-400">Sin enlace externo asociado</span>`}
       </div>
     </div>
   `).join('');
@@ -5507,34 +5446,29 @@ async function cargarVistaAdminConvenio() {
     if (kpiPromedio) kpiPromedio.innerText = `${kpis.promedio_general}%`;
     if (kpiTiempo) kpiTiempo.innerText = `${kpis.total_minutos} min`;
 
-    // Renderizar Mentores
+    // Renderizar Mentores (limpio, sin textos de convenio ni cupos; doble clic abre gráficas y métricas)
     const gridMentores = document.getElementById('grid-admin-mentores');
     const badgeMentores = document.getElementById('badge-admin-total-mentores');
     if (badgeMentores) badgeMentores.innerText = `${json.mentores.length} mentores`;
 
     if (gridMentores) {
       if (json.mentores.length === 0) {
-        gridMentores.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No hay mentores registrados en este convenio aún.</div>`;
+        gridMentores.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No hay mentores registrados aún.</div>`;
       } else {
         gridMentores.innerHTML = json.mentores.map(m => `
-          <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver Expediente Detallado" class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] hover:border-cyan-400 transition-all flex items-start gap-3 cursor-pointer">
-            <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
+          <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver gráficas y métricas individuales" class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] hover:border-sky-400 dark:hover:border-[#0EA5E9] transition-all flex items-start gap-3 cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A] flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
               ${m.foto_perfil ? `<img src="${m.foto_perfil}" class="w-full h-full object-cover rounded-xl">` : obtenerIniciales(m.nombre)}
             </div>
             <div class="flex-1 overflow-hidden">
-              <div class="flex items-center justify-between gap-2">
-                <h4 class="text-xs font-bold text-[#0a192f] truncate">${m.nombre}</h4>
-                <button onclick="abrirModalEditarUsuario(${m.id}, '${escapeHtml(m.nombre)}', '${m.correo}', 'Mentor', ${org.id}, null)" class="btn-icon-edit" title="Editar Mentor">
-                  <i data-lucide="edit-2" class="w-3 h-3"></i>
-                </button>
-              </div>
-              <p class="text-[11px] text-slate-500 font-mono truncate">${m.correo}</p>
+              <h4 class="text-xs font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(m.nombre)}</h4>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(m.correo)}</p>
               <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 text-[10px] font-semibold text-purple-800 bg-purple-50 px-2 py-0.5 rounded-lg w-fit">
+                <div class="flex items-center gap-1.5 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-[#18181F] border border-purple-200 dark:border-[#27272A] px-2 py-0.5 rounded-lg w-fit">
                   <i data-lucide="users" class="w-3 h-3"></i>
-                  <span>${m.total_aprendices || 0} alumnos a su cargo</span>
+                  <span>${m.total_aprendices || 0} aprendices</span>
                 </div>
-                <select onchange="cambiarCargoUsuarioTiempoReal(${m.id}, this.value)" class="px-2 py-0.5 rounded-lg border border-cyan-300 bg-cyan-50/70 text-[#0a192f] text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500" title="Cambiar cargo en tiempo real">
+                <select onchange="cambiarCargoUsuarioTiempoReal(${m.id}, this.value)" class="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#0D0E12] text-[#0F172A] dark:text-white text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500" title="Cambiar cargo en tiempo real">
                   <option value="Administrador">🛡️ Administrador</option>
                   <option value="Mentor" selected>🎓 Mentor</option>
                   <option value="Aprendiz">📘 Aprendiz</option>
@@ -5555,57 +5489,12 @@ async function cargarVistaAdminConvenio() {
     }
     adminAprendicesFiltrados = listaAprendicesConvenio;
     renderizarTablaAprendicesAdmin();
-    renderizarCuadroHonorTop10AprendicesAdmin(adminAprendicesFiltrados);
     if (typeof renderizarCuadroHonorTop5AlumnosAdmin === 'function') {
       renderizarCuadroHonorTop5AlumnosAdmin(adminAprendicesFiltrados);
     }
 
-    // Actualizar Cuadro de Honor del Mejor Estudiante
-    if (adminAprendicesFiltrados.length > 0) {
-      const topApr = [...adminAprendicesFiltrados].sort((a, b) => ((b.promedio_avance || 0) - (a.promedio_avance || 0)) || ((b.total_minutos || 0) - (a.total_minutos || 0)))[0];
-      const elTopNom = document.getElementById('top-aprendiz-admin-nombre');
-      const elTopCor = document.getElementById('top-aprendiz-admin-correo');
-      const elTopMen = document.getElementById('top-aprendiz-admin-mentor');
-      const elTopAv = document.getElementById('top-aprendiz-admin-avance');
-      const elTopTi = document.getElementById('top-aprendiz-admin-tiempo');
-      const elTopRa = document.getElementById('top-aprendiz-admin-racha');
-      const elTopAvWrap = document.getElementById('top-aprendiz-admin-avatar-wrap');
-
-      if (elTopNom) elTopNom.innerText = topApr.nombre || 'Estudiante';
-      if (elTopCor) elTopCor.innerText = topApr.correo || '--';
-      if (elTopMen) elTopMen.innerText = `Mentor: ${topApr.mentor_nombre || 'Asignado'}`;
-      if (elTopAv) elTopAv.innerText = `${Math.round(topApr.promedio_avance || 0)}%`;
-      if (elTopTi) elTopTi.innerText = `${topApr.total_minutos || 0} min`;
-      if (elTopRa) elTopRa.innerText = `🔥 ${topApr.racha_semanal || 1}`;
-      if (elTopAvWrap) {
-        if (topApr.foto_perfil) {
-          elTopAvWrap.innerHTML = `<img src="${topApr.foto_perfil}" class="w-full h-full object-cover">`;
-        } else {
-          elTopAvWrap.innerHTML = `<span id="top-aprendiz-admin-iniciales">${obtenerIniciales(topApr.nombre)}</span>`;
-        }
-      }
-
-      // Cohorte metric bars
-      const promAvance = Math.round(adminAprendicesFiltrados.reduce((acc, a) => acc + (a.promedio_avance || 0), 0) / adminAprendicesFiltrados.length);
-      const tasaQuizzes = Math.min(100, Math.round(promAvance * 1.05));
-      const tasaRacha = Math.round((adminAprendicesFiltrados.filter(a => (a.racha_semanal || 0) >= 1).length / adminAprendicesFiltrados.length) * 100);
-
-      const barMsft = document.getElementById('metric-admin-bar-msft');
-      const barMsftVal = document.getElementById('metric-admin-bar-msft-val');
-      const barQz = document.getElementById('metric-admin-bar-quizzes');
-      const barQzVal = document.getElementById('metric-admin-bar-quizzes-val');
-      const barRa = document.getElementById('metric-admin-bar-racha');
-      const barRaVal = document.getElementById('metric-admin-bar-racha-val');
-
-      if (barMsft) barMsft.style.width = `${promAvance}%`;
-      if (barMsftVal) barMsftVal.innerText = `${promAvance}%`;
-      if (barQz) barQz.style.width = `${tasaQuizzes}%`;
-      if (barQzVal) barQzVal.innerText = `${tasaQuizzes}%`;
-      if (barRa) barRa.style.width = `${tasaRacha}%`;
-      if (barRaVal) barRaVal.innerText = `${tasaRacha}%`;
-    }
-
-    cambiarSubTabAdminConvenio('aprendices');
+    // Cargar automáticamente Top 10 Mejores Mentores y rendimiento docente para el acordeón unificado
+    await cargarMentoresRendimientoAdmin();
     refrescarIconos();
   } catch (err) {
     mostrarToast(err.message, 'error');
@@ -5627,7 +5516,7 @@ function renderizarTablaAprendicesAdmin() {
   tbody.innerHTML = adminAprendicesFiltrados.map(a => {
     const avance = Math.round(a.promedio_avance || 0);
     return `
-      <tr class="hover:bg-slate-50 transition-colors">
+      <tr ondblclick="abrirExpedienteUsuario(${a.id})" title="Doble clic para ver gráficas y métricas individuales" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
         <td class="py-3">
           <div class="flex items-center gap-2.5">
             ${a.foto_perfil ? `<img src="${a.foto_perfil}" class="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0 shadow-2xs">` : `<div class="w-7 h-7 rounded-full bg-slate-200 text-[#0a192f] font-bold text-[10px] flex items-center justify-center shrink-0">${obtenerIniciales(a.nombre)}</div>`}
@@ -5790,7 +5679,7 @@ function renderizarCuadroHonorTop5MentoresAdmin(mentores) {
     const racha = m.racha || 3;
 
     return `
-      <div class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-purple-400 dark:hover:border-[#8B5CF6] shadow-2xs">
+      <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver gráficas y métricas individuales" class="card-cuadro-honor-admin rounded-2xl p-4 bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-[#0F172A] dark:text-white flex flex-col justify-between transition-all hover:border-purple-400 dark:hover:border-[#8B5CF6] shadow-2xs cursor-pointer">
         <div>
           <div class="flex items-center justify-between mb-3">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A]">
@@ -6195,22 +6084,13 @@ function toggleAcordeonAdmin(idCuerpo, idIcono) {
 }
 
 function cambiarSubTabAdminConvenio(tab) {
-  const btnApr = document.getElementById('btn-subtab-admin-aprendices');
-  const btnMen = document.getElementById('btn-subtab-admin-mentores');
-  const secApr = document.getElementById('sec-admin-tab-aprendices');
-  const secMen = document.getElementById('sec-admin-tab-mentores');
-  if (!secApr || !secMen) return;
-
-  if (tab === 'aprendices') {
-    btnApr?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
-    btnMen?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
-    secApr.classList.remove('hidden');
-    secMen.classList.add('hidden');
-  } else {
-    btnMen?.classList.add('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
-    btnApr?.classList.remove('btn-tab-activo-claro', 'dark:bg-[#061A33]', 'dark:border-[#0EA5E9]', 'dark:text-white');
-    secApr.classList.add('hidden');
-    secMen.classList.remove('hidden');
+  if (tab === 'mentores') {
+    const cuerpo = document.getElementById('cuerpo-acordeon-formacion-pedagogica');
+    const icono = document.getElementById('icono-acordeon-formacion-pedagogica');
+    if (cuerpo && cuerpo.classList.contains('hidden')) {
+      cuerpo.classList.remove('hidden');
+      if (icono) icono.style.transform = 'rotate(180deg)';
+    }
     cargarMentoresRendimientoAdmin();
   }
   refrescarIconos();
@@ -6300,7 +6180,7 @@ async function cargarMentoresRendimientoAdmin() {
       tbody.innerHTML = adminMentoresFormacionData.map(m => {
         const pct = Math.round(m.promedio_formacion_pct || 0);
         return `
-          <tr class="hover:bg-slate-50 transition-colors">
+          <tr ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver gráficas y métricas individuales" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
             <td class="py-3">
               <div class="flex items-center gap-3">
                 ${m.foto_perfil 
@@ -7641,7 +7521,18 @@ async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
       targetOrgId = currentUser.organizacion_id || (allOrganizations[0]?.id || 0);
       if (contSelect) contSelect.classList.add('hidden');
       if (contBadge) contBadge.classList.remove('hidden');
-      if (badgeNombre) badgeNombre.innerText = sanitizarNombreInstitucionUI(currentUser.organizacion_nombre, 'Mi Institución');
+      const orgMetObj = allOrganizations.find(o => Number(o.id) === Number(targetOrgId)) || adminConvenioData?.organizacion || currentUser.organizacion || null;
+      const nombreRealOrg = sanitizarNombreInstitucionUI(orgMetObj?.nombre || currentUser.organizacion_nombre, 'Institución');
+      if (badgeNombre) badgeNombre.innerText = nombreRealOrg;
+      const badgeMetLogo = document.getElementById('badge-analitica-org-logo');
+      if (badgeMetLogo) {
+        const logoUrlTema = orgMetObj ? obtenerLogoInstitucionPorTema(orgMetObj) : '';
+        if (logoUrlTema) {
+          badgeMetLogo.innerHTML = `<img src="${escapeHtml(logoUrlTema)}" alt="${escapeHtml(nombreRealOrg)}" class="w-full h-full object-contain p-1">`;
+        } else {
+          badgeMetLogo.innerHTML = `<span class="text-xs font-black text-sky-700 dark:text-sky-400">${escapeHtml(obtenerIniciales(nombreRealOrg))}</span>`;
+        }
+      }
     } else {
       if (contSelect) contSelect.classList.remove('hidden');
       if (contBadge) contBadge.classList.add('hidden');
@@ -7828,14 +7719,14 @@ function renderizarTablaComparativaInstituciones(data) {
         </td>
         <td class="py-3 pl-3 text-right whitespace-nowrap" onclick="event.stopPropagation();">
           <div class="inline-flex items-center gap-1.5">
-            <button type="button" onclick="mostrarDrillDownInstitucionPorId(${inst.id})" class="px-2.5 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border border-cyan-200 text-[11px] font-bold cursor-pointer" title="Desplegar explicación detallada (Drill-Down)">
-              🔍 Desglose
+            <button type="button" onclick="mostrarDrillDownInstitucionPorId(${inst.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all" title="Desplegar explicación detallada (Drill-Down)">
+              Desglose
             </button>
             ${HABILITAR_MODO_PRUEBAS_SUPERADMIN && (!currentUser || currentUser.rol === 'Super Administrador') ? `
-            <button type="button" onclick="abrirModalControlAvancePruebas(${inst.id})" class="px-2.5 py-1 rounded-lg bg-[#F8FAFC] hover:bg-sky-50 text-[#0F172A] border border-[#CBD5E1] hover:border-sky-400 dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold cursor-pointer transition-all" title="Ajustar porcentaje manualmente">
+            <button type="button" onclick="abrirModalControlAvancePruebas(${inst.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all" title="Ajustar porcentaje manualmente">
               %
             </button>` : ''}
-            <button type="button" onclick="cambiarOrganizacionAnalitica(${inst.id})" class="px-2.5 py-1 rounded-lg bg-[#EFF6FF] hover:bg-sky-100 text-[#0369A1] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold cursor-pointer transition-all" title="Abrir vista individual de esta institución">
+            <button type="button" onclick="cambiarOrganizacionAnalitica(${inst.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all" title="Abrir vista individual de esta institución">
               Ver Individual →
             </button>
           </div>
@@ -7902,7 +7793,7 @@ function mostrarDrillDownMetricas(payload) {
       <div class="card-drilldown-subitem p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
         <span class="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 block">Estructura Humana</span>
         <strong class="text-sm font-black text-[#0a192f] dark:text-slate-100 block mt-0.5">${aprendices} Aprendices · ${mentores} Mentores</strong>
-        <span class="text-[11px] text-sky-800 dark:text-sky-300 font-bold block mt-0.5">${admins} en Cuerpo Administrativo</span>
+        <span class="text-[11px] text-sky-800 dark:text-sky-300 font-bold block mt-0.5">${admins} Administradores</span>
       </div>
       <div class="card-drilldown-subitem p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
         <span class="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 block">Módulos y Colecciones</span>
@@ -7922,7 +7813,7 @@ function mostrarDrillDownMetricas(payload) {
       • <strong>Origen del indicador:</strong> ${inst.es_avance_manual
         ? `El Superadministrador fijó manualmente un avance global del <strong>${pct}%</strong> en el módulo de <em>Control de Avance / Modo Pruebas</em> (persistido en Azure SQL).`
         : `Calculado dinámicamente a partir del progreso de sus <strong>${aprendices} aprendiz(ces)</strong> en <strong>${colecciones} colección(es)</strong> (${modComp} de ${modAsig} módulos completados).`}<br>
-      • <strong>Equipo institucional activo:</strong> Cuenta con <strong>${admins} integrante(s) del Cuerpo Administrativo</strong>, <strong>${mentores} Mentor(es)</strong> y <strong>${aprendices} Aprendiz(ces)</strong>.<br>
+      • <strong>Equipo institucional activo:</strong> Cuenta con <strong>${admins} Administrador(es)</strong>, <strong>${mentores} Mentor(es)</strong> y <strong>${aprendices} Aprendiz(ces)</strong>.<br>
       • <strong>Proporción frente al total:</strong> En la gráfica consolidada, esta institución aporta un peso relativo del <strong>${pesoSobreTotal}%</strong> respecto a la suma de desempeños de las ${payload.totalInstituciones} instituciones activas.
     `;
   } else if (payload.tipo === 'coleccion') {
@@ -10279,6 +10170,8 @@ async function cargarResumenAuditoriaInstitucion(orgId) {
   }
 }
 
+let _chartExpedienteUsuarioInstance = null;
+
 async function abrirExpedienteUsuario(usuarioId) {
   const modal = document.getElementById('modal-expediente-usuario');
   const cuerpo = document.getElementById('exp-usr-cuerpo');
@@ -10289,7 +10182,7 @@ async function abrirExpedienteUsuario(usuarioId) {
   modal.classList.remove('hidden');
   if (elNom) elNom.innerText = 'Cargando expediente...';
   if (elSub) elSub.innerText = '';
-  cuerpo.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Consultando actividad en tiempo real...</div>`;
+  cuerpo.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Consultando métricas, gráficas y actividad en tiempo real...</div>`;
   refrescarIconos();
 
   try {
@@ -10299,56 +10192,75 @@ async function abrirExpedienteUsuario(usuarioId) {
 
     const u = json.usuario || {};
     const rt = json.resumen_tiempo || {};
+    const modulos = json.modulos_progreso || [];
+    const quizzes = json.quizzes || [];
+    const promedioAvance = modulos.length > 0
+      ? Math.round(modulos.reduce((acc, p) => acc + Number(p.porcentaje_avance || 0), 0) / modulos.length)
+      : 0;
+    const promedioQuizzes = quizzes.length > 0
+      ? Math.round(quizzes.reduce((acc, q) => acc + Number(q.calificacion || 0), 0) / quizzes.length)
+      : 0;
+
     if (elNom) elNom.innerText = `${u.nombre || 'Usuario'} · ${u.rol || ''}`;
     if (elSub) elSub.innerText = `${u.correo || ''} · ${u.organizacion_nombre || ''}${u.mentor_nombre ? ' · Mentor: ' + u.mentor_nombre : ''}`;
 
     cuerpo.innerHTML = `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Avance Promedio</span>
+          <p class="text-xl font-black text-sky-700 dark:text-sky-400">${promedioAvance}%</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Promedio Quizzes</span>
+          <p class="text-xl font-black text-purple-700 dark:text-purple-400">${promedioQuizzes}%</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
           <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Tiempo Total</span>
-          <p class="text-xl font-black text-cyan-600 dark:text-cyan-400">${rt.total_minutos_acumulados || 0} min</p>
+          <p class="text-xl font-black text-[#0F172A] dark:text-white">${rt.total_minutos_acumulados || 0} min</p>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
           <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Sesiones</span>
-          <p class="text-xl font-black text-purple-600 dark:text-purple-400">${rt.total_sesiones || 0}</p>
+          <p class="text-xl font-black text-[#0F172A] dark:text-white">${rt.total_sesiones || 0}</p>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Última Entrada</span>
-          <p class="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-100 mt-1">${escapeHtml(rt.ultima_entrada || 'Sin registro')}</p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white">Gráfica de Avance y Resultados Individuales</h4>
+          <span class="text-[10px] font-mono text-slate-400">Última entrada: ${escapeHtml(rt.ultima_entrada || 'Sin registro')}</span>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Última Salida</span>
-          <p class="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-100 mt-1">${escapeHtml(rt.ultima_salida || 'Sesión activa / N/A')}</p>
+        <div class="h-44 w-full">
+          <canvas id="chart-expediente-usuario-individual"></canvas>
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
-          <h4 class="font-extrabold text-[#0a192f] dark:text-white">📚 Módulos & Avance (${(json.modulos_progreso || []).length})</h4>
-          ${(json.modulos_progreso || []).length === 0 ? `<p class="text-slate-400">Sin módulos registrados.</p>` : (json.modulos_progreso || []).map(p => `
-            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-              <span class="font-semibold truncate">${escapeHtml(p.titulo)}</span>
-              <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0 ml-2">${Math.round(p.porcentaje_avance || 0)}% (${p.tiempo_dedicado_minutos || 0}m)</span>
+        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Módulos & Avance (${modulos.length})</h4>
+          ${modulos.length === 0 ? `<p class="text-slate-400">Sin módulos registrados.</p>` : modulos.map(p => `
+            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between">
+              <span class="font-semibold truncate text-[#0F172A] dark:text-white">${escapeHtml(p.titulo)}</span>
+              <span class="font-mono font-bold text-sky-700 dark:text-sky-400 shrink-0 ml-2">${Math.round(p.porcentaje_avance || 0)}% (${p.tiempo_dedicado_minutos || 0}m)</span>
             </div>
           `).join('')}
         </div>
 
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
-          <h4 class="font-extrabold text-[#0a192f] dark:text-white">📝 Quizzes & Calificaciones (${(json.quizzes || []).length})</h4>
-          ${(json.quizzes || []).length === 0 ? `<p class="text-slate-400">Sin quizzes entregados.</p>` : (json.quizzes || []).map(q => `
-            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-              <span class="font-semibold truncate">${escapeHtml(q.titulo_quiz)}</span>
-              <span class="font-mono font-bold ${q.aprobado ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'} shrink-0 ml-2">${q.calificacion}% (${q.respuestas_correctas}/${q.total_preguntas})</span>
+        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Quizzes & Calificaciones (${quizzes.length})</h4>
+          ${quizzes.length === 0 ? `<p class="text-slate-400">Sin quizzes entregados.</p>` : quizzes.map(q => `
+            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between">
+              <span class="font-semibold truncate text-[#0F172A] dark:text-white">${escapeHtml(q.titulo_quiz)}</span>
+              <span class="font-mono font-bold ${q.aprobado ? 'text-emerald-600 dark:text-sky-400' : 'text-purple-600 dark:text-purple-400'} shrink-0 ml-2">${q.calificacion}% (${q.respuestas_correctas}/${q.total_preguntas})</span>
             </div>
           `).join('')}
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 max-h-56 overflow-y-auto">
-          <h4 class="font-extrabold text-[#0a192f] dark:text-white">⏱️ Historial de Entradas/Salidas (${(json.sesiones_actividad || []).length})</h4>
+        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 max-h-56 overflow-y-auto">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Historial de Sesiones (${(json.sesiones_actividad || []).length})</h4>
           ${(json.sesiones_actividad || []).length === 0 ? `<p class="text-slate-400">Sin registros de tiempo aún.</p>` : (json.sesiones_actividad || []).map(s => `
-            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028]">
               <div class="flex justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
                 <span>${escapeHtml(s.tipo_evento)} · ${escapeHtml(s.estado)}</span>
                 <span>${s.duracion_minutos || 0} min</span>
@@ -10359,10 +10271,10 @@ async function abrirExpedienteUsuario(usuarioId) {
           `).join('')}
         </div>
 
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 max-h-56 overflow-y-auto">
-          <h4 class="font-extrabold text-[#0a192f] dark:text-white">🛡️ Acciones & Materiales (${(json.acciones_administrativas || []).length})</h4>
+        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 max-h-56 overflow-y-auto">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Actividad & Materiales (${(json.acciones_administrativas || []).length})</h4>
           ${(json.acciones_administrativas || []).length === 0 ? `<p class="text-slate-400">Sin acciones registradas.</p>` : (json.acciones_administrativas || []).slice(0, 15).map(a => `
-            <div class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028]">
               <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
                 <span>${escapeHtml(a.modulo)} · ${escapeHtml(a.accion)}</span>
                 <span>${escapeHtml(a.fecha_hora || '')}</span>
@@ -10373,6 +10285,65 @@ async function abrirExpedienteUsuario(usuarioId) {
         </div>
       </div>
     `;
+
+    // Renderizar gráfica individual Chart.js (Módulos + Quizzes)
+    const canvasExp = document.getElementById('chart-expediente-usuario-individual');
+    if (canvasExp && window.Chart) {
+      if (_chartExpedienteUsuarioInstance) {
+        try { _chartExpedienteUsuarioInstance.destroy(); } catch (_) {}
+      }
+      const esOscuro = document.documentElement.classList.contains('dark') || document.body.classList.contains('tema-oscuro');
+      const labelsGraf = [];
+      const valuesGraf = [];
+      const colorsGraf = [];
+      modulos.slice(0, 6).forEach(p => {
+        const t = String(p.titulo || 'Módulo');
+        labelsGraf.push(t.length > 18 ? t.slice(0, 18) + '…' : t);
+        valuesGraf.push(Math.round(p.porcentaje_avance || 0));
+        colorsGraf.push('#0EA5E9');
+      });
+      quizzes.slice(0, 4).forEach(q => {
+        const t = String(q.titulo_quiz || 'Quiz');
+        labelsGraf.push('Quiz: ' + (t.length > 14 ? t.slice(0, 14) + '…' : t));
+        valuesGraf.push(Math.round(q.calificacion || 0));
+        colorsGraf.push('#8B5CF6');
+      });
+      if (labelsGraf.length === 0) {
+        labelsGraf.push('Avance General', 'Quizzes');
+        valuesGraf.push(promedioAvance, promedioQuizzes);
+        colorsGraf.push('#0EA5E9', '#8B5CF6');
+      }
+      _chartExpedienteUsuarioInstance = new Chart(canvasExp.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: labelsGraf,
+          datasets: [{
+            label: 'Desempeño (%)',
+            data: valuesGraf,
+            backgroundColor: colorsGraf,
+            borderRadius: 8,
+            maxBarThickness: 38
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { color: esOscuro ? '#94A3B8' : '#475569', callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }
+            },
+            x: {
+              ticks: { color: esOscuro ? '#CBD5E1' : '#334155', font: { size: 10, weight: 'bold' } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
     refrescarIconos();
   } catch (err) {
     cuerpo.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs">${escapeHtml(err.message)}</div>`;
