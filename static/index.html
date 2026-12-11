@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v35">
+  <link rel="stylesheet" href="/static/styles.css?v=20261211_admin_v36">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -740,198 +740,136 @@
              =============================================================== -->
         <section id="vista-admin-convenio" class="vista-seccion hidden space-y-6">
           <!-- Cabecera de Bienvenida Institucional con Logo Oficial Dinámico (Claro / Oscuro) -->
-          <div class="corp-card p-5 sm:p-6 border border-slate-200 dark:border-[#1C1C22] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-center gap-4 min-w-0">
-              <div id="admin-org-logo-hero" class="w-16 h-16 rounded-2xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-                <i data-lucide="building-2" class="w-7 h-7 text-cyan-600 dark:text-sky-400"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap mb-1">
-                  <span class="badge-corp font-bold uppercase tracking-wider text-[10px]">ENTORNO INSTITUCIONAL</span>
-                  <span id="admin-org-tipo" class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Institución</span>
-                </div>
-                <h1 id="admin-org-nombre" class="text-2xl sm:text-3xl font-extrabold text-[#0a192f] dark:text-white tracking-tight truncate">Mi Institución</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Consulta tus colecciones oficiales recibidas y coordina a tus Mentores desde el Buzón de Comunicados Oficiales.</p>
-              </div>
+          <div class="corp-card p-5 sm:p-6 border border-slate-200 dark:border-[#1C1C22] flex items-center gap-4">
+            <div id="admin-org-logo-hero" class="w-16 h-16 rounded-2xl bg-[#F8FAFC] dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+              <i data-lucide="building-2" class="w-7 h-7 text-cyan-600 dark:text-sky-400"></i>
             </div>
-            <button type="button" onclick="abrirModalBuzonComunicados()" class="btn-admin-blanco px-4 py-2.5 rounded-xl dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:border-[#1E2028] dark:hover:border-[#0EA5E9] dark:text-white text-xs font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer self-start sm:self-auto">
-              <i data-lucide="mail" class="w-4 h-4"></i>
-              <span>Buzón de Comunicados</span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap mb-1">
+                <span class="badge-corp font-bold uppercase tracking-wider text-[10px]">ENTORNO INSTITUCIONAL</span>
+                <span id="admin-org-tipo" class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Institución</span>
+              </div>
+              <h1 id="admin-org-nombre" class="text-2xl sm:text-3xl font-extrabold text-[#0a192f] dark:text-white tracking-tight truncate">Mi Institución</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Consulta tus mentores y aprendices estudiantiles, así como las colecciones oficiales recibidas.</p>
+            </div>
+          </div>
+
+          <!-- RESUMEN OPERATIVO DESPLEGABLE: MENTORES ESTUDIANTILES & APRENDICES ESTUDIANTILES -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Tarjeta Desplegable 1: Mentores Estudiantiles -->
+            <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-mentores-tutores', 'icono-acordeon-mentores-tutores')" class="btn-acordeon-toggle corp-card p-5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] hover:border-purple-400 dark:hover:border-[#0EA5E9] flex items-center justify-between gap-3 text-left transition-all cursor-pointer">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-xl bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] flex items-center justify-center shrink-0">
+                  <i data-lucide="graduation-cap" class="w-5 h-5 text-purple-600 dark:text-purple-400"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white">Mentores Estudiantiles</h3>
+                    <span id="badge-admin-total-mentores" class="px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] text-[11px] font-bold text-purple-700 dark:text-purple-300">0</span>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Clic para ver mentores y desplegar sus aprendices asignados.</p>
+                </div>
+              </div>
+              <i id="icono-acordeon-mentores-tutores" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
+            </button>
+
+            <!-- Tarjeta Desplegable 2: Aprendices Estudiantiles -->
+            <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-tabla-aprendices', 'icono-acordeon-tabla-aprendices')" class="btn-acordeon-toggle corp-card p-5 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] hover:border-sky-400 dark:hover:border-[#0EA5E9] flex items-center justify-between gap-3 text-left transition-all cursor-pointer">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-xl bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] flex items-center justify-center shrink-0">
+                  <i data-lucide="users" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white">Aprendices Estudiantiles</h3>
+                    <span id="badge-admin-total-aprendices" class="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] text-[11px] font-bold text-sky-700 dark:text-sky-400">0</span>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Clic para consultar el listado completo y sus avances.</p>
+                </div>
+              </div>
+              <i id="icono-acordeon-tabla-aprendices" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
             </button>
           </div>
 
-          <!-- PROTAGONISTA: CONTENIDOS OFICIALES RECIBIDOS -->
+          <!-- DESGLOSE DESPLEGABLE: MENTORES ESTUDIANTILES -> SUS APRENDICES -->
+          <div id="cuerpo-acordeon-mentores-tutores" class="hidden corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+              <div>
+                <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="graduation-cap" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+                  <span>Mentores Estudiantiles</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Haz clic sobre un mentor para desplegar debajo sus aprendices asignados; doble clic para ver sus gráficas individuales.</p>
+              </div>
+            </div>
+            <div id="grid-admin-mentores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <!-- Cargado dinámicamente -->
+            </div>
+            <!-- Panel dinámico de Aprendices asignados al Mentor seleccionado -->
+            <div id="panel-aprendices-mentor-seleccionado" class="hidden pt-4 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 id="titulo-aprendices-mentor-sel" class="text-sm font-extrabold text-[#0F172A] dark:text-white">Aprendices asignados</h4>
+                  <p id="subtitulo-aprendices-mentor-sel" class="text-[11px] text-slate-500 dark:text-slate-400">Organización y avance individual del grupo.</p>
+                </div>
+                <button type="button" onclick="cerrarPanelAprendicesMentor()" class="btn-admin-blanco px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer self-start sm:self-auto">Ocultar grupo</button>
+              </div>
+              <div id="lista-aprendices-mentor-seleccionado" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- Aprendices del mentor seleccionado -->
+              </div>
+            </div>
+          </div>
+
+          <!-- DESGLOSE DESPLEGABLE: APRENDICES ESTUDIANTILES -->
+          <div id="cuerpo-acordeon-tabla-aprendices" class="hidden corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22] space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+              <div>
+                <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="users" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+                  <span>Aprendices Estudiantiles</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Haz doble clic sobre un aprendiz o pulsa Avances para ver sus métricas individuales.</p>
+              </div>
+              <div class="relative w-full sm:w-64">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5"></i>
+                <input id="input-buscar-aprendiz-admin" type="text" oninput="filtrarAprendicesAdminConvenio()" placeholder="Buscar aprendiz..." class="corp-input w-full pl-8 pr-3 py-1.5 text-xs rounded-xl">
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100 dark:border-[#1E2028]">
+                  <tr>
+                    <th class="pb-2.5">Aprendiz & Foto</th>
+                    <th class="pb-2.5">Correo</th>
+                    <th class="pb-2.5">Mentor Asignado</th>
+                    <th class="pb-2.5">Avance Promedio</th>
+                    <th class="pb-2.5">Tiempo</th>
+                    <th class="pb-2.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="tabla-admin-aprendices-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium">
+                  <!-- Filas cargadas dinámicamente -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- PROTAGONISTA: CONTENIDOS / COLECCIONES OFICIALES RECIBIDAS -->
           <div id="panel-admin-colecciones-recibidas" class="corp-card p-5 sm:p-6 border border-slate-200 dark:border-[#1C1C22] space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1C1C22]">
               <div>
                 <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-sky-400">CONTENIDOS OFICIALES RECIBIDOS</span>
                 <h2 class="text-lg font-extrabold text-[#0a192f] dark:text-white flex items-center gap-2">
                   <i data-lucide="layers" class="w-5 h-5 text-cyan-600 dark:text-sky-400"></i>
-                  <span>Contenidos Recibidos</span>
+                  <span>Colecciones Oficiales Recibidas</span>
                 </h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Explora las rutas y materiales asignados por Consultoría. Para enviar colecciones a tus Mentores, utiliza el Buzón de Comunicados Oficiales (ícono de sobre superior).</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Explora las rutas y materiales asignados por Consultoría. Para enviar colecciones a tus Mentores Estudiantiles, utiliza el ícono de sobre en la barra superior.</p>
               </div>
               <span id="badge-admin-total-colecciones-recibidas" class="px-3 py-1 rounded-full text-[11px] font-bold bg-[#F8FAFC] dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white self-start sm:self-auto">0 colecciones</span>
             </div>
             <div id="grid-admin-colecciones-recibidas" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="col-span-full p-8 text-center text-xs text-slate-400">Cargando colecciones recibidas desde Azure SQL...</div>
-            </div>
-          </div>
-
-          <!-- ACORDEÓN UNIFICADO 1: FORMACIÓN Y RENDIMIENTO PEDAGÓGICO (TOP 10 MENTORES + TOP 10 APRENDICES) -->
-          <div id="acordeon-formacion-rendimiento-pedagogico" class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#1C1C22] shadow-xs">
-            <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-formacion-pedagogica', 'icono-acordeon-formacion-pedagogica')" class="btn-acordeon-toggle w-full flex items-center justify-between gap-3 text-left cursor-pointer">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#121318] text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-200 dark:border-[#27272A] shrink-0">
-                  <i data-lucide="award" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white">Formación y rendimiento pedagógico</h3>
-                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Cuadros de Honor Top 10 (Mentores y Aprendices) y desempeño docente. Doble clic en cualquier integrante para ver sus gráficas individuales.</p>
-                </div>
-              </div>
-              <i id="icono-acordeon-formacion-pedagogica" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
-            </button>
-
-            <div id="cuerpo-acordeon-formacion-pedagogica" class="hidden mt-5 pt-5 border-t border-slate-100 dark:border-[#1E2028] space-y-6">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">Haz doble clic sobre cualquier Mentor o Aprendiz para abrir sus estadísticas, gráficas y módulos individuales.</span>
-                <button type="button" onclick="descargarInformeExcelMentoresAdmin()" class="btn-admin-blanco px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto" title="Descargar informe oficial de formación docente en Excel">
-                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                  <span>Descargar Reporte Docente (.xlsx)</span>
-                </button>
-              </div>
-
-              <!-- CUADRO DE HONOR: TOP 10 MEJORES MENTORES -->
-              <div id="contenedor-cuadro-honor-mentores-admin" class="rounded-2xl p-5 bg-white dark:bg-[#0D0E12] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#1E2028] space-y-4">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
-                  <div class="flex items-center gap-2.5">
-                    <i data-lucide="award" class="w-5 h-5 text-purple-600 dark:text-purple-400"></i>
-                    <div>
-                      <h4 class="text-sm font-extrabold text-[#0F172A] dark:text-white">Cuadro de Honor — Top 10 Mejores Mentores</h4>
-                      <p class="text-[11px] text-slate-500 dark:text-slate-400">Ranking real de mentores con mayor formación pedagógica y acompañamiento.</p>
-                    </div>
-                  </div>
-                  <span class="px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-[#121318] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A] text-[10px] font-black uppercase tracking-wider self-start sm:self-auto">Top 10 Mentores</span>
-                </div>
-                <div id="contenedor-cards-top5-mentores-admin" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                  <!-- Dinámico: hasta 10 mentores reales sin espacios vacíos -->
-                </div>
-              </div>
-
-              <!-- CUADRO DE HONOR: TOP 10 MEJORES APRENDICES -->
-              <div id="contenedor-cuadro-honor-alumnos-admin" class="rounded-2xl p-5 bg-white dark:bg-[#0D0E12] text-[#0F172A] dark:text-white border border-slate-200 dark:border-[#1E2028] space-y-4">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
-                  <div class="flex items-center gap-2.5">
-                    <i data-lucide="trophy" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
-                    <div>
-                      <h4 class="text-sm font-extrabold text-[#0F172A] dark:text-white">Cuadro de Honor — Top 10 Mejores Aprendices</h4>
-                      <p class="text-[11px] text-slate-500 dark:text-slate-400">Ranking real de aprendices con mayor avance y dedicación en la institución.</p>
-                    </div>
-                  </div>
-                  <span class="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-[#121318] text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-[#27272A] text-[10px] font-black uppercase tracking-wider self-start sm:self-auto">Top 10 Aprendices</span>
-                </div>
-                <div id="contenedor-cards-top5-alumnos-admin" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                  <!-- Dinámico: hasta 10 aprendices reales sin espacios vacíos -->
-                </div>
-              </div>
-
-              <!-- DETALLE DE CAPACITACIONES POR MENTOR -->
-              <div class="rounded-2xl p-4 sm:p-5 bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] space-y-3">
-                <h4 class="text-sm font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
-                  <i data-lucide="book-open" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
-                  <span>Rendimiento y Capacitaciones de Mentores</span>
-                </h4>
-                <div class="overflow-x-auto">
-                  <table class="w-full text-left text-xs">
-                    <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100 dark:border-[#1E2028]">
-                      <tr>
-                        <th class="pb-2.5">Mentor & Foto</th>
-                        <th class="pb-2.5">Estudiantes a Cargo</th>
-                        <th class="pb-2.5">Avance Formación</th>
-                        <th class="pb-2.5">Cursos Completados</th>
-                        <th class="pb-2.5">Tiempo Dedicado</th>
-                        <th class="pb-2.5">Rendimiento</th>
-                        <th class="pb-2.5 text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody id="tabla-admin-mentores-formacion-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium">
-                      <!-- Filas dinámicas con doble clic -->
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- ACORDEÓN 2: MENTORES Y TUTORES (LIMPIO, SIN TEXTOS DE CONVENIO NI CUPOS) -->
-          <div class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
-            <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-mentores-tutores', 'icono-acordeon-mentores-tutores')" class="btn-acordeon-toggle w-full flex items-center justify-between gap-3 text-left cursor-pointer">
-              <div class="flex items-center space-x-2.5">
-                <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] flex items-center justify-center shrink-0">
-                  <i data-lucide="graduation-cap" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
-                </div>
-                <div>
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Mentores y Tutores</h3>
-                    <span id="badge-admin-total-mentores" class="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[11px] font-bold text-slate-700 dark:text-slate-200">0 mentores</span>
-                  </div>
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Haz clic para desplegar tus mentores; doble clic sobre un mentor para abrir sus gráficas y métricas individuales.</p>
-                </div>
-              </div>
-              <i id="icono-acordeon-mentores-tutores" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
-            </button>
-
-            <div id="cuerpo-acordeon-mentores-tutores" class="hidden mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2028]">
-              <div id="grid-admin-mentores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                <!-- Cargado dinámicamente -->
-              </div>
-            </div>
-          </div>
-
-          <!-- ACORDEÓN 3: ESTUDIANTES Y APRENDICES MATRICULADOS -->
-          <div class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
-            <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-tabla-aprendices', 'icono-acordeon-tabla-aprendices')" class="btn-acordeon-toggle w-full flex items-center justify-between gap-3 text-left cursor-pointer">
-              <div class="flex items-center space-x-2.5">
-                <div class="w-9 h-9 rounded-xl bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] flex items-center justify-center shrink-0">
-                  <i data-lucide="users" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
-                </div>
-                <div>
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Estudiantes y Aprendices Matriculados</h3>
-                    <span id="badge-admin-total-aprendices" class="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[11px] font-bold text-slate-700 dark:text-slate-200">0</span>
-                  </div>
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Haz clic para desplegar el listado; doble clic o botón Avances para consultar sus métricas individuales.</p>
-                </div>
-              </div>
-              <i id="icono-acordeon-tabla-aprendices" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
-            </button>
-
-            <div id="cuerpo-acordeon-tabla-aprendices" class="hidden mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2028] space-y-4">
-              <div class="flex items-center justify-end">
-                <div class="relative w-full sm:w-64">
-                  <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5"></i>
-                  <input id="input-buscar-aprendiz-admin" type="text" oninput="filtrarAprendicesAdminConvenio()" placeholder="Buscar estudiante..." class="corp-input w-full pl-8 pr-3 py-1.5 text-xs rounded-xl">
-                </div>
-              </div>
-
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                  <thead class="text-slate-400 font-semibold uppercase text-[11px] border-b border-slate-100 dark:border-[#1E2028]">
-                    <tr>
-                      <th class="pb-2.5">Estudiante & Foto</th>
-                      <th class="pb-2.5">Correo</th>
-                      <th class="pb-2.5">Mentor Asignado</th>
-                      <th class="pb-2.5">Avance Promedio</th>
-                      <th class="pb-2.5">Tiempo</th>
-                      <th class="pb-2.5 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tabla-admin-aprendices-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium">
-                    <!-- Filas cargadas dinámicamente -->
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
         </section>
@@ -1441,15 +1379,6 @@
               </div>
             </div>
 
-            <!-- Aviso de Drill-Down Interactivo -->
-            <div class="aviso-drilldown-banner px-4 py-2.5 rounded-xl bg-cyan-50/80 dark:bg-slate-900 border border-cyan-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-900 dark:text-slate-300">
-              <div class="flex items-center gap-2 font-semibold">
-                <i data-lucide="mouse-pointer-click" class="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0"></i>
-                <span data-i18n="v_met_drilldown_hint">💡 Gráficas Interactivas (Drill-Down): Haz clic sobre cualquier segmento del diagrama de pastel/dona o barra para desplegar el desglose explicativo de esa institución o ruta.</span>
-              </div>
-              <span id="badge-modo-vista-metricas" class="px-2.5 py-0.5 rounded-full bg-cyan-700 dark:bg-slate-800 text-white dark:text-cyan-300 dark:border dark:border-cyan-500/30 text-[10px] font-extrabold uppercase tracking-wider">Vista Consolidada Global</span>
-            </div>
-
             <!-- Gráficas de Rendimiento Interactivas (Chart.js) -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div class="chart-container-card flex flex-col justify-between">
@@ -1543,31 +1472,70 @@
               </div>
             </div>
 
-            <!-- TOP ESTUDIANTES CON MAYOR RENDIMIENTO (AQUÍ MISMO, DESTACADO Y SIN SCROLL INFINITO) -->
-            <div class="corp-card p-6 border border-slate-200">
-              <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-                <div class="flex items-center gap-2.5">
-                  <span class="text-xl">🏆</span>
+            <!-- ACORDEÓN DESPLEGABLE 1: TOP ESTUDIANTES CON MEJOR RENDIMIENTO -->
+            <div id="acordeon-metricas-top-estudiantes" class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
+              <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-metricas-top-estudiantes', 'icono-acordeon-metricas-top-estudiantes')" class="btn-acordeon-toggle w-full flex items-center justify-between gap-3 text-left cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-[#121318] border border-sky-200 dark:border-[#27272A] text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="trophy" class="w-5 h-5"></i>
+                  </div>
                   <div>
-                    <h3 class="text-sm font-bold text-[#0a192f]">Top Estudiantes con Mayor Rendimiento</h3>
-                    <p class="text-[11px] text-slate-400">Los estudiantes más comprometidos y destacados de la institución.</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white">Top Estudiantes con Mejor Rendimiento</h3>
+                      <span class="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-[#121318] text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-[#27272A] text-[10px] font-bold uppercase tracking-wider">Top 10</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Haz clic para desplegar el Cuadro de Honor de aprendices destacados (doble clic para ver gráficas individuales).</p>
                   </div>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  Cuadro de Honor
-                </span>
-              </div>
-              <div class="overflow-x-auto">
+                <i id="icono-acordeon-metricas-top-estudiantes" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
+              </button>
+
+              <div id="cuerpo-acordeon-metricas-top-estudiantes" class="hidden mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2028] overflow-x-auto">
                 <table class="w-full text-left text-xs">
-                  <thead class="text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100 bg-slate-50/50">
+                  <thead class="text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100 dark:border-[#1E2028]">
                     <tr>
-                      <th class="py-2.5 px-3">Estudiante</th>
-                      <th class="py-2.5 px-3">Institución</th>
+                      <th class="py-2.5 px-3 w-14 text-center">Puesto</th>
+                      <th class="py-2.5 px-3">Aprendiz Estudiantil</th>
+                      <th class="py-2.5 px-3">Mentor Asignado / Institución</th>
                       <th class="py-2.5 px-3">Avance Promedio</th>
-                      <th class="py-2.5 px-3">Tiempo de Estudio</th>
+                      <th class="py-2.5 px-3">Tiempo / Módulos</th>
                     </tr>
                   </thead>
-                  <tbody id="tabla-top-aprendices-body" class="divide-y divide-slate-100 text-slate-700 font-medium"></tbody>
+                  <tbody id="tabla-top-aprendices-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- ACORDEÓN DESPLEGABLE 2: TOP MENTORES CON MEJOR RENDIMIENTO -->
+            <div id="acordeon-metricas-top-mentores" class="corp-card p-5 sm:p-6 bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1C1C22]">
+              <button type="button" onclick="toggleAcordeonAdmin('cuerpo-acordeon-metricas-top-mentores', 'icono-acordeon-metricas-top-mentores')" class="btn-acordeon-toggle w-full flex items-center justify-between gap-3 text-left cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#121318] border border-purple-200 dark:border-[#27272A] text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="award" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white">Top Mentores con Mejor Rendimiento</h3>
+                      <span class="px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-[#121318] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A] text-[10px] font-bold uppercase tracking-wider">Top 10</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Haz clic para desplegar el Cuadro de Honor de mentores estudiantiles líderes (doble clic para ver gráficas individuales).</p>
+                  </div>
+                </div>
+                <i id="icono-acordeon-metricas-top-mentores" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0"></i>
+              </button>
+
+              <div id="cuerpo-acordeon-metricas-top-mentores" class="hidden mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2028] overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100 dark:border-[#1E2028]">
+                    <tr>
+                      <th class="py-2.5 px-3 w-14 text-center">Puesto</th>
+                      <th class="py-2.5 px-3">Mentor Estudiantil</th>
+                      <th class="py-2.5 px-3">Aprendices a Cargo</th>
+                      <th class="py-2.5 px-3">Avance Promedio</th>
+                      <th class="py-2.5 px-3">Tiempo / Formación</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabla-top-mentores-metricas-body" class="divide-y divide-slate-100 dark:divide-[#1E2028] text-slate-700 dark:text-slate-200 font-medium"></tbody>
                 </table>
               </div>
             </div>
@@ -5792,6 +5760,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261211_admin_v35"></script>
+  <script src="/static/app.js?v=20261211_admin_v36"></script>
 </body>
 </html>

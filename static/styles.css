@@ -5233,7 +5233,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-alerta-rose,
 html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle),
-html:not(.dark) body:not(.tema-oscuro) #vista-metricas button,
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle),
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card),
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon),
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon) {
@@ -5250,7 +5250,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-corp-primario svg,
 html:not(.dark) body:not(.tema-oscuro) .btn-excel-descarga svg,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco svg,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle) svg,
-html:not(.dark) body:not(.tema-oscuro) #vista-metricas button svg,
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle) svg,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon) svg {
   color: #0284C7 !important;
 }
@@ -5269,7 +5269,7 @@ html:not(.dark) body:not(.tema-oscuro) .btn-alerta-rose:hover,
 html:not(.dark) body:not(.tema-oscuro) .btn-exec-amber:hover,
 html:not(.dark) body:not(.tema-oscuro) .btn-admin-blanco:hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-admin-convenio button:not(.btn-acordeon-toggle):hover,
-html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:hover,
+html:not(.dark) body:not(.tema-oscuro) #vista-metricas button:not(.btn-acordeon-toggle):hover,
 html:not(.dark) body:not(.tema-oscuro) #vista-directorio button:not(.corp-card):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-buzon-comunicados button:not(.btn-cerrar-modal-icon):hover,
 html:not(.dark) body:not(.tema-oscuro) #modal-organizar-grupos button:not(.btn-mentor-selector-grupo):not(.btn-cerrar-modal-icon):hover {

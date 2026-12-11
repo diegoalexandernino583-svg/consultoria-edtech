@@ -5446,29 +5446,34 @@ async function cargarVistaAdminConvenio() {
     if (kpiPromedio) kpiPromedio.innerText = `${kpis.promedio_general}%`;
     if (kpiTiempo) kpiTiempo.innerText = `${kpis.total_minutos} min`;
 
-    // Renderizar Mentores (limpio, sin textos de convenio ni cupos; doble clic abre gráficas y métricas)
+    // Renderizar Mentores Estudiantiles (1 clic despliega sus aprendices asignados; doble clic abre gráficas)
     const gridMentores = document.getElementById('grid-admin-mentores');
     const badgeMentores = document.getElementById('badge-admin-total-mentores');
-    if (badgeMentores) badgeMentores.innerText = `${json.mentores.length} mentores`;
+    if (badgeMentores) badgeMentores.innerText = `${json.mentores.length}`;
 
     if (gridMentores) {
       if (json.mentores.length === 0) {
-        gridMentores.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No hay mentores registrados aún.</div>`;
+        gridMentores.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full font-medium text-xs">No hay mentores estudiantiles registrados aún.</div>`;
       } else {
-        gridMentores.innerHTML = json.mentores.map(m => `
-          <div ondblclick="abrirExpedienteUsuario(${m.id})" title="Doble clic para ver gráficas y métricas individuales" class="p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] hover:border-sky-400 dark:hover:border-[#0EA5E9] transition-all flex items-start gap-3 cursor-pointer">
+        gridMentores.innerHTML = json.mentores.map(m => {
+          const cantApr = (json.aprendices || []).filter(a => Number(a.mentor_id) === Number(m.id)).length || m.total_aprendices || 0;
+          return `
+          <div id="card-mentor-resumen-${m.id}" onclick="seleccionarMentorAdminResumen(${m.id})" ondblclick="abrirExpedienteUsuario(${m.id})" title="Clic para ver sus aprendices · Doble clic para gráficas individuales" class="card-mentor-resumen-item p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#121216] hover:border-purple-400 dark:hover:border-[#0EA5E9] transition-all flex items-start gap-3 cursor-pointer">
             <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A] flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
               ${m.foto_perfil ? `<img src="${m.foto_perfil}" class="w-full h-full object-cover rounded-xl">` : obtenerIniciales(m.nombre)}
             </div>
             <div class="flex-1 overflow-hidden">
-              <h4 class="text-xs font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(m.nombre)}</h4>
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="text-xs font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(m.nombre)}</h4>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              </div>
               <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(m.correo)}</p>
               <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-[#18181F] border border-purple-200 dark:border-[#27272A] px-2 py-0.5 rounded-lg w-fit">
                   <i data-lucide="users" class="w-3 h-3"></i>
-                  <span>${m.total_aprendices || 0} aprendices</span>
+                  <span>${cantApr} aprendices</span>
                 </div>
-                <select onchange="cambiarCargoUsuarioTiempoReal(${m.id}, this.value)" class="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#0D0E12] text-[#0F172A] dark:text-white text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500" title="Cambiar cargo en tiempo real">
+                <select onclick="event.stopPropagation()" onchange="cambiarCargoUsuarioTiempoReal(${m.id}, this.value)" class="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#0D0E12] text-[#0F172A] dark:text-white text-[10px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500" title="Cambiar cargo en tiempo real">
                   <option value="Administrador">🛡️ Administrador</option>
                   <option value="Mentor" selected>🎓 Mentor</option>
                   <option value="Aprendiz">📘 Aprendiz</option>
@@ -5476,9 +5481,11 @@ async function cargarVistaAdminConvenio() {
               </div>
             </div>
           </div>
-        `).join('');
+          `;
+        }).join('');
       }
     }
+    cerrarPanelAprendicesMentor();
 
     // Renderizar Aprendices: Los mentores solo visualizan de forma exclusiva a sus propios estudiantes asignados
     let listaAprendicesConvenio = json.aprendices || [];
@@ -5501,12 +5508,84 @@ async function cargarVistaAdminConvenio() {
   }
 }
 
+let _mentorAdminResumenSeleccionadoId = null;
+
+function cerrarPanelAprendicesMentor() {
+  _mentorAdminResumenSeleccionadoId = null;
+  const panel = document.getElementById('panel-aprendices-mentor-seleccionado');
+  if (panel) panel.classList.add('hidden');
+  document.querySelectorAll('.card-mentor-resumen-item').forEach(el => {
+    el.classList.remove('border-purple-500', 'ring-2', 'ring-purple-200', 'dark:border-[#0EA5E9]', 'dark:ring-[#0EA5E9]/30');
+  });
+}
+
+function seleccionarMentorAdminResumen(mentorId) {
+  if (!adminConvenioData) return;
+  const panel = document.getElementById('panel-aprendices-mentor-seleccionado');
+  const lista = document.getElementById('lista-aprendices-mentor-seleccionado');
+  const titulo = document.getElementById('titulo-aprendices-mentor-sel');
+  const subtitulo = document.getElementById('subtitulo-aprendices-mentor-sel');
+  if (!panel || !lista) return;
+
+  if (Number(_mentorAdminResumenSeleccionadoId) === Number(mentorId) && !panel.classList.contains('hidden')) {
+    cerrarPanelAprendicesMentor();
+    return;
+  }
+
+  _mentorAdminResumenSeleccionadoId = mentorId;
+  document.querySelectorAll('.card-mentor-resumen-item').forEach(el => {
+    el.classList.remove('border-purple-500', 'ring-2', 'ring-purple-200', 'dark:border-[#0EA5E9]', 'dark:ring-[#0EA5E9]/30');
+  });
+  const cardSel = document.getElementById(`card-mentor-resumen-${mentorId}`);
+  if (cardSel) {
+    cardSel.classList.add('border-purple-500', 'ring-2', 'ring-purple-200', 'dark:border-[#0EA5E9]', 'dark:ring-[#0EA5E9]/30');
+  }
+
+  const mentor = (adminConvenioData.mentores || []).find(m => Number(m.id) === Number(mentorId));
+  const orgNombre = adminConvenioData.organizacion?.nombre || currentUser?.organizacion_nombre || 'Institución';
+  const aprendicesDelMentor = (adminConvenioData.aprendices || []).filter(a => Number(a.mentor_id) === Number(mentorId));
+
+  if (titulo) titulo.innerText = `Aprendices Estudiantiles de ${mentor?.nombre || 'Mentor'} (${aprendicesDelMentor.length})`;
+  if (subtitulo) subtitulo.innerText = `${orgNombre} · Grupo asignado al mentor seleccionado (doble clic para ver gráficas individuales).`;
+
+  if (aprendicesDelMentor.length === 0) {
+    lista.innerHTML = `<div class="col-span-full p-5 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-center text-xs text-slate-400">Este mentor aún no tiene aprendices estudiantiles asignados.</div>`;
+  } else {
+    lista.innerHTML = aprendicesDelMentor.map(a => {
+      const av = Math.round(a.promedio_avance || 0);
+      return `
+        <div ondblclick="abrirExpedienteUsuario(${a.id})" title="Doble clic para ver gráficas y métricas individuales" class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] hover:border-sky-400 dark:hover:border-[#0EA5E9] flex items-center justify-between gap-3 transition-all cursor-pointer">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${a.foto_perfil
+              ? `<img src="${a.foto_perfil}" class="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-[#27272A] shrink-0">`
+              : `<div class="w-8 h-8 rounded-full bg-sky-50 dark:bg-[#18181F] text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-[#27272A] font-bold text-[10px] flex items-center justify-center shrink-0">${obtenerIniciales(a.nombre)}</div>`}
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(a.nombre)}</p>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">${escapeHtml(a.correo)} · ${escapeHtml(orgNombre)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right">
+              <span class="block text-xs font-extrabold text-sky-700 dark:text-sky-400">${av}%</span>
+              <span class="block text-[10px] text-slate-400">${a.total_minutos || 0} min</span>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); abrirDetalleProgresoAprendiz(${a.id})" class="btn-admin-blanco px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">Avances</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  panel.classList.remove('hidden');
+  refrescarIconos();
+}
+
 function renderizarTablaAprendicesAdmin() {
   const tbody = document.getElementById('tabla-admin-aprendices-body');
   const badgeTotal = document.getElementById('badge-admin-total-aprendices');
   if (!tbody) return;
 
-  if (badgeTotal) badgeTotal.innerText = `${adminAprendicesFiltrados.length} estudiantes`;
+  if (badgeTotal) badgeTotal.innerText = `${adminAprendicesFiltrados.length}`;
 
   if (adminAprendicesFiltrados.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 font-medium">No se encontraron estudiantes para este convenio.</td></tr>`;
@@ -6464,26 +6543,33 @@ function renderizarTopAprendices(top) {
   const tbody = document.getElementById('tabla-top-aprendices-body');
   if (!tbody) return;
 
-  if (top.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">No hay registros de aprendices activos.</td></tr>`;
+  if (!top || top.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400">No hay registros de aprendices estudiantiles activos.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = top.map(a => {
+  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3'];
+  tbody.innerHTML = top.slice(0, 10).map((a, idx) => {
     const avance = Math.round(a.promedio_avance || 0);
+    const puesto = idx + 1;
+    const badgePuesto = puesto <= 3 ? medallas[idx] : `#${puesto}`;
     return `
-      <tr class="hover:bg-slate-50 transition-colors">
-        <td class="py-2.5 font-bold text-[#0a192f]">${a.nombre}</td>
-        <td class="py-2.5 text-slate-600">${a.organizacion_nombre || 'N/A'}</td>
-        <td class="py-2.5">
+      <tr ondblclick="${a.id ? `abrirExpedienteUsuario(${a.id})` : ''}" title="Doble clic para ver gráficas y métricas individuales" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
+        <td class="py-2.5 px-3 text-center font-black text-xs text-sky-700 dark:text-sky-400">${badgePuesto}</td>
+        <td class="py-2.5 px-3">
+          <strong class="font-bold text-[#0F172A] dark:text-white block">${escapeHtml(a.nombre || 'Aprendiz')}</strong>
+          ${a.correo ? `<span class="text-[10px] font-mono text-slate-400">${escapeHtml(a.correo)}</span>` : ''}
+        </td>
+        <td class="py-2.5 px-3 text-slate-600 dark:text-slate-300">${escapeHtml(a.mentor_nombre || a.organizacion_nombre || 'Sin asignar')}</td>
+        <td class="py-2.5 px-3">
           <div class="flex items-center space-x-2">
             <div class="progress-track-cyan w-20">
               <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
             </div>
-            <span class="font-bold text-xs text-[#0a192f]">${avance}%</span>
+            <span class="font-bold text-xs text-[#0F172A] dark:text-white">${avance}%</span>
           </div>
         </td>
-        <td class="py-2.5 text-slate-600 font-medium">${a.total_minutos || 0} min</td>
+        <td class="py-2.5 px-3 text-slate-600 dark:text-slate-300 font-medium">${a.total_minutos !== undefined ? `${a.total_minutos || 0} min` : `${a.total_modulos_completados || 0} / ${a.total_modulos_asignados || 0} mód.`}</td>
       </tr>
     `;
   }).join('');
@@ -7613,7 +7699,19 @@ async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
     }
     renderizarGraficasOrganizacion(json);
     renderizarTablaEstudiantesAnalitica();
-    renderizarCuadroHonorTop10AprendicesMetricas(estudiantes, mentoresLista);
+    let mentoresRendLista = mentoresLista;
+    if (targetOrgId > 0) {
+      try {
+        const resMenR = await fetch(`${API_BASE}/api/admin/convenio/${targetOrgId}/mentores-rendimiento`);
+        if (resMenR.ok) {
+          const jMenR = await resMenR.json();
+          if (Array.isArray(jMenR.data) && jMenR.data.length > 0) {
+            mentoresRendLista = jMenR.data;
+          }
+        }
+      } catch (_) {}
+    }
+    renderizarCuadroHonorTop10AprendicesMetricas(estudiantes, mentoresRendLista);
 
     refrescarIconos();
   } catch (e) {
@@ -7629,31 +7727,57 @@ function cambiarOrganizacionAnalitica(orgId) {
 }
 
 function renderizarCuadroHonorTop10AprendicesMetricas(estudiantes, mentores) {
-  const tbodyTop = document.getElementById('tabla-metricas-top-estudiantes-body');
-  if (tbodyTop) {
-    if (!estudiantes || estudiantes.length === 0) {
-      tbodyTop.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 text-xs">No hay aprendices registrados aún en esta vista. Crea una institución o carga su base de datos.</td></tr>';
+  const medallas = ['🥇 #1', '🥈 #2', '🥉 #3'];
+
+  // 1. Acordeón Top Estudiantes con Mejor Rendimiento (Top 10 real, sin filas vacías)
+  const topEstSorted = [...(estudiantes || [])]
+    .sort((a, b) => ((b.promedio_avance || 0) - (a.promedio_avance || 0)) || ((b.total_minutos || 0) - (a.total_minutos || 0)))
+    .slice(0, 10);
+  renderizarTopAprendices(topEstSorted);
+
+  // 2. Acordeón Top Mentores con Mejor Rendimiento (Top 10 real, sin filas vacías)
+  const tbodyMentores = document.getElementById('tabla-top-mentores-metricas-body');
+  if (tbodyMentores) {
+    const listaMen = Array.isArray(mentores) ? mentores : [];
+    if (listaMen.length === 0) {
+      tbodyMentores.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-slate-400 text-xs">No hay mentores estudiantiles registrados aún en esta institución.</td></tr>';
     } else {
-      const top = [...estudiantes].sort((a, b) => (b.promedio_avance || 0) - (a.promedio_avance || 0)).slice(0, 10);
-      tbodyTop.innerHTML = top.map((e, i) => `
-        <tr class="hover:bg-slate-50 transition-colors">
-          <td class="py-2.5 px-3 font-black text-xs text-amber-700">#${i + 1}</td>
-          <td class="py-2.5 px-3">
-            <strong class="text-xs font-bold text-[#0a192f] block">${escapeHtml(e.nombre)}</strong>
-            <span class="text-[11px] font-mono text-slate-400">${escapeHtml(e.correo)}</span>
-          </td>
-          <td class="py-2.5 px-3 text-xs font-semibold text-purple-800">${escapeHtml(e.mentor_nombre || 'Sin Mentor')}</td>
-          <td class="py-2.5 px-3 text-xs font-bold text-indigo-700">${e.total_modulos_completados || 0} / ${e.total_modulos_asignados || 0} mód.</td>
-          <td class="py-2.5 px-3">
-            <div class="flex items-center gap-2">
-              <div class="w-20 bg-slate-100 rounded-full h-2 overflow-hidden">
-                <div class="bg-emerald-500 h-2 rounded-full" style="width: ${Math.min(100, Math.round(e.promedio_avance || 0))}%"></div>
+      const enriquecidos = listaMen.map(m => {
+        const asignados = (estudiantes || []).filter(e => Number(e.mentor_id) === Number(m.id));
+        const cantApr = m.aprendices_a_cargo ?? asignados.length ?? m.total_aprendices ?? 0;
+        const promEst = asignados.length > 0
+          ? Math.round(asignados.reduce((acc, e) => acc + Number(e.promedio_avance || 0), 0) / asignados.length)
+          : 0;
+        const pct = Math.round(m.promedio_formacion_pct ?? promEst ?? 0);
+        const tiempoTxt = m.horas_formacion !== undefined
+          ? `${m.horas_formacion || 0} hrs (${m.minutos_formacion || 0} min)`
+          : `${m.cursos_completados || 0} cursos`;
+        return { ...m, _cantApr: cantApr, _pct: pct, _tiempoTxt: tiempoTxt };
+      }).sort((a, b) => (b._pct - a._pct) || (b._cantApr - a._cantApr)).slice(0, 10);
+
+      tbodyMentores.innerHTML = enriquecidos.map((m, idx) => {
+        const puesto = idx + 1;
+        const badgePuesto = puesto <= 3 ? medallas[idx] : `#${puesto}`;
+        return `
+          <tr ondblclick="${m.id ? `abrirExpedienteUsuario(${m.id})` : ''}" title="Doble clic para ver gráficas y métricas individuales" class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors cursor-pointer">
+            <td class="py-2.5 px-3 text-center font-black text-xs text-purple-700 dark:text-purple-400">${badgePuesto}</td>
+            <td class="py-2.5 px-3">
+              <strong class="font-bold text-[#0F172A] dark:text-white block">${escapeHtml(m.nombre || 'Mentor')}</strong>
+              ${m.correo ? `<span class="text-[10px] font-mono text-slate-400">${escapeHtml(m.correo)}</span>` : ''}
+            </td>
+            <td class="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-200">${m._cantApr} aprendices</td>
+            <td class="py-2.5 px-3">
+              <div class="flex items-center space-x-2">
+                <div class="w-20 bg-slate-100 dark:bg-[#18181F] rounded-full h-2 overflow-hidden">
+                  <div class="bg-gradient-to-r from-purple-500 to-sky-500 h-2 rounded-full" style="width: ${Math.min(100, m._pct)}%;"></div>
+                </div>
+                <span class="font-bold text-xs text-[#0F172A] dark:text-white">${m._pct}%</span>
               </div>
-              <span class="text-xs font-extrabold text-emerald-700">${Math.round(e.promedio_avance || 0)}%</span>
-            </div>
-          </td>
-        </tr>
-      `).join('');
+            </td>
+            <td class="py-2.5 px-3 text-slate-600 dark:text-slate-300 font-medium">${escapeHtml(m._tiempoTxt)}</td>
+          </tr>
+        `;
+      }).join('');
     }
   }
 }
