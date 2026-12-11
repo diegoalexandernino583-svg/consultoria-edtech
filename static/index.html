@@ -59,7 +59,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261210_polish_v30">
+  <link rel="stylesheet" href="/static/styles.css?v=20261211_light_v31">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -2043,40 +2043,52 @@
             </div>
           </div>
 
-          <!-- RESUMEN JERÁRQUICO EN TIEMPO REAL POR INSTITUCIÓN (AZURE SQL) -->
-          <div id="panel-resumen-institucion-auditoria" class="corp-card p-5 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h3 class="text-sm font-extrabold text-[#0a192f] dark:text-white flex items-center gap-2">
-                  <i data-lucide="building-2" class="w-4 h-4 text-cyan-600"></i>
-                  <span>Auditoría Jerárquica en Tiempo Real por Institución</span>
-                </h3>
+          <!-- RESUMEN JERÁRQUICO EN TIEMPO REAL POR INSTITUCIÓN (ACORDEÓN DESPLEGABLE, COLAPSADO POR DEFECTO) -->
+          <div id="panel-resumen-institucion-auditoria" class="corp-card p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
+            <button type="button" onclick="toggleAcordeonAuditoriaJerarquica()" class="w-full flex items-center justify-between gap-3 text-left cursor-pointer select-none">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center justify-center shrink-0">
+                  <i data-lucide="building-2" class="w-4 h-4 text-cyan-600 dark:text-sky-400"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-sm font-extrabold text-[#0a192f] dark:text-white">Auditoría Jerárquica en Tiempo Real por Institución</h3>
+                    <span id="badge-auditoria-resumen-usuarios" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F8FAFC] dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white">0 usuarios activos</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Haz clic para desplegar el resumen por institución y expedientes de actividad.</p>
+                </div>
+              </div>
+              <i id="icono-acordeon-auditoria-jerarquica" data-lucide="chevron-down" class="w-4 h-4 text-slate-500 dark:text-slate-300 transition-transform duration-200 shrink-0"></i>
+            </button>
+
+            <div id="cuerpo-auditoria-jerarquica" class="hidden pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">Haz clic sobre cualquier usuario para abrir su Expediente Detallado de Actividad (tiempo, módulos, quizzes y acciones).</p>
+                <select id="select-org-auditoria-resumen" onchange="cargarResumenAuditoriaInstitucion(this.value)" class="corp-input px-3 py-1.5 rounded-xl text-xs font-bold min-w-[240px]">
+                  <option value="">Seleccionar institución...</option>
+                </select>
               </div>
-              <select id="select-org-auditoria-resumen" onchange="cargarResumenAuditoriaInstitucion(this.value)" class="corp-input px-3 py-1.5 rounded-xl text-xs font-bold min-w-[240px]">
-                <option value="">Seleccionar institución...</option>
-              </select>
-            </div>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
-                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Cuerpo Administrativo</span>
-                <p id="aud-kpi-admins" class="text-2xl font-black text-cyan-700 dark:text-cyan-400 mt-0.5">0</p>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                  <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Cuerpo Administrativo</span>
+                  <p id="aud-kpi-admins" class="text-2xl font-black text-cyan-700 dark:text-cyan-400 mt-0.5">0</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                  <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Mentores</span>
+                  <p id="aud-kpi-mentores" class="text-2xl font-black text-purple-700 dark:text-purple-400 mt-0.5">0</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                  <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Aprendices</span>
+                  <p id="aud-kpi-aprendices" class="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">0</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+                  <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Usuarios</span>
+                  <p id="aud-kpi-total" class="text-2xl font-black text-[#0a192f] dark:text-white mt-0.5">0</p>
+                </div>
               </div>
-              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
-                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Mentores</span>
-                <p id="aud-kpi-mentores" class="text-2xl font-black text-purple-700 dark:text-purple-400 mt-0.5">0</p>
+              <div id="aud-contenedor-distribucion-usuarios" class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
+                <div class="p-4 text-center text-slate-400 col-span-3">Selecciona una institución para explorar su auditoría jerárquica y expedientes de actividad.</div>
               </div>
-              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
-                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Aprendices</span>
-                <p id="aud-kpi-aprendices" class="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">0</p>
-              </div>
-              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
-                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Usuarios</span>
-                <p id="aud-kpi-total" class="text-2xl font-black text-[#0a192f] dark:text-white mt-0.5">0</p>
-              </div>
-            </div>
-            <div id="aud-contenedor-distribucion-usuarios" class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
-              <div class="p-4 text-center text-slate-400 col-span-3">Selecciona una institución para explorar su auditoría jerárquica y expedientes de actividad.</div>
             </div>
           </div>
 
@@ -2351,28 +2363,27 @@
 
           <!-- PANEL 3 DE EL CELADOR: CENTRO DE CIBERSEGURIDAD, FIREWALL WAF & ESCÁNER OWASP -->
           <div id="panel-celador-ciberseguridad" class="hidden space-y-6">
-            <!-- Banner Principal de Estado del Escudo -->
-            <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-700/80 p-6 text-white shadow-xl">
-              <div class="absolute -right-10 -bottom-10 w-48 h-48 bg-rose-500/10 rounded-full blur-3xl pointer-events-none"></div>
+            <!-- Banner Principal de Estado del Escudo (Blanco puro en Modo Claro, Negro Mate en Modo Oscuro) -->
+            <div class="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0B0B0E] border border-[#E2E8F0] dark:border-[#1C1C22] p-6 text-[#07101E] dark:text-white shadow-sm dark:shadow-xl">
               <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-bold mb-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ECFDF5] dark:bg-emerald-500/20 border border-[#A7F3D0] dark:border-emerald-500/30 text-[#065F46] dark:text-emerald-300 text-xs font-bold mb-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping"></span>
                     <span>FIREWALL WAF & HTTPS 24/7 ACTIVO</span>
                   </div>
-                  <h2 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                  <h2 class="text-2xl font-black tracking-tight text-[#07101E] dark:text-white flex items-center gap-2">
                     <span>Escudo Perimetral de Ciberseguridad</span>
                   </h2>
-                  <p class="text-xs text-slate-300 mt-1 max-w-xl">
+                  <p class="text-xs text-[#475569] dark:text-slate-300 mt-1 max-w-xl">
                     Protección activa en tiempo real contra bots, ataques de fuerza bruta, inyecciones SQL (SQLi), Cross-Site Scripting (XSS) y escaneo de vulnerabilidades.
                   </p>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button onclick="ejecutarEscaneoVulnerabilidadesUI()" id="btn-iniciar-escaneo" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-cyan-900/30 transition-all flex items-center gap-2">
+                  <button onclick="ejecutarEscaneoVulnerabilidadesUI()" id="btn-iniciar-escaneo" class="px-4 py-2.5 rounded-xl bg-[#EFF6FF] hover:bg-sky-100 border border-[#0284C7] text-[#0369A1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:border-[#1E2028] dark:hover:border-[#0EA5E9] dark:text-white font-bold text-xs shadow-2xs transition-all flex items-center gap-2 cursor-pointer">
                     <i data-lucide="scan" class="w-4 h-4"></i>
                     <span>🔍 Ejecutar Escáner OWASP</span>
                   </button>
-                  <button onclick="cargarPanelCiberseguridad()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold transition-all shadow-sm" title="Refrescar métricas">
+                  <button onclick="cargarPanelCiberseguridad()" class="p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#CBD5E1] text-[#07101E] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:border-[#1E2028] dark:text-slate-300 text-xs font-bold transition-all shadow-2xs cursor-pointer" title="Refrescar métricas">
                     <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                   </button>
                 </div>
@@ -6039,6 +6050,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261210_polish_v30"></script>
+  <script src="/static/app.js?v=20261211_light_v31"></script>
 </body>
 </html>

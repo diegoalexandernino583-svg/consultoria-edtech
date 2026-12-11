@@ -1371,6 +1371,9 @@ function aplicarTemaYLogos(tema) {
   if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
     renderizarTablaComparativaInstituciones({ instituciones_comparativa: window.__ultimasInstitucionesComparativa });
   }
+  if (typeof renderizarGraficasOrganizacion === 'function' && typeof analiticaOrgActual !== 'undefined' && analiticaOrgActual && document.getElementById('vista-metricas') && !document.getElementById('vista-metricas').classList.contains('hidden')) {
+    renderizarGraficasOrganizacion(analiticaOrgActual);
+  }
   if (typeof cargarNodosInstitucionales === 'function' && document.getElementById('vista-nodos') && !document.getElementById('vista-nodos').classList.contains('hidden')) {
     cargarNodosInstitucionales();
   }
@@ -2435,6 +2438,9 @@ function volverAlLoginLimpio(event) {
   }
   if (typeof renderizarTablaComparativaInstituciones === 'function' && window.__ultimasInstitucionesComparativa) {
     renderizarTablaComparativaInstituciones({ instituciones_comparativa: window.__ultimasInstitucionesComparativa });
+  }
+  if (typeof renderizarGraficasOrganizacion === 'function' && typeof analiticaOrgActual !== 'undefined' && analiticaOrgActual && document.getElementById('vista-metricas') && !document.getElementById('vista-metricas').classList.contains('hidden')) {
+    renderizarGraficasOrganizacion(analiticaOrgActual);
   }
   if (typeof cargarNodosInstitucionales === 'function' && document.getElementById('vista-nodos') && !document.getElementById('vista-nodos').classList.contains('hidden')) {
     cargarNodosInstitucionales();
@@ -8099,13 +8105,15 @@ function renderizarGraficasOrganizacion(data) {
       const paletaOscuraDona = todoCero
         ? ['#222634', '#0EA5E9', '#3B82F6', '#8B5CF6']
         : ['#0EA5E9', '#3B82F6', '#8B5CF6', '#222634'];
+      const paletaClaraDona = todoCero
+        ? ['#64748B', '#0284C7', '#1D4ED8', '#059669']
+        : ['#0284C7', '#1D4ED8', '#059669', '#64748B'];
       const totalAprGlobal = instComparativa.reduce((acc, it) => acc + (it.total_aprendices || 0), 0);
       const promAvanceGlobal = Math.round((instComparativa.reduce((acc, it) => acc + (it.porcentaje_avance || 0), 0) / Math.max(1, instComparativa.length)) * 10) / 10;
 
-      const pluginCentroGlobalOscuro = {
-        id: 'centroDonaGlobalOscura',
+      const pluginCentroGlobal = {
+        id: 'centroDonaGlobal',
         afterDraw(chart) {
-          if (!esModoOscuroGlobal) return;
           const { ctx: c, chartArea } = chart;
           if (!chartArea) return;
           const cx = (chartArea.left + chartArea.right) / 2;
@@ -8113,10 +8121,10 @@ function renderizarGraficasOrganizacion(data) {
           c.save();
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.fillStyle = '#FFFFFF';
+          c.fillStyle = esModoOscuroGlobal ? '#FFFFFF' : '#07101E';
           c.font = '800 22px "Plus Jakarta Sans", sans-serif';
           c.fillText(`${totalAprGlobal}`, cx, cy - 10);
-          c.fillStyle = '#38BDF8';
+          c.fillStyle = esModoOscuroGlobal ? '#38BDF8' : '#475569';
           c.font = '700 11px "Plus Jakarta Sans", sans-serif';
           c.fillText(`${promAvanceGlobal}% avance`, cx, cy + 12);
           c.restore();
@@ -8132,18 +8140,18 @@ function renderizarGraficasOrganizacion(data) {
             backgroundColor: instComparativa.map((_, idx) =>
               esModoOscuroGlobal
                 ? paletaOscuraDona[idx % paletaOscuraDona.length]
-                : paletaColores[idx % paletaColores.length]
+                : paletaClaraDona[idx % paletaClaraDona.length]
             ),
             borderWidth: 2,
-            borderColor: esModoOscuroGlobal ? '#0D0E12' : '#ffffff',
+            borderColor: esModoOscuroGlobal ? '#0D0E12' : '#FFFFFF',
             hoverOffset: 4
           }]
         },
-        plugins: [pluginCentroGlobalOscuro],
+        plugins: [pluginCentroGlobal],
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: esModoOscuroGlobal ? '68%' : '55%',
+          cutout: '68%',
           onClick: (evt, elements) => {
             if (elements && elements.length > 0) {
               const inst = instComparativa[elements[0].index];
@@ -8155,7 +8163,7 @@ function renderizarGraficasOrganizacion(data) {
               position: 'bottom',
               labels: {
                 boxWidth: 12,
-                color: esModoOscuroGlobal ? '#E4E4E7' : '#475569',
+                color: esModoOscuroGlobal ? '#E4E4E7' : '#07101E',
                 padding: 12,
                 font: { size: 10, weight: '600', family: 'Plus Jakarta Sans' }
               }
@@ -8189,10 +8197,9 @@ function renderizarGraficasOrganizacion(data) {
       const conAvanceDona = c1 + c2 + c3;
       const pctPartDona = totalEstDona > 0 ? Math.round((conAvanceDona / totalEstDona) * 100) : 0;
 
-      const pluginCentroDonaOscura = {
-        id: 'centroDonaOscura',
+      const pluginCentroDona = {
+        id: 'centroDonaModulos',
         afterDraw(chart) {
-          if (!esModoOscuroDona) return;
           const { ctx: c, chartArea } = chart;
           if (!chartArea) return;
           const cx = (chartArea.left + chartArea.right) / 2;
@@ -8200,10 +8207,10 @@ function renderizarGraficasOrganizacion(data) {
           c.save();
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.fillStyle = '#FFFFFF';
+          c.fillStyle = esModoOscuroDona ? '#FFFFFF' : '#07101E';
           c.font = '800 22px "Plus Jakarta Sans", sans-serif';
           c.fillText(`${totalEstDona}`, cx, cy - 10);
-          c.fillStyle = '#38BDF8';
+          c.fillStyle = esModoOscuroDona ? '#38BDF8' : '#475569';
           c.font = '700 11px "Plus Jakarta Sans", sans-serif';
           c.fillText(`${pctPartDona}% activos`, cx, cy + 12);
           c.restore();
@@ -8218,17 +8225,17 @@ function renderizarGraficasOrganizacion(data) {
             data: todosCeroMod ? [1, 0, 0, 0] : conteosMod,
             backgroundColor: esModoOscuroDona
               ? ['#222634', '#0EA5E9', '#3B82F6', '#8B5CF6']
-              : ['#cbd5e1', '#38bdf8', '#0284c7', '#059669'],
+              : ['#64748B', '#0284C7', '#1D4ED8', '#059669'],
             borderWidth: 2,
-            borderColor: esModoOscuroDona ? '#0D0E12' : '#ffffff',
+            borderColor: esModoOscuroDona ? '#0D0E12' : '#FFFFFF',
             hoverOffset: 4
           }]
         },
-        plugins: [pluginCentroDonaOscura],
+        plugins: [pluginCentroDona],
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: esModoOscuroDona ? '68%' : '55%',
+          cutout: '68%',
           onClick: (evt, elements) => {
             if (elements && elements.length > 0) {
               const idx = elements[0].index;
@@ -8251,7 +8258,7 @@ function renderizarGraficasOrganizacion(data) {
               position: 'bottom',
               labels: {
                 boxWidth: 12,
-                color: esModoOscuroDona ? '#E4E4E7' : '#475569',
+                color: esModoOscuroDona ? '#E4E4E7' : '#07101E',
                 padding: 12,
                 font: { size: 10, weight: '600', family: 'Plus Jakarta Sans' }
               }
@@ -10071,6 +10078,16 @@ async function reasignarMentorInstantaneo(aprendizId, nuevoMentorId) {
   }
 }
 
+function toggleAcordeonAuditoriaJerarquica() {
+  const cuerpo = document.getElementById('cuerpo-auditoria-jerarquica');
+  const icono = document.getElementById('icono-acordeon-auditoria-jerarquica');
+  if (!cuerpo) return;
+  const abierto = !cuerpo.classList.contains('hidden');
+  cuerpo.classList.toggle('hidden', abierto);
+  if (icono) icono.style.transform = abierto ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+window.toggleAcordeonAuditoriaJerarquica = toggleAcordeonAuditoriaJerarquica;
+
 let _abortAuditoriaInst = null;
 async function cargarResumenAuditoriaInstitucion(orgId) {
   const cont = document.getElementById('aud-contenedor-distribucion-usuarios');
@@ -10089,7 +10106,9 @@ async function cargarResumenAuditoriaInstitucion(orgId) {
     setTxt('aud-kpi-admins', r.cuerpo_administrativo || 0);
     setTxt('aud-kpi-mentores', r.mentores || 0);
     setTxt('aud-kpi-aprendices', r.aprendices || 0);
-    setTxt('aud-kpi-total', r.total_usuarios || 0);
+    const totalUsr = r.total_usuarios || 0;
+    setTxt('aud-kpi-total', totalUsr);
+    setTxt('badge-auditoria-resumen-usuarios', `${totalUsr} ${totalUsr === 1 ? 'usuario activo' : 'usuarios activos'}`);
 
     const renderLista = (titulo, items, colorBadge) => `
       <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 space-y-2 max-h-60 overflow-y-auto">
