@@ -1401,6 +1401,12 @@ function aplicarTemaYLogos(tema) {
   if (typeof renderizarCuadroHonorTop5AprendicesMentor === 'function' && window.mentorAlumnosActuales && document.getElementById('tabla-top5-aprendices-mentor-body')) {
     renderizarCuadroHonorTop5AprendicesMentor(window.mentorAlumnosActuales);
   }
+  if (typeof cargarMetricasPrivadasAprendiz === 'function' && document.getElementById('contenedor-metricas-aprendiz-privadas') && !document.getElementById('contenedor-metricas-aprendiz-privadas').classList.contains('hidden')) {
+    cargarMetricasPrivadasAprendiz();
+  }
+  if (typeof cargarQuizzesParaMentoresAdmin === 'function' && currentUser && currentUser.rol === 'Administrador' && document.getElementById('chart-admin-quizzes-mentores') && document.getElementById('vista-admin-convenio') && !document.getElementById('vista-admin-convenio').classList.contains('hidden')) {
+    cargarQuizzesParaMentoresAdmin(currentUser.organizacion_id);
+  }
 
   if (typeof refrescarIconos === 'function') refrescarIconos();
 }
@@ -6209,6 +6215,13 @@ async function cargarMetricasYGraficasMentor() {
     const ctxBar = document.getElementById('chart-mentor-rendimiento-clase');
     if (ctxBar && typeof Chart !== 'undefined') {
       if (chartMentorRendimiento) chartMentorRendimiento.destroy();
+      const esOscuroBarMentor = (
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.documentElement.classList.contains('dark') ||
+        document.body.classList.contains('tema-oscuro')
+      );
+      const tickColorMentor = esOscuroBarMentor ? '#FFFFFF' : '#334155';
+      const gridColorMentor = esOscuroBarMentor ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
       chartMentorRendimiento = new Chart(ctxBar, {
         type: 'bar',
         data: {
@@ -6235,11 +6248,16 @@ async function cargarMetricasYGraficasMentor() {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { callback: v => `${v}%` }
+              ticks: { color: tickColorMentor, callback: v => `${v}%` },
+              grid: { color: gridColorMentor }
+            },
+            x: {
+              ticks: { color: tickColorMentor, font: { size: 11, weight: '600' } },
+              grid: { display: false }
             }
           },
           plugins: {
-            legend: { position: 'top' }
+            legend: { position: 'top', labels: { color: tickColorMentor } }
           }
         }
       });
@@ -6660,6 +6678,13 @@ function renderizarGraficaBarras(cursosStats) {
   const avances = cursosStats.map(c => Math.round(c.promedio_curso || 0));
 
   const ctx = canvas.getContext('2d');
+  const esOscuroBarGen = (
+    document.documentElement.getAttribute('data-theme') === 'dark' ||
+    document.documentElement.classList.contains('dark') ||
+    document.body.classList.contains('tema-oscuro')
+  );
+  const tickColorGen = esOscuroBarGen ? '#FFFFFF' : '#334155';
+  const gridColorGen = esOscuroBarGen ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
   chartBarrasInstance = new Chart(ctx, {
     type: 'bar',
     data: {
@@ -6679,10 +6704,12 @@ function renderizarGraficaBarras(cursosStats) {
         x: {
           beginAtZero: true,
           max: 100,
-          ticks: { font: { size: 10 } }
+          ticks: { color: tickColorGen, font: { size: 10 }, callback: v => v + '%' },
+          grid: { color: gridColorGen }
         },
         y: {
-          ticks: { font: { size: 10, family: 'Plus Jakarta Sans' } }
+          ticks: { color: tickColorGen, font: { size: 10, family: 'Plus Jakarta Sans', weight: '600' } },
+          grid: { display: false }
         }
       },
       plugins: {
@@ -7627,7 +7654,15 @@ async function cargarMetricasPrivadasAprendiz() {
       }
     } catch (_) {}
 
-    // Gráfica 1: Avance por Curso
+    const esOscuroAprPriv = (
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      document.documentElement.classList.contains('dark') ||
+      document.body.classList.contains('tema-oscuro')
+    );
+    const tickColorAprPriv = esOscuroAprPriv ? '#FFFFFF' : '#334155';
+    const gridColorAprPriv = esOscuroAprPriv ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+
+    // Gráfica 1: Avance por Curso (MI AVANCE POR COLECCIÓN MICROSOFT)
     const canvasAv = document.getElementById('chartAprendizPrivAvance');
     if (canvasAv && window.Chart) {
       if (chartAprendizPrivAvanceInstance) chartAprendizPrivAvanceInstance.destroy();
@@ -7652,7 +7687,16 @@ async function cargarMetricasPrivadasAprendiz() {
           responsive: true,
           maintainAspectRatio: false,
           scales: {
-            y: { min: 0, max: 100, ticks: { callback: v => v + '%' } }
+            y: {
+              min: 0,
+              max: 100,
+              ticks: { color: tickColorAprPriv, font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: gridColorAprPriv }
+            },
+            x: {
+              ticks: { color: tickColorAprPriv, font: { size: 11, weight: '600' } },
+              grid: { display: false }
+            }
           },
           plugins: {
             legend: { display: false }
@@ -7688,7 +7732,16 @@ async function cargarMetricasPrivadasAprendiz() {
           responsive: true,
           maintainAspectRatio: false,
           scales: {
-            y: { min: 0, max: 100, ticks: { callback: v => v + '%' } }
+            y: {
+              min: 0,
+              max: 100,
+              ticks: { color: tickColorAprPriv, font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: gridColorAprPriv }
+            },
+            x: {
+              ticks: { color: tickColorAprPriv, font: { size: 11, weight: '600' } },
+              grid: { display: false }
+            }
           },
           plugins: {
             legend: { display: false }
@@ -8115,11 +8168,11 @@ async function cargarQuizzesParaMentoresAdmin(orgId) {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: esOscuro ? '#94A3B8' : '#475569', callback: v => v + '%' },
-              grid: { color: esOscuro ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }
+              ticks: { color: esOscuro ? '#FFFFFF' : '#475569', font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }
             },
             x: {
-              ticks: { color: esOscuro ? '#CBD5E1' : '#334155', font: { size: 11, weight: 'bold' } },
+              ticks: { color: esOscuro ? '#FFFFFF' : '#334155', font: { size: 11, weight: 'bold' } },
               grid: { display: false }
             }
           }
@@ -8507,6 +8560,13 @@ function renderizarGraficasOrganizacion(data) {
   const canvasBarras = document.getElementById('chartOrgColeccionesBarras');
   if (canvasBarras && window.Chart) {
     if (chartOrgColeccionesInstance) chartOrgColeccionesInstance.destroy();
+    const esModoOscuroBarras = (
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      document.documentElement.classList.contains('dark') ||
+      document.body.classList.contains('tema-oscuro')
+    );
+    const colorEjesBarras = esModoOscuroBarras ? '#FFFFFF' : '#334155';
+    const colorGridBarras = esModoOscuroBarras ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
 
     if (esGlobal && instComparativa.length > 0) {
       const labels = instComparativa.map(i => i.nombre.length > 22 ? i.nombre.substring(0, 22) + '…' : i.nombre);
@@ -8535,8 +8595,16 @@ function renderizarGraficasOrganizacion(data) {
             }
           },
           scales: {
-            y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%', font: { size: 10 } } },
-            x: { ticks: { font: { size: 10, family: 'Plus Jakarta Sans' } } }
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { color: colorEjesBarras, callback: v => v + '%', font: { size: 11, weight: '600' } },
+              grid: { color: colorGridBarras }
+            },
+            x: {
+              ticks: { color: colorEjesBarras, font: { size: 11, family: 'Plus Jakarta Sans', weight: '600' } },
+              grid: { display: false }
+            }
           },
           plugins: {
             legend: { display: false },
@@ -8575,8 +8643,16 @@ function renderizarGraficasOrganizacion(data) {
             }
           },
           scales: {
-            y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%', font: { size: 10 } } },
-            x: { ticks: { font: { size: 10, family: 'Plus Jakarta Sans' } } }
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { color: colorEjesBarras, callback: v => v + '%', font: { size: 11, weight: '600' } },
+              grid: { color: colorGridBarras }
+            },
+            x: {
+              ticks: { color: colorEjesBarras, font: { size: 11, family: 'Plus Jakarta Sans', weight: '600' } },
+              grid: { display: false }
+            }
           },
           plugins: {
             legend: { display: false }
@@ -10820,11 +10896,11 @@ async function abrirExpedienteUsuario(usuarioId) {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: esOscuro ? '#94A3B8' : '#475569', callback: v => v + '%' },
-              grid: { color: esOscuro ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }
+              ticks: { color: esOscuro ? '#FFFFFF' : '#475569', font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }
             },
             x: {
-              ticks: { color: esOscuro ? '#CBD5E1' : '#334155', font: { size: 10, weight: 'bold' } },
+              ticks: { color: esOscuro ? '#FFFFFF' : '#334155', font: { size: 11, weight: 'bold' } },
               grid: { display: false }
             }
           }
@@ -11561,7 +11637,7 @@ function actualizarPreviewsDobleAvatarConfig() {
   if (thumbL) {
     thumbL.innerHTML = lightUrl
       ? `<img src="${lightUrl}" alt="Foto Modo Claro" class="w-full h-full object-cover rounded-full">`
-      : `<i data-lucide="sun" class="w-4 h-4 text-sky-600"></i>`;
+      : `<i data-lucide="sun" class="w-4 h-4 text-[#08080A] dark:text-white"></i>`;
   }
   if (statusL) {
     statusL.innerText = lightUrl ? 'Cargada · Activa en Modo Claro' : (darkUrl ? 'Usando foto Oscuro como respaldo' : 'Opcional · Sin cargar');
@@ -11572,7 +11648,7 @@ function actualizarPreviewsDobleAvatarConfig() {
   if (thumbD) {
     thumbD.innerHTML = darkUrl
       ? `<img src="${darkUrl}" alt="Foto Modo Oscuro" class="w-full h-full object-cover rounded-full">`
-      : `<i data-lucide="moon" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>`;
+      : `<i data-lucide="moon" class="w-4 h-4 text-[#08080A] dark:text-white"></i>`;
   }
   if (statusD) {
     statusD.innerText = darkUrl ? 'Cargada · Activa en Modo Oscuro' : (lightUrl ? 'Usando foto Claro como respaldo' : 'Opcional · Sin cargar');

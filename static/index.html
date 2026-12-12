@@ -69,7 +69,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_dark_matte_v42">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_contrast_v43">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -79,25 +79,61 @@
       height: 0 !important;
     }
 
-    /* Fix definitivo de autofill del navegador en Modo Oscuro (cero fondo blanco brillante) */
+    /* Fix reforzado de campo correo y autofill del navegador en Modo Oscuro (cero fondo blanco brillante) */
+    [data-theme="dark"] input[type="email"],
+    [data-theme="dark"] input[type="password"],
+    [data-theme="dark"] #login-email,
+    [data-theme="dark"] #login-password,
+    html.dark input[type="email"],
+    html.dark input[type="password"],
+    html.dark #login-email,
+    html.dark #login-password,
+    body.tema-oscuro input[type="email"],
+    body.tema-oscuro input[type="password"],
+    body.tema-oscuro #login-email,
+    body.tema-oscuro #login-password {
+      background-color: #0D0E12 !important;
+      color: #FFFFFF !important;
+      color-scheme: dark !important;
+    }
+
     [data-theme="dark"] input:-webkit-autofill,
     [data-theme="dark"] input:-webkit-autofill:hover,
     [data-theme="dark"] input:-webkit-autofill:focus,
     [data-theme="dark"] input:-webkit-autofill:active,
+    [data-theme="dark"] input[type="email"]:-webkit-autofill,
+    [data-theme="dark"] input[type="email"]:-webkit-autofill:hover,
+    [data-theme="dark"] input[type="email"]:-webkit-autofill:focus,
+    [data-theme="dark"] #login-email:-webkit-autofill,
+    [data-theme="dark"] #login-email:-webkit-autofill:focus,
+    [data-theme="dark"] #login-password:-webkit-autofill,
+    [data-theme="dark"] #login-password:-webkit-autofill:focus,
+    [data-theme="dark"] input:-internal-autofill-selected,
     html.dark input:-webkit-autofill,
     html.dark input:-webkit-autofill:hover,
     html.dark input:-webkit-autofill:focus,
     html.dark input:-webkit-autofill:active,
+    html.dark input[type="email"]:-webkit-autofill,
+    html.dark #login-email:-webkit-autofill,
+    html.dark #login-password:-webkit-autofill,
+    html.dark input:-internal-autofill-selected,
     body.tema-oscuro input:-webkit-autofill,
     body.tema-oscuro input:-webkit-autofill:hover,
     body.tema-oscuro input:-webkit-autofill:focus,
-    body.tema-oscuro input:-webkit-autofill:active {
+    body.tema-oscuro input:-webkit-autofill:active,
+    body.tema-oscuro input[type="email"]:-webkit-autofill,
+    body.tema-oscuro #login-email:-webkit-autofill,
+    body.tema-oscuro #login-password:-webkit-autofill,
+    body.tema-oscuro input:-internal-autofill-selected {
+      background-color: #0D0E12 !important;
       -webkit-box-shadow: 0 0 0 1000px #0D0E12 inset !important;
       box-shadow: 0 0 0 1000px #0D0E12 inset !important;
       -webkit-text-fill-color: #FFFFFF !important;
+      color: #FFFFFF !important;
       caret-color: #FFFFFF !important;
       border-color: #22222A !important;
-      transition: background-color 5000s ease-in-out 0s !important;
+      color-scheme: dark !important;
+      transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s !important;
     }
   </style>
 </head>
@@ -2772,8 +2808,8 @@
                   <!-- Foto Modo Claro -->
                   <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <div id="cfg-avatar-light-thumb" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-[10px] font-bold text-slate-500 overflow-hidden shrink-0">
-                        <i data-lucide="sun" class="w-4 h-4 text-sky-600"></i>
+                      <div id="cfg-avatar-light-thumb" class="cfg-avatar-tema-thumb w-9 h-9 rounded-full bg-white dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] flex items-center justify-center text-[#08080A] dark:text-white overflow-hidden shrink-0">
+                        <i data-lucide="sun" class="w-4 h-4 text-[#08080A] dark:text-white"></i>
                       </div>
                       <div class="min-w-0">
                         <p class="text-[11px] font-bold text-[#0F172A] dark:text-[#F4F4F6] truncate">Foto de Perfil — Modo Claro</p>
@@ -2795,8 +2831,8 @@
                   <!-- Foto Modo Oscuro -->
                   <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <div id="cfg-avatar-dark-thumb" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-[10px] font-bold text-slate-500 overflow-hidden shrink-0">
-                        <i data-lucide="moon" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+                      <div id="cfg-avatar-dark-thumb" class="cfg-avatar-tema-thumb w-9 h-9 rounded-full bg-white dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] flex items-center justify-center text-[#08080A] dark:text-white overflow-hidden shrink-0">
+                        <i data-lucide="moon" class="w-4 h-4 text-[#08080A] dark:text-white"></i>
                       </div>
                       <div class="min-w-0">
                         <p class="text-[11px] font-bold text-[#0F172A] dark:text-[#F4F4F6] truncate">Foto de Perfil — Modo Oscuro</p>
@@ -5676,6 +5712,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_dark_matte_v42"></script>
+  <script src="/static/app.js?v=20261212_contrast_v43"></script>
 </body>
 </html>

@@ -4941,24 +4941,47 @@ body.tema-oscuro #btn-recuperar-confirmar:hover {
 }
 
 /* Bloqueo total de fondo blanco en autocompletado de Chrome / Edge / Móvil en Modo Oscuro */
+[data-theme="dark"] input[type="email"],
+[data-theme="dark"] #login-email,
+html.dark input[type="email"],
+html.dark #login-email,
+body.tema-oscuro input[type="email"],
+body.tema-oscuro #login-email {
+  background-color: #0D0E12 !important;
+  color: #FFFFFF !important;
+  color-scheme: dark !important;
+}
+
 [data-theme="dark"] input:-webkit-autofill,
 [data-theme="dark"] input:-webkit-autofill:hover,
 [data-theme="dark"] input:-webkit-autofill:focus,
 [data-theme="dark"] input:-webkit-autofill:active,
+[data-theme="dark"] input[type="email"]:-webkit-autofill,
+[data-theme="dark"] #login-email:-webkit-autofill,
+[data-theme="dark"] input:-internal-autofill-selected,
 html.dark input:-webkit-autofill,
 html.dark input:-webkit-autofill:hover,
 html.dark input:-webkit-autofill:focus,
 html.dark input:-webkit-autofill:active,
+html.dark input[type="email"]:-webkit-autofill,
+html.dark #login-email:-webkit-autofill,
+html.dark input:-internal-autofill-selected,
 body.tema-oscuro input:-webkit-autofill,
 body.tema-oscuro input:-webkit-autofill:hover,
 body.tema-oscuro input:-webkit-autofill:focus,
-body.tema-oscuro input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 1000px #121216 inset !important;
-  box-shadow: 0 0 0 1000px #121216 inset !important;
+body.tema-oscuro input:-webkit-autofill:active,
+body.tema-oscuro input[type="email"]:-webkit-autofill,
+body.tema-oscuro #login-email:-webkit-autofill,
+body.tema-oscuro input:-internal-autofill-selected {
+  background-color: #0D0E12 !important;
+  -webkit-box-shadow: 0 0 0 1000px #0D0E12 inset !important;
+  box-shadow: 0 0 0 1000px #0D0E12 inset !important;
   -webkit-text-fill-color: #FFFFFF !important;
+  color: #FFFFFF !important;
   caret-color: #FFFFFF !important;
   border: 1px solid #22222A !important;
-  transition: background-color 5000s ease-in-out 0s !important;
+  color-scheme: dark !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s !important;
 }
 
 /* =====================================================================
@@ -5871,4 +5894,41 @@ body.tema-oscuro #btn-quiz-finalizar:hover {
   border-color: #0EA5E9 !important;
   color: #FFFFFF !important;
   box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
+}
+
+/* 5. Íconos Sol y Luna monocromáticos en "Fotos de Perfil por Tema (Opcionales)" */
+html:not(.dark) body:not(.tema-oscuro) #cfg-avatar-light-thumb,
+html:not(.dark) body:not(.tema-oscuro) #cfg-avatar-dark-thumb {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #08080A !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #cfg-avatar-light-thumb svg,
+html:not(.dark) body:not(.tema-oscuro) #cfg-avatar-dark-thumb svg {
+  color: #08080A !important;
+  stroke: #08080A !important;
+}
+
+[data-theme="dark"] #cfg-avatar-light-thumb,
+[data-theme="dark"] #cfg-avatar-dark-thumb,
+html.dark #cfg-avatar-light-thumb,
+html.dark #cfg-avatar-dark-thumb,
+body.tema-oscuro #cfg-avatar-light-thumb,
+body.tema-oscuro #cfg-avatar-dark-thumb {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border: 1px solid #27272A !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #cfg-avatar-light-thumb svg,
+[data-theme="dark"] #cfg-avatar-dark-thumb svg,
+html.dark #cfg-avatar-light-thumb svg,
+html.dark #cfg-avatar-dark-thumb svg,
+body.tema-oscuro #cfg-avatar-light-thumb svg,
+body.tema-oscuro #cfg-avatar-dark-thumb svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
 }
