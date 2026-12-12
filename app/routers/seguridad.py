@@ -117,9 +117,10 @@ def api_actualizar_usuario_remoto(req: ActualizarUsuarioRemotoReq):
                 commit=True
             )
     else:
+        pwd_insert = pwd_u or bcrypt.hashpw(b"123456", bcrypt.gensalt()).decode("utf-8")
         db.execute_query(
             "INSERT INTO usuarios (organizacion_id, mentor_id, nombre, correo, rol, password_hash, foto_perfil, avatar_light_url, avatar_dark_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (org_u, mentor_u, nom_u, correo_u, rol_u, pwd_u or "$2b$12$PWS97lBYHhK6hQ0ZsGIcy.ofr8kgkQ3zuVYB1ct0hk0yS4op.Cicu", foto_u, av_light_u, av_dark_u),
+            (org_u, mentor_u, nom_u, correo_u, rol_u, pwd_insert, foto_u, av_light_u, av_dark_u),
             commit=True
         )
     try:

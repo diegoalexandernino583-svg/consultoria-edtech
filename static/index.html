@@ -69,7 +69,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_dark_persist_v41">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_dark_matte_v42">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -77,6 +77,27 @@
       display: none !important;
       width: 0 !important;
       height: 0 !important;
+    }
+
+    /* Fix definitivo de autofill del navegador en Modo Oscuro (cero fondo blanco brillante) */
+    [data-theme="dark"] input:-webkit-autofill,
+    [data-theme="dark"] input:-webkit-autofill:hover,
+    [data-theme="dark"] input:-webkit-autofill:focus,
+    [data-theme="dark"] input:-webkit-autofill:active,
+    html.dark input:-webkit-autofill,
+    html.dark input:-webkit-autofill:hover,
+    html.dark input:-webkit-autofill:focus,
+    html.dark input:-webkit-autofill:active,
+    body.tema-oscuro input:-webkit-autofill,
+    body.tema-oscuro input:-webkit-autofill:hover,
+    body.tema-oscuro input:-webkit-autofill:focus,
+    body.tema-oscuro input:-webkit-autofill:active {
+      -webkit-box-shadow: 0 0 0 1000px #0D0E12 inset !important;
+      box-shadow: 0 0 0 1000px #0D0E12 inset !important;
+      -webkit-text-fill-color: #FFFFFF !important;
+      caret-color: #FFFFFF !important;
+      border-color: #22222A !important;
+      transition: background-color 5000s ease-in-out 0s !important;
     }
   </style>
 </head>
@@ -5655,6 +5676,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_dark_persist_v41"></script>
+  <script src="/static/app.js?v=20261212_dark_matte_v42"></script>
 </body>
 </html>

@@ -151,6 +151,12 @@ def _limpiar_fallos_usuario(correo_limpio: str, client_ip: Optional[str] = None)
                 _bloqueos_login_usuario_ip.pop(k, None)
 
 
+LEGACY_DEFAULT_HASHES = {
+    "$2b$12$Nh5npfN6/cCS8MBclXRVNueVPr.MzcVGn4hq58M4ZfDNzndP3MzOu",
+    "$2b$12$PWS97lBYHhK6hQ0ZsGIcy.ofr8kgkQ3zuVYB1ct0hk0yS4op.Cicu",
+}
+
+
 def _verificar_password_usuario(pwd_ingresada: str, hash_guardado: Optional[str]) -> bool:
     pwd = (pwd_ingresada or "").strip()
     h = (hash_guardado or "").strip()
@@ -166,8 +172,8 @@ def _verificar_password_usuario(pwd_ingresada: str, hash_guardado: Optional[str]
                 return True
         except Exception:
             pass
-        # Si aún conserva el hash inicial por defecto, aceptar claves maestras de respaldo
-        if h == "$2b$12$Nh5npfN6/cCS8MBclXRVNueVPr.MzcVGn4hq58M4ZfDNzndP3MzOu" and pwd in ("123456", "master123", "Salsa.03", "admin123"):
+        # Si aún conserva un hash inicial legado de importación/seed, aceptar la clave inicial estándar '123456'
+        if h in LEGACY_DEFAULT_HASHES and pwd in ("123456", "master123", "Salsa.03", "admin123"):
             return True
         return False
     if h:
@@ -492,14 +498,24 @@ async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, req
             detail=f"Correo no registrado o credenciales inválidas. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
         )
 
-    # 2. Validar contraseña
+    # 2. Validar contraseña (y migrar automáticamente hashes legados a bcrypt estándar verificado)
+    pwd_limpia = str(pwd_raw or "").strip()
     hash_bd = (user.get("password_hash") if user else None) or "$2b$12$Nh5npfN6/cCS8MBclXRVNueVPr.MzcVGn4hq58M4ZfDNzndP3MzOu"
-    if not pwd_raw or not _verificar_password_usuario(str(pwd_raw), hash_bd):
+    if not pwd_limpia or not _verificar_password_usuario(pwd_limpia, hash_bd):
         intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Contraseña incorrecta en inicio de sesión")
         raise HTTPException(
             status_code=401,
             detail=f"Contraseña incorrecta para '{correo_limpio}'. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
         )
+
+    if user and user.get("id") and (user.get("password_hash") or "").strip() == "$2b$12$PWS97lBYHhK6hQ0ZsGIcy.ofr8kgkQ3zuVYB1ct0hk0yS4op.Cicu":
+        try:
+            hash_migrado = bcrypt.hashpw(pwd_limpia.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+            db.execute_query("UPDATE usuarios SET password_hash = ? WHERE id = ?", (hash_migrado, user["id"]), commit=True)
+            user["password_hash"] = hash_migrado
+            replicador_azure.marcar("usuarios")
+        except Exception:
+            pass
 
     # 3. Respaldo de emergencia opcional SOLO para Superadministrador si Gmail SMTP cae
     if _verificar_emergency_bypass(es_superadmin, bypass_key):
@@ -900,10 +916,14 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     master_rec_ok = _verificar_master_2fa_bypass(es_superadmin_rec, es_bodega_rec, codigo_ingresado)
     if not master_rec_ok:
         _verificar_bloqueo_usuario(correo_limpio, client_ip)
-        if not esta_correo_registrado_en_programa(correo_limpio):
+        if not esta_correo_registrado_en_programa(correo_limpio) and not esta_correo_registrado_en_programa(correo_canonico_rec):
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
             raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
-        if not validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True):
+        codigo_valido = (
+            validar_codigo_2fa_persistente(correo_canonico_rec, codigo_ingresado, consumir=True)
+            or (correo_limpio != correo_canonico_rec and validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True))
+        )
+        if not codigo_valido:
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
             raise HTTPException(status_code=400, detail=f"Código de recuperación incorrecto o expirado. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
     else:
@@ -934,29 +954,40 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
             f"IP={client_ip} | Restablecimiento autorizado mediante MASTER_2FA_BYPASS_CODE"
         )
     
-    if len(datos.nueva_password.strip()) < 6:
+    nueva_pwd_limpia = (datos.nueva_password or "").strip()
+    if len(nueva_pwd_limpia) < 6:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 6 caracteres.")
     
-    nueva_hash = bcrypt.hashpw(datos.nueva_password.strip().encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-    db.execute_query("UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, correo_limpio), commit=True)
+    nueva_hash = bcrypt.hashpw(nueva_pwd_limpia.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    db.execute_query(
+        "UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) IN (?, ?)",
+        (nueva_hash, correo_limpio, correo_canonico_rec),
+        commit=True
+    )
+    _cache_auth_bcrypt.clear()
 
     # Si es una cuenta maestra con alias equivalentes, mantener sincronizados sus alias
     aliases_super = {"alexander.niño.583@hgmail.com", "alexander.nino.583@hgmail.com", "alexander.niño.583@gmail.com", "alexander.nino.583@gmail.com"}
     aliases_bodega = {"diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"}
-    if correo_limpio in aliases_super:
+    if correo_limpio in aliases_super or correo_canonico_rec in aliases_super:
         for al in aliases_super:
             db.execute_query("UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
             _limpiar_fallos_usuario(al)
-    elif correo_limpio in aliases_bodega:
+    elif correo_limpio in aliases_bodega or correo_canonico_rec in aliases_bodega:
         for al in aliases_bodega:
             db.execute_query("UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
             _limpiar_fallos_usuario(al)
 
     # Limpiar cualquier bloqueo temporal por intentos fallidos para este usuario
     _limpiar_fallos_usuario(correo_limpio)
+    _limpiar_fallos_usuario(correo_canonico_rec)
 
     # Sincronizar de inmediato con Render Cloud y Azure SQL
-    u_updated = db.execute_query("SELECT id FROM usuarios WHERE LOWER(TRIM(correo)) = ?", (correo_limpio,), fetchone=True)
+    u_updated = db.execute_query(
+        "SELECT id FROM usuarios WHERE LOWER(TRIM(correo)) IN (?, ?) ORDER BY id ASC LIMIT 1",
+        (correo_limpio, correo_canonico_rec),
+        fetchone=True
+    )
     if u_updated:
         _empujar_cambio_usuario_remoto(u_updated["id"])
     try:

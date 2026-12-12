@@ -1241,7 +1241,7 @@ function inicializarIdiomaApp() {
 const LOGO_CONSULTORIA_DARK = '/static/logo-consultoria.png';
 const LOGO_CONSULTORIA_LIGHT = '/static/logo-consultoria-light.png';
 
-const SVG_ICONO_SOL_MINIMAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+const SVG_ICONO_SOL_MINIMAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
 const SVG_ICONO_LUNA_MINIMAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform duration-200"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
 
 function obtenerTemaInicialSincronizado() {
@@ -7254,12 +7254,15 @@ function verificarDuplicadoColeccionEnvio() {
   const orgNombre = selectOrg.options[selectOrg.selectedIndex]?.text || 'esta institución';
   const colSeleccionada = (catalogoColeccionesActuales || []).find(c => Number(c.id) === Number(colId));
   const tituloNorm = String(colSeleccionada?.titulo || '').trim().toLowerCase();
+  const enlaceNorm = String(colSeleccionada?.enlace_url || '').trim().toLowerCase();
 
-  // Función auxiliar para coincidencia por ID o por título (incluso si se limpió del catálogo global y se recreó)
+  // Función auxiliar para coincidencia por ID, título o enlace_url (Catálogo + Buzón unificados en Azure SQL)
   const coincideColeccion = (a) => {
     if (Number(a.material_id) === Number(colId)) return true;
     const aTit = String(a.material_titulo || '').trim().toLowerCase();
-    return Boolean(tituloNorm && aTit && aTit === tituloNorm);
+    if (tituloNorm && aTit && aTit === tituloNorm) return true;
+    const aUrl = String(a.enlace_url || '').trim().toLowerCase();
+    return Boolean(enlaceNorm && aUrl && aUrl === enlaceNorm);
   };
 
   // Verificar si ya fue asignada según el nivel y destinatario y obtener el registro con la fecha exacta
@@ -7317,14 +7320,14 @@ function verificarDuplicadoColeccionEnvio() {
   const etiquetaPrevia = registroPrevio?.etiqueta_destino ? ` · Etiqueta: <strong>${escapeHtml(registroPrevio.etiqueta_destino)}</strong>` : '';
 
   if (yaEnviada) {
-    alertaBox.className = 'alerta-caja-error p-3.5 rounded-xl border text-xs flex items-start gap-2 shadow-sm animate-pulse';
+    alertaBox.className = 'alerta-caja-error alerta-duplicado-coleccion-bloqueo p-3.5 rounded-xl border text-xs flex items-start gap-2.5 shadow-sm';
     alertaBox.innerHTML = `
-      <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-500 shrink-0 mt-0.5"></i>
+      <i data-lucide="alert-triangle" class="alerta-dup-icono w-4 h-4 text-rose-500 dark:text-amber-400 shrink-0 mt-0.5"></i>
       <div>
         <strong class="font-extrabold block">⚠️ ¡Envío bloqueado por duplicado! Esta colección ya fue enviada</strong>
         <p class="text-[11px] mt-0.5 opacity-90">${motivoDuplicado}</p>
-        <p class="text-[11px] mt-1 font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/70 px-2 py-1 rounded-lg inline-block">
-          📅 Fecha exacta de envío previo: <strong>${escapeHtml(fechaExactaPrevio)}</strong>${etiquetaPrevia}
+        <p class="alerta-dup-fecha text-[11px] mt-1.5 font-mono font-bold text-rose-700 dark:text-amber-300 bg-rose-100/80 dark:bg-[#1C160B] dark:border dark:border-[#6B4E16] px-2.5 py-1 rounded-lg inline-block">
+          📅 Fecha y hora exacta de envío previo: <strong>${escapeHtml(fechaExactaPrevio)}</strong>${etiquetaPrevia}
         </p>
       </div>
     `;

@@ -5439,29 +5439,26 @@ body.tema-oscuro #btn-header-cerrar-sesion:hover {
   box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
 }
 
-/* 2. Botones Blancos en Modo Oscuro: Control de Avance/Pruebas (sin borde naranja), Descargar Excel y Acciones Principales */
+/* 2. Botones Negro Mate en Modo Oscuro: Control de Avance/Pruebas y Descargar Métricas Excel */
 [data-theme="dark"] #btn-metricas-modo-pruebas,
 [data-theme="dark"] #btn-drilldown-ajustar-avance,
 [data-theme="dark"] #btn-descargar-excel-metricas,
 [data-theme="dark"] .btn-excel-descarga,
-[data-theme="dark"] .btn-corp-primario,
 html.dark #btn-metricas-modo-pruebas,
 html.dark #btn-drilldown-ajustar-avance,
 html.dark #btn-descargar-excel-metricas,
 html.dark .btn-excel-descarga,
-html.dark .btn-corp-primario,
 body.tema-oscuro #btn-metricas-modo-pruebas,
 body.tema-oscuro #btn-drilldown-ajustar-avance,
 body.tema-oscuro #btn-descargar-excel-metricas,
-body.tema-oscuro .btn-excel-descarga,
-body.tema-oscuro .btn-corp-primario {
-  background: #FFFFFF !important;
-  background-color: #FFFFFF !important;
+body.tema-oscuro .btn-excel-descarga {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
   background-image: none !important;
-  color: #08080A !important;
-  border: 1px solid #E2E8F0 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #1E2028 !important;
   font-weight: 700 !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32) !important;
+  box-shadow: none !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
 }
 
@@ -5469,60 +5466,225 @@ body.tema-oscuro .btn-corp-primario {
 [data-theme="dark"] #btn-drilldown-ajustar-avance svg,
 [data-theme="dark"] #btn-descargar-excel-metricas svg,
 [data-theme="dark"] .btn-excel-descarga svg,
-[data-theme="dark"] .btn-corp-primario svg,
 html.dark #btn-metricas-modo-pruebas svg,
 html.dark #btn-drilldown-ajustar-avance svg,
 html.dark #btn-descargar-excel-metricas svg,
 html.dark .btn-excel-descarga svg,
-html.dark .btn-corp-primario svg,
 body.tema-oscuro #btn-metricas-modo-pruebas svg,
 body.tema-oscuro #btn-drilldown-ajustar-avance svg,
 body.tema-oscuro #btn-descargar-excel-metricas svg,
-body.tema-oscuro .btn-excel-descarga svg,
-body.tema-oscuro .btn-corp-primario svg {
-  color: #08080A !important;
-  stroke: #08080A !important;
+body.tema-oscuro .btn-excel-descarga svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
 }
 
 [data-theme="dark"] #btn-metricas-modo-pruebas:hover,
 [data-theme="dark"] #btn-drilldown-ajustar-avance:hover,
 [data-theme="dark"] #btn-descargar-excel-metricas:hover,
 [data-theme="dark"] .btn-excel-descarga:hover,
-[data-theme="dark"] .btn-corp-primario:hover,
 html.dark #btn-metricas-modo-pruebas:hover,
 html.dark #btn-drilldown-ajustar-avance:hover,
 html.dark #btn-descargar-excel-metricas:hover,
 html.dark .btn-excel-descarga:hover,
-html.dark .btn-corp-primario:hover,
 body.tema-oscuro #btn-metricas-modo-pruebas:hover,
 body.tema-oscuro #btn-drilldown-ajustar-avance:hover,
 body.tema-oscuro #btn-descargar-excel-metricas:hover,
-body.tema-oscuro .btn-excel-descarga:hover,
+body.tema-oscuro .btn-excel-descarga:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  color: #FFFFFF !important;
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
+}
+
+/* Botones primarios sobrios en Modo Oscuro */
+[data-theme="dark"] .btn-corp-primario,
+html.dark .btn-corp-primario,
+body.tema-oscuro .btn-corp-primario {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  border: 1px solid #1E2028 !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .btn-corp-primario svg,
+html.dark .btn-corp-primario svg,
+body.tema-oscuro .btn-corp-primario svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+[data-theme="dark"] .btn-corp-primario:hover,
+html.dark .btn-corp-primario:hover,
 body.tema-oscuro .btn-corp-primario:hover {
   background: #061A33 !important;
   background-color: #061A33 !important;
   color: #FFFFFF !important;
   border-color: #0EA5E9 !important;
-  box-shadow: 0 0 16px rgba(14, 165, 233, 0.28) !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
 }
 
-[data-theme="dark"] #btn-metricas-modo-pruebas:hover svg,
-[data-theme="dark"] #btn-drilldown-ajustar-avance:hover svg,
-[data-theme="dark"] #btn-descargar-excel-metricas:hover svg,
-[data-theme="dark"] .btn-excel-descarga:hover svg,
-[data-theme="dark"] .btn-corp-primario:hover svg,
-html.dark #btn-metricas-modo-pruebas:hover svg,
-html.dark #btn-drilldown-ajustar-avance:hover svg,
-html.dark #btn-descargar-excel-metricas:hover svg,
-html.dark .btn-excel-descarga:hover svg,
-html.dark .btn-corp-primario:hover svg,
-body.tema-oscuro #btn-metricas-modo-pruebas:hover svg,
-body.tema-oscuro #btn-drilldown-ajustar-avance:hover svg,
-body.tema-oscuro #btn-descargar-excel-metricas:hover svg,
-body.tema-oscuro .btn-excel-descarga:hover svg,
-body.tema-oscuro .btn-corp-primario:hover svg {
+/* 2b. Contenedores e Insignias de Administrador Institucional en Modo Oscuro (Negro Mate sin tinte azulado) */
+[data-theme="dark"] #barra-selector-metricas-org,
+[data-theme="dark"] #contenedor-badge-analitica-org,
+[data-theme="dark"] #hero-bienvenida-admin-convenio,
+html.dark #barra-selector-metricas-org,
+html.dark #contenedor-badge-analitica-org,
+html.dark #hero-bienvenida-admin-convenio,
+body.tema-oscuro #barra-selector-metricas-org,
+body.tema-oscuro #contenedor-badge-analitica-org,
+body.tema-oscuro #hero-bienvenida-admin-convenio {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border-color: #1E2028 !important;
+}
+
+[data-theme="dark"] #contenedor-badge-analitica-org,
+html.dark #contenedor-badge-analitica-org,
+body.tema-oscuro #contenedor-badge-analitica-org {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid #1E2028 !important;
+}
+
+/* 2c. Modal "Enviar Colección a Institución" en Modo Oscuro — Negro Mate sobrio (cero azul rey ni rojo chillón) */
+[data-theme="dark"] #modal-enviar-coleccion-org > div,
+html.dark #modal-enviar-coleccion-org > div,
+body.tema-oscuro #modal-enviar-coleccion-org > div {
+  background: #08080A !important;
+  background-color: #08080A !important;
+  border: 1px solid #1E2028 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88) !important;
+}
+
+[data-theme="dark"] #modal-enviar-coleccion-org select,
+[data-theme="dark"] #modal-enviar-coleccion-org textarea,
+[data-theme="dark"] #modal-enviar-coleccion-org input,
+[data-theme="dark"] #preview-coleccion-envio,
+[data-theme="dark"] #modal-enviar-coleccion-org .opcion-destino-card,
+html.dark #modal-enviar-coleccion-org select,
+html.dark #modal-enviar-coleccion-org textarea,
+html.dark #modal-enviar-coleccion-org input,
+html.dark #preview-coleccion-envio,
+html.dark #modal-enviar-coleccion-org .opcion-destino-card,
+body.tema-oscuro #modal-enviar-coleccion-org select,
+body.tema-oscuro #modal-enviar-coleccion-org textarea,
+body.tema-oscuro #modal-enviar-coleccion-org input,
+body.tema-oscuro #preview-coleccion-envio,
+body.tema-oscuro #modal-enviar-coleccion-org .opcion-destino-card {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border-color: #1E2028 !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] #modal-enviar-coleccion-org .opcion-destino-card:has(input:checked),
+[data-theme="dark"] #modal-enviar-coleccion-org .opcion-destino-card:hover,
+html.dark #modal-enviar-coleccion-org .opcion-destino-card:has(input:checked),
+html.dark #modal-enviar-coleccion-org .opcion-destino-card:hover,
+body.tema-oscuro #modal-enviar-coleccion-org .opcion-destino-card:has(input:checked),
+body.tema-oscuro #modal-enviar-coleccion-org .opcion-destino-card:hover {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+}
+
+[data-theme="dark"] #preview-col-titulo,
+html.dark #preview-col-titulo,
+body.tema-oscuro #preview-col-titulo {
   color: #FFFFFF !important;
-  stroke: #FFFFFF !important;
+}
+
+[data-theme="dark"] #preview-col-tipo,
+[data-theme="dark"] #preview-col-url,
+html.dark #preview-col-tipo,
+html.dark #preview-col-url,
+body.tema-oscuro #preview-col-tipo,
+body.tema-oscuro #preview-col-url {
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] #preview-col-modulos,
+html.dark #preview-col-modulos,
+body.tema-oscuro #preview-col-modulos {
+  background: #1A1625 !important;
+  color: #C4B5FD !important;
+  border: 1px solid #3B2866 !important;
+}
+
+[data-theme="dark"] #alerta-duplicado-coleccion.alerta-caja-error,
+html.dark #alerta-duplicado-coleccion.alerta-caja-error,
+body.tema-oscuro #alerta-duplicado-coleccion.alerta-caja-error {
+  background: #14110B !important;
+  background-color: #14110B !important;
+  border: 1px solid #6B4E16 !important;
+  color: #F4F4F6 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-icono,
+html.dark #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-icono,
+body.tema-oscuro #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-icono {
+  color: #FBBF24 !important;
+  stroke: #FBBF24 !important;
+}
+
+[data-theme="dark"] #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-fecha,
+html.dark #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-fecha,
+body.tema-oscuro #alerta-duplicado-coleccion.alerta-caja-error .alerta-dup-fecha {
+  background: #1D170C !important;
+  border: 1px solid #6B4E16 !important;
+  color: #FCD34D !important;
+}
+
+[data-theme="dark"] #alerta-duplicado-coleccion.alerta-caja-exito,
+html.dark #alerta-duplicado-coleccion.alerta-caja-exito,
+body.tema-oscuro #alerta-duplicado-coleccion.alerta-caja-exito {
+  background: #0B1210 !important;
+  background-color: #0B1210 !important;
+  border: 1px solid #1E3A2F !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] #modal-enviar-coleccion-org button[type="button"],
+html.dark #modal-enviar-coleccion-org button[type="button"],
+body.tema-oscuro #modal-enviar-coleccion-org button[type="button"] {
+  background: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] #modal-enviar-coleccion-org button[type="button"]:hover,
+html.dark #modal-enviar-coleccion-org button[type="button"]:hover,
+body.tema-oscuro #modal-enviar-coleccion-org button[type="button"]:hover {
+  background: #14161D !important;
+  border-color: #2E3240 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #btn-confirmar-enviar-coleccion,
+html.dark #btn-confirmar-enviar-coleccion,
+body.tema-oscuro #btn-confirmar-enviar-coleccion {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #btn-confirmar-enviar-coleccion:hover:not(:disabled),
+html.dark #btn-confirmar-enviar-coleccion:hover:not(:disabled),
+body.tema-oscuro #btn-confirmar-enviar-coleccion:hover:not(:disabled) {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #38BDF8 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
 }
 
 /* 3. Cuadro de Honor (Top 5 / Top 10) en Modo Oscuro — Badges sobrios sin píldoras blancas/pastel */

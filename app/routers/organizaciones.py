@@ -222,22 +222,177 @@ def obtener_colecciones_estado_organizacion(org_id: int):
     }
 
 
+def _buscar_envio_previo_unificado(
+    organizacion_id: int,
+    material_id: Optional[int],
+    titulo_mat: str = "",
+    enlace_url: str = "",
+    tipo_dest: str = "Institución",
+    id_dest: Optional[int] = None,
+) -> Optional[str]:
+    """
+    Consulta unificada en Azure SQL/SQLite sobre asignacion_material, historial_envios_colecciones
+    y envios_colecciones (coincidiendo por material_id, título o enlace_url) y retorna la fecha/hora
+    exacta del envío previo si ya existió.
+    """
+    mid = int(material_id or 0)
+    tit = (titulo_mat or "").strip().lower()
+    url = (enlace_url or "").strip().lower()
+
+    if tipo_dest == "Institución":
+        row_a = db.execute_query(
+            """SELECT a.id, a.fecha_asignacion as fecha
+               FROM asignacion_material a
+               LEFT JOIN material_capacitacion m ON m.id = a.material_id
+               WHERE a.organizacion_id = ?
+                 AND (
+                     (? > 0 AND a.material_id = ?)
+                     OR (? != '' AND LOWER(TRIM(COALESCE(m.titulo, ''))) = ?)
+                     OR (? != '' AND LOWER(TRIM(COALESCE(m.enlace_url, ''))) = ?)
+                 )
+                 AND (a.destinatario_tipo = 'Institución' OR a.destinatario_tipo IS NULL)
+               ORDER BY a.id ASC LIMIT 1""",
+            (organizacion_id, mid, mid, tit, tit, url, url),
+            fetchone=True,
+        )
+        if row_a:
+            return row_a.get("fecha") or "Fecha registrada previamente"
+
+        for tabla_hist in ("envios_colecciones", "historial_envios_colecciones"):
+            try:
+                row_h = db.execute_query(
+                    f"""SELECT id, fecha_envio as fecha
+                        FROM {tabla_hist}
+                        WHERE organizacion_id = ?
+                          AND (
+                              (? > 0 AND material_id = ?)
+                              OR (? != '' AND LOWER(TRIM(COALESCE(titulo_coleccion, ''))) = ?)
+                              OR (? != '' AND LOWER(TRIM(COALESCE(enlace_url, ''))) = ?)
+                          )
+                          AND (destinatario_tipo = 'Institución' OR destinatario_tipo IS NULL)
+                        ORDER BY id ASC LIMIT 1""",
+                    (organizacion_id, mid, mid, tit, tit, url, url),
+                    fetchone=True,
+                )
+                if row_h:
+                    return row_h.get("fecha") or "Fecha registrada previamente"
+            except Exception:
+                pass
+        return None
+
+    if id_dest:
+        row_a = db.execute_query(
+            """SELECT id, fecha_asignacion as fecha
+               FROM asignacion_material
+               WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND destinatario_id = ?
+               ORDER BY id ASC LIMIT 1""",
+            (mid, organizacion_id, tipo_dest, id_dest),
+            fetchone=True,
+        )
+        if row_a:
+            return row_a.get("fecha") or "Fecha registrada previamente"
+        for tabla_hist in ("envios_colecciones", "historial_envios_colecciones"):
+            try:
+                row_h = db.execute_query(
+                    f"""SELECT id, fecha_envio as fecha
+                        FROM {tabla_hist}
+                        WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND destinatario_id = ?
+                        ORDER BY id ASC LIMIT 1""",
+                    (mid, organizacion_id, tipo_dest, id_dest),
+                    fetchone=True,
+                )
+                if row_h:
+                    return row_h.get("fecha") or "Fecha registrada previamente"
+            except Exception:
+                pass
+        return None
+
+    row_a = db.execute_query(
+        """SELECT id, fecha_asignacion as fecha
+           FROM asignacion_material
+           WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND (destinatario_id IS NULL OR destinatario_id = 0)
+           ORDER BY id ASC LIMIT 1""",
+        (mid, organizacion_id, tipo_dest),
+        fetchone=True,
+    )
+    if row_a:
+        return row_a.get("fecha") or "Fecha registrada previamente"
+    for tabla_hist in ("envios_colecciones", "historial_envios_colecciones"):
+        try:
+            row_h = db.execute_query(
+                f"""SELECT id, fecha_envio as fecha
+                    FROM {tabla_hist}
+                    WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND (destinatario_id IS NULL OR destinatario_id = 0)
+                    ORDER BY id ASC LIMIT 1""",
+                (mid, organizacion_id, tipo_dest),
+                fetchone=True,
+            )
+            if row_h:
+                return row_h.get("fecha") or "Fecha registrada previamente"
+        except Exception:
+            pass
+    return None
+
+
 @router.post("/api/organizaciones/{org_id}/asignar-coleccion/{material_id}")
 def asignar_coleccion_rapida(org_id: int, material_id: int):
-    """Asigna rápidamente una colección disponible a una institución a un solo clic"""
-    ya_existe = db.execute_query("SELECT id FROM asignacion_material WHERE material_id = ? AND organizacion_id = ?", (material_id, org_id), fetchone=True)
-    if ya_existe:
-        return {"status": "info", "mensaje": "Esta colección ya se encuentra asignada a esta institución."}
-    
-    db.execute_query("""
-        INSERT INTO asignacion_material (material_id, organizacion_id, fecha_asignacion)
-        VALUES (?, ?, DATETIME('now', 'localtime'))
-    """, (material_id, org_id), commit=True)
-
-    org = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id,), fetchone=True)
-    mat = db.execute_query("SELECT titulo FROM material_capacitacion WHERE id = ?", (material_id,), fetchone=True)
+    """Asigna rápidamente una colección a una institución validando duplicados en historial unificado y sincronizando en Azure SQL"""
+    org = db.execute_query("SELECT id, nombre FROM organizaciones WHERE id = ?", (org_id,), fetchone=True)
+    mat = db.execute_query("SELECT id, titulo, enlace_url, tipo_material, total_modulos FROM material_capacitacion WHERE id = ?", (material_id,), fetchone=True)
     org_nom = org["nombre"] if org else f"Org #{org_id}"
     mat_nom = mat["titulo"] if mat else f"Material #{material_id}"
+
+    fecha_previa = _buscar_envio_previo_unificado(
+        org_id,
+        material_id,
+        titulo_mat=mat.get("titulo") if mat else "",
+        enlace_url=mat.get("enlace_url") if mat else "",
+        tipo_dest="Institución",
+        id_dest=None,
+    )
+    if fecha_previa:
+        raise HTTPException(
+            status_code=400,
+            detail=f"⚠️ ¡Envío Bloqueado por Duplicado! La colección '{mat_nom}' ya fue enviada previamente a '{org_nom}' el {fecha_previa}."
+        )
+
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.execute_query("""
+        INSERT INTO asignacion_material (material_id, organizacion_id, destinatario_tipo, etiqueta_destino, fecha_asignacion)
+        VALUES (?, ?, 'Institución', 'Para Todos', ?)
+    """, (material_id, org_id, ahora_str), commit=True)
+
+    for tabla_hist in ("historial_envios_colecciones", "envios_colecciones"):
+        try:
+            db.execute_query(
+                f"""INSERT INTO {tabla_hist} (
+                       material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
+                       organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
+                       etiqueta_destino, mensaje_superadmin, remitente_rol, fecha_envio
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Institución', 0, 'Para Todos', NULL, 'Super Administrador', ?)""",
+                (
+                    material_id,
+                    mat_nom,
+                    (mat.get("enlace_url") if mat else None),
+                    (mat.get("tipo_material") if mat else "Colección Microsoft") or "Colección Microsoft",
+                    (mat.get("total_modulos") if mat else 3) or 3,
+                    org_id,
+                    org_nom,
+                    ahora_str,
+                ),
+                commit=True,
+            )
+        except Exception:
+            pass
+
+    try:
+        replicador_azure.sincronizar_inmediato([
+            "asignacion_material",
+            "historial_envios_colecciones",
+            "envios_colecciones",
+        ])
+    except Exception:
+        pass
 
     registrar_movimiento("Admin", "Materiales", "Asignar_Coleccion", "EXITO", f"Colección '{mat_nom}' asignada a {org_nom}")
     return {"status": "success", "mensaje": f"Colección '{mat_nom}' asignada exitosamente a '{org_nom}'."}
@@ -1067,77 +1222,15 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
     titulo_mat = (mat.get("titulo") or "").strip()
 
     def _buscar_envio_previo(tipo_dest: str, id_dest: Optional[int] = None):
-        """Busca si la colección ya fue enviada antes a esta institución (en asignacion_material o historial_envios_colecciones) y devuelve la fecha exacta"""
-        if tipo_dest == "Institución":
-            row_a = db.execute_query(
-                """SELECT a.id, a.fecha_asignacion as fecha
-                   FROM asignacion_material a
-                   LEFT JOIN material_capacitacion m ON m.id = a.material_id
-                   WHERE a.organizacion_id = ?
-                     AND (a.material_id = ? OR LOWER(TRIM(COALESCE(m.titulo, ''))) = LOWER(TRIM(?)))
-                     AND (a.destinatario_tipo = 'Institución' OR a.destinatario_tipo IS NULL)
-                   ORDER BY a.id ASC LIMIT 1""",
-                (datos.organizacion_id, datos.material_id, titulo_mat),
-                fetchone=True
-            )
-            if row_a:
-                return row_a.get("fecha") or "Fecha registrada previamente"
-            row_h = db.execute_query(
-                """SELECT id, fecha_envio as fecha
-                   FROM historial_envios_colecciones
-                   WHERE organizacion_id = ?
-                     AND (material_id = ? OR LOWER(TRIM(COALESCE(titulo_coleccion, ''))) = LOWER(TRIM(?)))
-                     AND (destinatario_tipo = 'Institución' OR destinatario_tipo IS NULL)
-                   ORDER BY id ASC LIMIT 1""",
-                (datos.organizacion_id, datos.material_id, titulo_mat),
-                fetchone=True
-            )
-            if row_h:
-                return row_h.get("fecha") or "Fecha registrada previamente"
-        else:
-            if id_dest:
-                row_a = db.execute_query(
-                    """SELECT id, fecha_asignacion as fecha
-                       FROM asignacion_material
-                       WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND destinatario_id = ?
-                       ORDER BY id ASC LIMIT 1""",
-                    (datos.material_id, datos.organizacion_id, tipo_dest, id_dest),
-                    fetchone=True
-                )
-                if row_a:
-                    return row_a.get("fecha") or "Fecha registrada previamente"
-                row_h = db.execute_query(
-                    """SELECT id, fecha_envio as fecha
-                       FROM historial_envios_colecciones
-                       WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND destinatario_id = ?
-                       ORDER BY id ASC LIMIT 1""",
-                    (datos.material_id, datos.organizacion_id, tipo_dest, id_dest),
-                    fetchone=True
-                )
-                if row_h:
-                    return row_h.get("fecha") or "Fecha registrada previamente"
-            else:
-                row_a = db.execute_query(
-                    """SELECT id, fecha_asignacion as fecha
-                       FROM asignacion_material
-                       WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND (destinatario_id IS NULL OR destinatario_id = 0)
-                       ORDER BY id ASC LIMIT 1""",
-                    (datos.material_id, datos.organizacion_id, tipo_dest),
-                    fetchone=True
-                )
-                if row_a:
-                    return row_a.get("fecha") or "Fecha registrada previamente"
-                row_h = db.execute_query(
-                    """SELECT id, fecha_envio as fecha
-                       FROM historial_envios_colecciones
-                       WHERE material_id = ? AND organizacion_id = ? AND destinatario_tipo = ? AND (destinatario_id IS NULL OR destinatario_id = 0)
-                       ORDER BY id ASC LIMIT 1""",
-                    (datos.material_id, datos.organizacion_id, tipo_dest),
-                    fetchone=True
-                )
-                if row_h:
-                    return row_h.get("fecha") or "Fecha registrada previamente"
-        return None
+        """Busca en asignacion_material, historial_envios_colecciones y envios_colecciones si la colección ya fue enviada antes y devuelve la fecha/hora exacta"""
+        return _buscar_envio_previo_unificado(
+            organizacion_id=datos.organizacion_id,
+            material_id=datos.material_id,
+            titulo_mat=titulo_mat,
+            enlace_url=(mat.get("enlace_url") or ""),
+            tipo_dest=tipo_dest,
+            id_dest=id_dest,
+        )
 
     # CASO 1: ENVIAR A LA INSTITUCIÓN (ADMINISTRADORES)
     if nivel == "Institución":
@@ -1386,6 +1479,7 @@ def listar_todas_las_asignaciones_colecciones():
                COALESCE(a.etiqueta_destino, 'Para Todos') as etiqueta_destino,
                a.mensaje_superadmin,
                COALESCE(m.titulo, 'Colección #' || a.material_id) as material_titulo,
+               m.enlace_url as enlace_url,
                COALESCE(m.total_modulos, 3) as total_modulos,
                COALESCE(o.nombre, 'Acceso Global') as organizacion_nombre
         FROM asignacion_material a
@@ -1394,31 +1488,33 @@ def listar_todas_las_asignaciones_colecciones():
         ORDER BY a.id DESC
     """, fetchall=True) or []
 
-    # Unir cualquier envío histórico cuyo registro ya no esté en asignacion_material para que la alerta de fecha exacta funcione siempre
+    # Unir envíos persistentes de envios_colecciones e historial_envios_colecciones (con fechas exactas)
     claves_vistas = {
         (r.get("material_id"), r.get("organizacion_id"), r.get("destinatario_tipo") or "Institución", r.get("destinatario_id") or 0)
         for r in filas
     }
-    try:
-        hist = db.execute_query("""
-            SELECT id, material_id, organizacion_id, fecha_envio as fecha_asignacion,
-                   COALESCE(destinatario_tipo, 'Institución') as destinatario_tipo,
-                   destinatario_id,
-                   COALESCE(etiqueta_destino, 'Para Todos') as etiqueta_destino,
-                   mensaje_superadmin,
-                   titulo_coleccion as material_titulo,
-                   COALESCE(total_modulos, 3) as total_modulos,
-                   COALESCE(organizacion_nombre, 'Institución') as organizacion_nombre
-            FROM historial_envios_colecciones
-            ORDER BY id DESC
-        """, fetchall=True) or []
-        for h in hist:
-            k = (h.get("material_id"), h.get("organizacion_id"), h.get("destinatario_tipo") or "Institución", h.get("destinatario_id") or 0)
-            if k not in claves_vistas:
-                claves_vistas.add(k)
-                filas.append(h)
-    except Exception:
-        pass
+    for tabla_hist in ("envios_colecciones", "historial_envios_colecciones"):
+        try:
+            hist = db.execute_query(f"""
+                SELECT id, material_id, organizacion_id, fecha_envio as fecha_asignacion,
+                       COALESCE(destinatario_tipo, 'Institución') as destinatario_tipo,
+                       destinatario_id,
+                       COALESCE(etiqueta_destino, 'Para Todos') as etiqueta_destino,
+                       mensaje_superadmin,
+                       titulo_coleccion as material_titulo,
+                       enlace_url as enlace_url,
+                       COALESCE(total_modulos, 3) as total_modulos,
+                       COALESCE(organizacion_nombre, 'Institución') as organizacion_nombre
+                FROM {tabla_hist}
+                ORDER BY id DESC
+            """, fetchall=True) or []
+            for h in hist:
+                k = (h.get("material_id"), h.get("organizacion_id"), h.get("destinatario_tipo") or "Institución", h.get("destinatario_id") or 0)
+                if k not in claves_vistas:
+                    claves_vistas.add(k)
+                    filas.append(h)
+        except Exception:
+            pass
 
     return {"status": "success", "data": filas}
 
@@ -2223,6 +2319,45 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
     enlace_ev = (datos.enlace_evento or "").strip() or None
     correo_rem = (datos.remitente_correo or "alexander.nino.583@gmail.com").strip()
 
+    # Flujo Unificado Catálogo + Buzón: si el Superadmin adjunta una colección en el comunicado,
+    # verificar duplicidad histórica en Azure SQL y registrarla en asignacion_material + envios_colecciones
+    # para que aparezca de inmediato en Contenidos Oficiales Recibidos de la institución destino.
+    tablas_sync_com = ["comunicados_institucionales"]
+    coleccion_adjunta = None
+    orgs_destino_col = []
+    if rol_req == "Super Administrador" and enlace_ev:
+        coleccion_adjunta = db.execute_query(
+            """SELECT id, titulo, enlace_url, tipo_material, total_modulos
+               FROM material_capacitacion
+               WHERE LOWER(TRIM(COALESCE(enlace_url, ''))) = LOWER(TRIM(?))
+               ORDER BY id DESC LIMIT 1""",
+            (enlace_ev,),
+            fetchone=True,
+        )
+        if coleccion_adjunta:
+            if org_id_val:
+                orgs_destino_col = [{"id": org_id_val, "nombre": org_nombre}]
+            else:
+                orgs_destino_col = db.execute_query("SELECT id, nombre FROM organizaciones WHERE estado_activo = 1", fetchall=True) or []
+
+            for od in orgs_destino_col:
+                fecha_prev = _buscar_envio_previo_unificado(
+                    organizacion_id=od["id"],
+                    material_id=coleccion_adjunta["id"],
+                    titulo_mat=coleccion_adjunta.get("titulo") or "",
+                    enlace_url=coleccion_adjunta.get("enlace_url") or enlace_ev,
+                    tipo_dest="Institución",
+                    id_dest=None,
+                )
+                if fecha_prev:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"⚠️ ¡Envío Bloqueado por Duplicado! La colección '{coleccion_adjunta['titulo']}' "
+                            f"ya fue enviada previamente a '{od['nombre']}' en la fecha y hora exacta: {fecha_prev}."
+                        ),
+                    )
+
     com_id = db.execute_query(
         """INSERT INTO comunicados_institucionales (
                titulo, mensaje, fecha_evento, enlace_evento,
@@ -2235,9 +2370,52 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
         commit=True
     )
 
+    if coleccion_adjunta and orgs_destino_col:
+        for od in orgs_destino_col:
+            db.execute_query(
+                """INSERT INTO asignacion_material (
+                       material_id, organizacion_id, destinatario_tipo, destinatario_id,
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
+                   ) VALUES (?, ?, 'Institución', NULL, 'Para Todos', ?, ?, ?, ?)""",
+                (
+                    coleccion_adjunta["id"],
+                    od["id"],
+                    f"{titulo}: {mensaje}"[:500],
+                    datos.remitente_id,
+                    rol_req,
+                    ahora_str,
+                ),
+                commit=True,
+            )
+            for tabla_hist in ("historial_envios_colecciones", "envios_colecciones"):
+                try:
+                    db.execute_query(
+                        f"""INSERT INTO {tabla_hist} (
+                               material_id, titulo_coleccion, enlace_url, tipo_material, total_modulos,
+                               organizacion_id, organizacion_nombre, destinatario_tipo, destinatario_id,
+                               etiqueta_destino, mensaje_superadmin, remitente_rol, fecha_envio
+                           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Institución', 0, 'Para Todos', ?, ?, ?)""",
+                        (
+                            coleccion_adjunta["id"],
+                            coleccion_adjunta.get("titulo"),
+                            coleccion_adjunta.get("enlace_url") or enlace_ev,
+                            coleccion_adjunta.get("tipo_material") or "Colección Microsoft",
+                            coleccion_adjunta.get("total_modulos") or 3,
+                            od["id"],
+                            od["nombre"],
+                            f"{titulo}: {mensaje}"[:500],
+                            rol_req,
+                            ahora_str,
+                        ),
+                        commit=True,
+                    )
+                except Exception:
+                    pass
+        tablas_sync_com.extend(["asignacion_material", "historial_envios_colecciones", "envios_colecciones"])
+
     try:
         VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
-        replicador_azure.sincronizar_inmediato(["comunicados_institucionales"])
+        replicador_azure.sincronizar_inmediato(tablas_sync_com)
     except Exception:
         pass
 
