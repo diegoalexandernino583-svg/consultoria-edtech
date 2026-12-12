@@ -3307,7 +3307,7 @@ function cargarOrganizacionesEnSelects() {
     const prevVal = el.value;
 
     let html = '';
-    if (id === 'mat-asignar-org') html = '<option value="">Todas las instituciones (Global)</option>';
+    if (id === 'mat-asignar-org') html = '<option value="" selected>Ninguna (Solo guardar en catálogo)</option>';
     else if (id === 'select-filtro-org-jerarquia') html = '<option value="">Todas las instituciones</option>';
     else if (allOrganizations.length === 0) html = '<option value="">Crea primero una institución en Creador de Entornos</option>';
     
