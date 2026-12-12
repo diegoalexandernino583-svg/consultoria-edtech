@@ -18,7 +18,7 @@
   --electric-blue: #0052FF;
   --cyan-light: #E0F7FF;
   --text-sidebar-muted: #475569;
-  --bg-main: #F8FAFC;
+  --bg-main: #FFFFFF;
   --surface-card: #FFFFFF;
   --surface-border: #E2E8F0;
   --text-navy-title: #07101E;
@@ -5346,4 +5346,62 @@ html:not(.dark) body:not(.tema-oscuro) .btn-acento-morado svg {
 
 #btn-submit-crear-quiz svg {
   color: #FFFFFF !important;
+}
+
+/* =====================================================================
+   CIERRE MODO CLARO PURO (BLANCO #FFFFFF, LOGIN CLARO Y MÉTRICAS CENTRADAS)
+   ===================================================================== */
+html:not(.dark) body:not(.tema-oscuro),
+html:not(.dark) body:not(.tema-oscuro) #app-layout,
+html:not(.dark) body:not(.tema-oscuro) main,
+body.tema-claro,
+body.tema-claro #app-layout,
+body.tema-claro main,
+body.tema-claro #vista-aprendiz {
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #vista-aprendiz .corp-card,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-metricas-aprendiz-privadas .corp-card,
+html:not(.dark) body:not(.tema-oscuro) #contenedor-metricas-aprendiz-privadas .chart-container-card {
+  background-color: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+}
+
+/* Botón Iniciar Sesión en Modo Claro (Blanco limpio + borde azul #0284C7) */
+html:not(.dark) body:not(.tema-oscuro) #btn-login-submit {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  border: 1.5px solid #0284C7 !important;
+  color: #0284C7 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08) !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #btn-login-submit:hover {
+  background: #EFF6FF !important;
+  background-color: #EFF6FF !important;
+  border-color: #0369A1 !important;
+  color: #0369A1 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) #btn-login-submit svg {
+  color: #0284C7 !important;
+}
+
+/* Centrado equilibrado de Mis Métricas & Gráficas del Aprendiz */
+#contenedor-metricas-aprendiz-privadas {
+  max-width: 1120px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+#vista-metricas.modo-aprendiz-centrado > div:first-child {
+  max-width: 1120px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }

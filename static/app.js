@@ -543,12 +543,12 @@ function actualizarBrandingOrganizacionUI() {
   }
   let orgLogo = obtenerLogoInstitucionPorTema(orgMerged);
 
-  // Identidad institucional discreta en barra superior EXCLUSIVA para Mentor y Aprendiz (sin subida de archivos)
+  // Identidad institucional sobria en barra superior EXCLUSIVA para Mentor y Aprendiz (texto limpio + logo, sin borde de botón)
   const rolLowerB = String(currentUser.rol || '').trim().toLowerCase();
   const mostrarHeaderOrgRol = rolLowerB.includes('mentor') || rolLowerB.includes('aprendiz') || rolLowerB.includes('estudiante');
   const hdrIdentidad = document.getElementById('header-org-identidad-usuario');
   const hdrLogo = document.getElementById('header-org-identidad-logo');
-  const hdrIni = document.getElementById('header-org-identidad-ini');
+  const hdrIco = document.getElementById('header-org-identidad-ico');
   const hdrNom = document.getElementById('header-org-identidad-nombre');
 
   if (hdrIdentidad) {
@@ -559,13 +559,10 @@ function actualizarBrandingOrganizacionUI() {
       if (orgLogo && hdrLogo) {
         hdrLogo.src = orgLogo;
         hdrLogo.classList.remove('hidden');
-        if (hdrIni) hdrIni.classList.add('hidden');
+        if (hdrIco) hdrIco.classList.add('hidden');
       } else {
         if (hdrLogo) hdrLogo.classList.add('hidden');
-        if (hdrIni) {
-          hdrIni.innerText = obtenerIniciales(orgNombre);
-          hdrIni.classList.remove('hidden');
-        }
+        if (hdrIco) hdrIco.classList.remove('hidden');
       }
     } else {
       hdrIdentidad.classList.add('hidden');
@@ -4365,10 +4362,10 @@ async function cargarCursosAprendiz() {
                 </div>
               </div>
 
-              <div class="pt-3 border-t border-slate-100 mt-2 flex flex-col sm:flex-row items-center gap-2">
-                <a href="${c.enlace_url || '#'}" target="_blank" onclick="notificarAperturaMicrosoft('${c.titulo}')" class="w-full py-2.5 rounded-xl bg-[#0a192f] hover:bg-[#0f273f] text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm">
-                  <span>Estudiar en Microsoft Learn</span>
-                  <i data-lucide="external-link" class="w-3.5 h-3.5 text-cyan-400"></i>
+              <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] mt-2 flex flex-col sm:flex-row items-center gap-2">
+                <a href="${c.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" onclick="notificarAperturaMicrosoft('${escapeHtml(c.titulo)}')" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                  <span>Ir a los módulos de aprendizaje</span>
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                 </a>
               </div>
             </div>
@@ -7478,6 +7475,10 @@ async function cargarMetricasPrivadasAprendiz() {
   const titMet = document.getElementById('titulo-vista-metricas');
   const subMet = document.getElementById('subtitulo-vista-metricas');
 
+  const vistaMet = document.getElementById('vista-metricas');
+  const btnExcelMet = document.getElementById('btn-descargar-excel-metricas');
+  if (vistaMet) vistaMet.classList.add('modo-aprendiz-centrado');
+  if (btnExcelMet) btnExcelMet.classList.add('hidden');
   if (titMet) titMet.innerText = 'Mis Métricas & Gráficas';
   if (subMet) subMet.innerText = 'Expediente privado de avance, calificaciones en quizzes y dedicación en la plataforma.';
   if (barOrg) barOrg.classList.add('hidden');
@@ -7677,9 +7678,13 @@ async function cargarAnaliticaPorOrganizacion(orgId = null, paginaEst = 1) {
     actualizarVisibilidadBotonesModoPruebas();
 
     const contPriv = document.getElementById('contenedor-metricas-aprendiz-privadas');
+    const vistaMet = document.getElementById('vista-metricas');
+    const btnExcelMet = document.getElementById('btn-descargar-excel-metricas');
     const barOrg = document.getElementById('barra-selector-metricas-org');
     const tabsInst = document.getElementById('tabs-metricas-institucionales');
     const tabRend = document.getElementById('tab-content-metricas-rendimiento');
+    if (vistaMet) vistaMet.classList.remove('modo-aprendiz-centrado');
+    if (btnExcelMet) btnExcelMet.classList.remove('hidden');
     if (contPriv) contPriv.classList.add('hidden');
     if (barOrg) barOrg.classList.remove('hidden');
     if (tabsInst) tabsInst.classList.remove('hidden');
@@ -12927,40 +12932,11 @@ function aplicarEstilosTemaWeb(tema, fondoPersonalizado) {
     }
   }
 
-  // Manejo de fondos y temas visuales
-  if (fondoPersonalizado) {
-    mainLayout.style.backgroundImage = `linear-gradient(rgba(10, 25, 47, 0.84), rgba(15, 39, 63, 0.90)), url('${fondoPersonalizado}')`;
-    mainLayout.style.backgroundSize = 'cover';
-    mainLayout.style.backgroundAttachment = 'fixed';
-    mainLayout.style.backgroundPosition = 'center';
-  } else {
-    mainLayout.style.removeProperty('background-image');
-    mainLayout.style.removeProperty('background-size');
-    mainLayout.style.removeProperty('background-attachment');
-    mainLayout.style.removeProperty('background-position');
-
-    if (tema === 'minimalista') {
-      document.body.classList.add('tema-minimalista');
-    } else if (tema === 'navidad') {
-      document.body.classList.add('tema-navidad');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 10% 20%, rgba(6, 78, 59, 0.15) 0%, transparent 40%), radial-gradient(circle at 90% 80%, rgba(159, 18, 57, 0.15) 0%, transparent 40%)';
-    } else if (tema === 'halloween') {
-      document.body.classList.add('tema-halloween');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 15% 15%, rgba(124, 45, 18, 0.18) 0%, transparent 45%), radial-gradient(circle at 85% 85%, rgba(88, 28, 135, 0.18) 0%, transparent 45%)';
-    } else if (tema === 'pascua') {
-      document.body.classList.add('tema-pascua');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 20% 30%, rgba(251, 191, 36, 0.14) 0%, transparent 40%), radial-gradient(circle at 80% 70%, rgba(244, 114, 182, 0.14) 0%, transparent 40%)';
-    } else if (tema === 'superheroes') {
-      document.body.classList.add('tema-superheroes');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 20% 20%, rgba(225, 29, 72, 0.16) 0%, transparent 45%), radial-gradient(circle at 80% 80%, rgba(30, 58, 138, 0.18) 0%, transparent 45%)';
-    } else if (tema === 'galaxia') {
-      document.body.classList.add('tema-galaxia');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 50% 20%, rgba(99, 102, 241, 0.18) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(147, 51, 234, 0.18) 0%, transparent 50%)';
-    } else if (tema === 'cyberpunk') {
-      document.body.classList.add('tema-cyberpunk');
-      mainLayout.style.backgroundImage = 'radial-gradient(circle at 30% 20%, rgba(217, 70, 239, 0.16) 0%, transparent 45%), radial-gradient(circle at 70% 80%, rgba(6, 182, 212, 0.16) 0%, transparent 45%)';
-    }
-  }
+  // Lienzo limpio sin tintes crema/hueso ni gradientes festivos en Modo Claro / Oscuro
+  mainLayout.style.removeProperty('background-image');
+  mainLayout.style.removeProperty('background-size');
+  mainLayout.style.removeProperty('background-attachment');
+  mainLayout.style.removeProperty('background-position');
 
   const temaCorp = localStorage.getItem('edtech_tema_visual') || 'claro';
   if (!document.body.classList.contains('tema-oscuro') && !document.body.classList.contains('tema-claro')) {
