@@ -28,23 +28,30 @@
         }
       }
     };
-    // Sincronización inmediata del tema (?theme=light|dark > edtech_theme > edtech_tema_visual) antes de pintar el DOM
+    // Regla de Blindaje: Inicio SIEMPRE en Modo Claro ('light') por defecto para visitantes nuevos o sin sesión activa.
+    // Solo se activa Modo Oscuro si el usuario tiene sesión activa y pulsó manualmente el interruptor, o llega con ?theme=dark explícito.
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlTheme = (urlParams.get('theme') || '').toLowerCase().trim();
-      let temaNorm = '';
+      const tieneSesionActiva = Boolean(localStorage.getItem('edtech_usuario') || sessionStorage.getItem('edtech_usuario'));
+      let temaNorm = 'light';
       if (urlTheme === 'dark' || urlTheme === 'light') {
         temaNorm = urlTheme;
         localStorage.setItem('edtech_theme', temaNorm);
         localStorage.setItem('theme', temaNorm);
         localStorage.setItem('edtech_tema_visual', temaNorm === 'dark' ? 'oscuro' : 'claro');
-      } else {
+      } else if (tieneSesionActiva) {
         const storedEdtech = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
         if (storedEdtech === 'dark' || storedEdtech === 'light') {
           temaNorm = storedEdtech;
         } else {
           temaNorm = (localStorage.getItem('edtech_tema_visual') === 'oscuro') ? 'dark' : 'light';
         }
+      } else {
+        temaNorm = 'light';
+        localStorage.setItem('edtech_theme', 'light');
+        localStorage.setItem('theme', 'light');
+        localStorage.setItem('edtech_tema_visual', 'claro');
       }
       const esOscuroInit = (temaNorm === 'dark');
       document.documentElement.setAttribute('data-theme', temaNorm);
@@ -59,7 +66,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_light_final_v39">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_golden_v40">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -5607,6 +5614,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_light_final_v39"></script>
+  <script src="/static/app.js?v=20261212_golden_v40"></script>
 </body>
 </html>

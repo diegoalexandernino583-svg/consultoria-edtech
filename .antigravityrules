@@ -1,1 +1,16 @@
-Siempre que finalices cambios en el código de consultoria_visual, ejecuta obligatoriamente git add ., git commit -m 'chore: auto-deploy render' y git push origin main para desplegar en Render.
+# REGLAS PERMANENTES DE ARQUITECTURA, BLINDAJE Y DESPLIEGUE — CONSULTORÍA EDUCATION TECHNOLOGY
+
+## 1. Despliegue Obligatorio en Render
+Siempre que finalices cambios en el código de `consultoria_visual`, ejecuta obligatoriamente `git add .`, `git commit -m '<mensaje descriptivo o chore: auto-deploy render>'` y `git push origin main` para desplegar en Render.
+
+## 2. BLINDAJE PERMANENTE DEL MODO CLARO (VERSIÓN DORADA APROBADA)
+- La estética, distribución, lienzo blanco puro (`#FFFFFF`), tarjetas blancas con bordes finos (`1px solid #E2E8F0`), botones blancos uniformes (`#FFFFFF`, borde `#CBD5E1`, hover azul/morado `#EFF6FF` / `#F5F3FF`), botón `Iniciar Sesión` claro (`#FFFFFF` + borde `#0284C7`), márgenes centrados (`max-width: 1120px`) y flujos de los 4 roles jerárquicos en **Modo Claro** quedan **ESTRICTAMENTE BLINDADOS**.
+- **Inicio por defecto en Modo Claro (`light`):** Cualquier usuario nuevo, visitante o cierre de sesión (`cerrarSesion()`) debe iniciar SIEMPRE en **Modo Claro** (logo claro `/static/logo-consultoria-light.png` + lienzo blanco puro `#FFFFFF`). El Modo Oscuro solo se activa manualmente cuando el usuario pulsa el interruptor de tema.
+
+## 3. REGLA DE CAMBIOS QUIRÚRGICOS (CERO REGRESIONES)
+- En cualquier intervención futura (incluyendo el pulido del Modo Oscuro o nuevas funcionalidades), se debe modificar **ÚNICAMENTE** el componente, selector o detalle específico solicitado por el usuario.
+- Prohibido alterar estilos, colores, botones, márgenes o flujos ya aprobados del **Modo Claro** (usar exclusivamente selectores aislados de Modo Oscuro `[data-theme="dark"]` / `html.dark` / `body.tema-oscuro` al trabajar en el tema oscuro).
+
+## 4. ESCALABILIDAD MULTI-INSTITUCIÓN Y PROTECCIÓN DE AZURE SQL (`ConsultoriaDB`)
+- Toda nueva institución educativa, colegio o empresa creada desde el **Creador de Entornos** debe heredar automáticamente esta arquitectura visual, los 4 roles jerárquicos (`Super Administrador`, `Administrador`, `Mentor`, `Aprendiz`), el doble logo institucional (`logo_light_url` / `logo_dark_url`), el flujo de colecciones, buzón de comunicados y métricas limpias, **sin datos quemados (hardcoded)** de una sola entidad.
+- **Protección absoluta de datos en Azure SQL (`ConsultoriaDB`):** Prohibido ejecutar `DELETE`, `TRUNCATE`, `DROP` o reinicios destructivos sobre tablas existentes en arranques o migraciones. Todas las migraciones deben ser estrictamente idempotentes y aditivas.

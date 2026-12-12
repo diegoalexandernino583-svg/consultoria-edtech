@@ -409,11 +409,16 @@ function cerrarSesion() {
   sessionStorage.removeItem('bodega_desbloqueada');
   localStorage.removeItem('edtech_usuario');
   sessionStorage.removeItem('edtech_usuario');
+  // Al cerrar sesión, restablecer SIEMPRE a Modo Claro (Blanco Puro) por defecto
+  try {
+    localStorage.setItem('edtech_theme', 'light');
+    localStorage.setItem('theme', 'light');
+    localStorage.setItem('edtech_tema_visual', 'claro');
+  } catch (_) {}
   mostrarToast('Has cerrado la sesión de forma segura.', 'info');
   mostrarPantallaLogin();
-  const temaActual = obtenerTemaInicialSincronizado();
-  aplicarTemaYLogos(temaActual);
-  sincronizarEnlacesWebConTema(temaActual);
+  aplicarTemaYLogos('claro');
+  sincronizarEnlacesWebConTema('light');
 }
 
 function obtenerIniciales(nombre) {
@@ -1212,6 +1217,13 @@ function obtenerTemaInicialSincronizado() {
       localStorage.setItem('theme', urlTheme);
       localStorage.setItem('edtech_tema_visual', urlTheme === 'dark' ? 'oscuro' : 'claro');
       return urlTheme;
+    }
+    const tieneSesion = Boolean(localStorage.getItem('edtech_usuario') || sessionStorage.getItem('edtech_usuario'));
+    if (!tieneSesion) {
+      localStorage.setItem('edtech_theme', 'light');
+      localStorage.setItem('theme', 'light');
+      localStorage.setItem('edtech_tema_visual', 'claro');
+      return 'light';
     }
     const edtechTheme = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
     if (edtechTheme === 'dark' || edtechTheme === 'light') {
@@ -2494,11 +2506,11 @@ async function cargarOrganizacionesRegistro() {
       `).join('');
       organizacionesCargadasParaRegistro = true;
     } else {
-      select.innerHTML = `<option value="1">UNIMINUTO Sede Principal (Educativa)</option>`;
+      select.innerHTML = `<option value="">Selecciona una institución activa...</option>`;
     }
   } catch (err) {
     console.warn("No se pudieron cargar organizaciones para registro:", err);
-    select.innerHTML = `<option value="1">UNIMINUTO Sede Principal (Educativa)</option>`;
+    select.innerHTML = `<option value="">Selecciona una institución activa...</option>`;
   }
 }
 
@@ -3884,7 +3896,7 @@ function renderizarTableroJerarquico(data) {
           </span>
         </div>
         ${puedeEditarCargos ? `
-          <button onclick="abrirModalOrganizarGrupos(${m.organizacion_id || 13}, ${m.id})" class="btn-ver-metricas mt-2.5" title="Ver y reorganizar aprendices asignados a este mentor">
+          <button onclick="abrirModalOrganizarGrupos(${m.organizacion_id || (allOrganizations[0]?.id || 'null')}, ${m.id})" class="btn-ver-metricas mt-2.5" title="Ver y reorganizar aprendices asignados a este mentor">
             <i data-lucide="network" class="w-3.5 h-3.5"></i>
             <span>Gestionar Grupo de Aprendices</span>
           </button>
@@ -5495,7 +5507,8 @@ function renderizarColeccionesRecibidasAdmin(colecciones) {
 
 async function cargarVistaAdminConvenio() {
   if (!currentUser) return;
-  const orgId = currentUser.organizacion_id || 13;
+  const orgId = currentUser.organizacion_id || currentUser.organizacion?.id || (allOrganizations[0]?.id || null);
+  if (!orgId) return;
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/convenio/${orgId}`);
@@ -11427,7 +11440,10 @@ async function descargarCopiaSeguridadInstitucional() {
     return mostrarToast('Solo los Administradores pueden descargar la copia de seguridad institucional.', 'advertencia');
   }
 
-  const orgId = currentUser.organizacion_id || 13;
+  const orgId = currentUser.organizacion_id || currentUser.organizacion?.id || (allOrganizations[0]?.id || null);
+  if (!orgId) {
+    return mostrarToast('No se identificó tu institución activa.', 'advertencia');
+  }
   const btn = document.getElementById('btn-descargar-backup-institucion');
   const textoOriginal = btn ? btn.innerHTML : '';
   if (btn) {
