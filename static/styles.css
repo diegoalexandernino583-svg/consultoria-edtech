@@ -5405,3 +5405,308 @@ html:not(.dark) body:not(.tema-oscuro) #btn-login-submit svg {
   margin-left: auto;
   margin-right: auto;
 }
+
+/* =====================================================================
+   PULIDO QUIRÚRGICO MODO OSCURO (ESTRICTO: CERO CAMBIOS EN MODO CLARO)
+   ===================================================================== */
+
+/* 1. Botón Cerrar Sesión en Navbar — Negro mate limpio (cero rojo) */
+[data-theme="dark"] #btn-header-cerrar-sesion,
+html.dark #btn-header-cerrar-sesion,
+body.tema-oscuro #btn-header-cerrar-sesion {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  background-image: none !important;
+  border: 1px solid #1E2028 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] #btn-header-cerrar-sesion svg,
+html.dark #btn-header-cerrar-sesion svg,
+body.tema-oscuro #btn-header-cerrar-sesion svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+[data-theme="dark"] #btn-header-cerrar-sesion:hover,
+html.dark #btn-header-cerrar-sesion:hover,
+body.tema-oscuro #btn-header-cerrar-sesion:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.24) !important;
+}
+
+/* 2. Botones Blancos en Modo Oscuro: Control de Avance/Pruebas (sin borde naranja), Descargar Excel y Acciones Principales */
+[data-theme="dark"] #btn-metricas-modo-pruebas,
+[data-theme="dark"] #btn-drilldown-ajustar-avance,
+[data-theme="dark"] #btn-descargar-excel-metricas,
+[data-theme="dark"] .btn-excel-descarga,
+[data-theme="dark"] .btn-corp-primario,
+html.dark #btn-metricas-modo-pruebas,
+html.dark #btn-drilldown-ajustar-avance,
+html.dark #btn-descargar-excel-metricas,
+html.dark .btn-excel-descarga,
+html.dark .btn-corp-primario,
+body.tema-oscuro #btn-metricas-modo-pruebas,
+body.tema-oscuro #btn-drilldown-ajustar-avance,
+body.tema-oscuro #btn-descargar-excel-metricas,
+body.tema-oscuro .btn-excel-descarga,
+body.tema-oscuro .btn-corp-primario {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  color: #08080A !important;
+  border: 1px solid #E2E8F0 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] #btn-metricas-modo-pruebas svg,
+[data-theme="dark"] #btn-drilldown-ajustar-avance svg,
+[data-theme="dark"] #btn-descargar-excel-metricas svg,
+[data-theme="dark"] .btn-excel-descarga svg,
+[data-theme="dark"] .btn-corp-primario svg,
+html.dark #btn-metricas-modo-pruebas svg,
+html.dark #btn-drilldown-ajustar-avance svg,
+html.dark #btn-descargar-excel-metricas svg,
+html.dark .btn-excel-descarga svg,
+html.dark .btn-corp-primario svg,
+body.tema-oscuro #btn-metricas-modo-pruebas svg,
+body.tema-oscuro #btn-drilldown-ajustar-avance svg,
+body.tema-oscuro #btn-descargar-excel-metricas svg,
+body.tema-oscuro .btn-excel-descarga svg,
+body.tema-oscuro .btn-corp-primario svg {
+  color: #08080A !important;
+  stroke: #08080A !important;
+}
+
+[data-theme="dark"] #btn-metricas-modo-pruebas:hover,
+[data-theme="dark"] #btn-drilldown-ajustar-avance:hover,
+[data-theme="dark"] #btn-descargar-excel-metricas:hover,
+[data-theme="dark"] .btn-excel-descarga:hover,
+[data-theme="dark"] .btn-corp-primario:hover,
+html.dark #btn-metricas-modo-pruebas:hover,
+html.dark #btn-drilldown-ajustar-avance:hover,
+html.dark #btn-descargar-excel-metricas:hover,
+html.dark .btn-excel-descarga:hover,
+html.dark .btn-corp-primario:hover,
+body.tema-oscuro #btn-metricas-modo-pruebas:hover,
+body.tema-oscuro #btn-drilldown-ajustar-avance:hover,
+body.tema-oscuro #btn-descargar-excel-metricas:hover,
+body.tema-oscuro .btn-excel-descarga:hover,
+body.tema-oscuro .btn-corp-primario:hover {
+  background: #061A33 !important;
+  background-color: #061A33 !important;
+  color: #FFFFFF !important;
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 16px rgba(14, 165, 233, 0.28) !important;
+}
+
+[data-theme="dark"] #btn-metricas-modo-pruebas:hover svg,
+[data-theme="dark"] #btn-drilldown-ajustar-avance:hover svg,
+[data-theme="dark"] #btn-descargar-excel-metricas:hover svg,
+[data-theme="dark"] .btn-excel-descarga:hover svg,
+[data-theme="dark"] .btn-corp-primario:hover svg,
+html.dark #btn-metricas-modo-pruebas:hover svg,
+html.dark #btn-drilldown-ajustar-avance:hover svg,
+html.dark #btn-descargar-excel-metricas:hover svg,
+html.dark .btn-excel-descarga:hover svg,
+html.dark .btn-corp-primario:hover svg,
+body.tema-oscuro #btn-metricas-modo-pruebas:hover svg,
+body.tema-oscuro #btn-drilldown-ajustar-avance:hover svg,
+body.tema-oscuro #btn-descargar-excel-metricas:hover svg,
+body.tema-oscuro .btn-excel-descarga:hover svg,
+body.tema-oscuro .btn-corp-primario:hover svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* 3. Cuadro de Honor (Top 5 / Top 10) en Modo Oscuro — Badges sobrios sin píldoras blancas/pastel */
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .cuadro-honor-rank-badge,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-slate-200,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-slate-100,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-amber-100,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-orange-100,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-amber-50,
+html.dark #tabla-top5-aprendices-mentor-body .cuadro-honor-rank-badge,
+html.dark #tabla-top5-aprendices-mentor-body .bg-slate-200,
+body.tema-oscuro #tabla-top5-aprendices-mentor-body .cuadro-honor-rank-badge,
+body.tema-oscuro #tabla-top5-aprendices-mentor-body .bg-slate-200,
+[data-theme="dark"] #cuerpo-acordeon-top10-mentores-metricas .bg-slate-200,
+[data-theme="dark"] #cuerpo-acordeon-top10-aprendices-metricas .bg-slate-200,
+[data-theme="dark"] #cuerpo-acordeon-top10-mentores-metricas .bg-amber-100,
+[data-theme="dark"] #cuerpo-acordeon-top10-aprendices-metricas .bg-amber-100,
+[data-theme="dark"] #cuerpo-acordeon-top10-mentores-metricas .bg-orange-100,
+[data-theme="dark"] #cuerpo-acordeon-top10-aprendices-metricas .bg-orange-100 {
+  background: #121318 !important;
+  background-color: #121318 !important;
+  border-color: #27272A !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge,
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .bg-purple-50,
+[data-theme="dark"] #cuerpo-acordeon-top10-mentores-metricas .bg-purple-50,
+[data-theme="dark"] #cuerpo-acordeon-top10-aprendices-metricas .bg-purple-50,
+html.dark #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge,
+body.tema-oscuro #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge {
+  background: #1A1625 !important;
+  background-color: #1A1625 !important;
+  border-color: #3B2866 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge svg,
+html.dark #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge svg,
+body.tema-oscuro #tabla-top5-aprendices-mentor-body .cuadro-honor-quizzes-badge svg {
+  color: #A78BFA !important;
+  stroke: #A78BFA !important;
+}
+
+/* 4. Modal de Evaluación / Quiz (#modal-resolver-quiz) en Modo Oscuro — Negro Mate elegante */
+[data-theme="dark"] #modal-resolver-quiz > div,
+html.dark #modal-resolver-quiz > div,
+body.tema-oscuro #modal-resolver-quiz > div {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #F4F4F6 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85) !important;
+}
+
+[data-theme="dark"] #modal-resolver-quiz > div > div:first-child,
+html.dark #modal-resolver-quiz > div > div:first-child,
+body.tema-oscuro #modal-resolver-quiz > div > div:first-child {
+  background: #08080B !important;
+  background-color: #08080B !important;
+  border-bottom: 1px solid #1E2028 !important;
+}
+
+[data-theme="dark"] #player-quiz-tipo,
+html.dark #player-quiz-tipo,
+body.tema-oscuro #player-quiz-tipo {
+  background: #1A1625 !important;
+  color: #C4B5FD !important;
+  border: 1px solid #3B2866 !important;
+}
+
+[data-theme="dark"] #player-quiz-timer,
+html.dark #player-quiz-timer,
+body.tema-oscuro #player-quiz-timer {
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] #modal-resolver-quiz .bg-slate-100.h-1\.5,
+html.dark #modal-resolver-quiz .bg-slate-100.h-1\.5,
+body.tema-oscuro #modal-resolver-quiz .bg-slate-100.h-1\.5 {
+  background: #18181F !important;
+}
+
+[data-theme="dark"] #player-quiz-progress-bar,
+html.dark #player-quiz-progress-bar,
+body.tema-oscuro #player-quiz-progress-bar {
+  background: linear-gradient(90deg, #0EA5E9 0%, #8B5CF6 100%) !important;
+}
+
+[data-theme="dark"] #player-quiz-cuerpo,
+[data-theme="dark"] #player-quiz-resultados,
+html.dark #player-quiz-cuerpo,
+html.dark #player-quiz-resultados,
+body.tema-oscuro #player-quiz-cuerpo,
+body.tema-oscuro #player-quiz-resultados {
+  background: #0D0E12 !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] #player-quiz-cuerpo > div.bg-slate-50,
+html.dark #player-quiz-cuerpo > div.bg-slate-50,
+body.tema-oscuro #player-quiz-cuerpo > div.bg-slate-50 {
+  background: #121216 !important;
+  border-color: #22222A !important;
+}
+
+[data-theme="dark"] #player-quiz-pregunta-texto,
+[data-theme="dark"] #player-quiz-resultado-titulo,
+html.dark #player-quiz-pregunta-texto,
+html.dark #player-quiz-resultado-titulo,
+body.tema-oscuro #player-quiz-pregunta-texto,
+body.tema-oscuro #player-quiz-resultado-titulo {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #player-quiz-resultados .bg-slate-50,
+[data-theme="dark"] #player-quiz-resultados .bg-amber-50,
+html.dark #player-quiz-resultados .bg-slate-50,
+html.dark #player-quiz-resultados .bg-amber-50,
+body.tema-oscuro #player-quiz-resultados .bg-slate-50,
+body.tema-oscuro #player-quiz-resultados .bg-amber-50 {
+  background: #121216 !important;
+  border-color: #22222A !important;
+}
+
+[data-theme="dark"] #player-quiz-res-calif,
+html.dark #player-quiz-res-calif,
+body.tema-oscuro #player-quiz-res-calif {
+  color: #38BDF8 !important;
+}
+
+[data-theme="dark"] #player-quiz-res-tiempo,
+[data-theme="dark"] #player-quiz-res-racha,
+html.dark #player-quiz-res-tiempo,
+html.dark #player-quiz-res-racha,
+body.tema-oscuro #player-quiz-res-tiempo,
+body.tema-oscuro #player-quiz-res-racha {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #player-quiz-footer,
+html.dark #player-quiz-footer,
+body.tema-oscuro #player-quiz-footer {
+  background: #08080B !important;
+  border-top: 1px solid #1E2028 !important;
+}
+
+[data-theme="dark"] #btn-quiz-anterior,
+html.dark #btn-quiz-anterior,
+body.tema-oscuro #btn-quiz-anterior {
+  background: #121216 !important;
+  border-color: #22222A !important;
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] #btn-quiz-anterior:hover:not(:disabled),
+html.dark #btn-quiz-anterior:hover:not(:disabled),
+body.tema-oscuro #btn-quiz-anterior:hover:not(:disabled) {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] #btn-quiz-siguiente,
+[data-theme="dark"] #btn-quiz-finalizar,
+html.dark #btn-quiz-siguiente,
+html.dark #btn-quiz-finalizar,
+body.tema-oscuro #btn-quiz-siguiente,
+body.tema-oscuro #btn-quiz-finalizar {
+  background: #FFFFFF !important;
+  background-image: none !important;
+  color: #08080A !important;
+  border: 1px solid #E2E8F0 !important;
+  font-weight: 700 !important;
+}
+
+[data-theme="dark"] #btn-quiz-siguiente:hover,
+[data-theme="dark"] #btn-quiz-finalizar:hover,
+html.dark #btn-quiz-siguiente:hover,
+html.dark #btn-quiz-finalizar:hover,
+body.tema-oscuro #btn-quiz-siguiente:hover,
+body.tema-oscuro #btn-quiz-finalizar:hover {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.25) !important;
+}

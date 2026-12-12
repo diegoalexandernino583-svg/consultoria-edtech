@@ -196,7 +196,8 @@ def _resolver_usuario_y_roles(correo_limpio: str):
     user = None
     try:
         user = db.execute_query(
-            """SELECT u.id, u.nombre, u.correo, u.rol, u.password_hash, u.organizacion_id, u.foto_perfil, 
+            """SELECT u.id, u.nombre, u.correo, u.rol, u.password_hash, u.organizacion_id, u.foto_perfil,
+                      u.avatar_light_url, u.avatar_dark_url,
                       u.tema_decorativo, u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                       u.colores_personalizados, u.disenos_personalizados_json,
                       COALESCE(o.nombre, 'Plataforma Global EdTech') as institucion_nombre
@@ -407,6 +408,8 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
         "institucion": institucion_nombre,
         "acceso_boveda_legal": acceso_legal,
         "foto_perfil": user.get("foto_perfil") if user else None,
+        "avatar_light_url": user.get("avatar_light_url") if user else None,
+        "avatar_dark_url": user.get("avatar_dark_url") if user else None,
         "tema_decorativo": (user.get("tema_decorativo") if user else None) or "estandar",
         "fondo_personalizado": user.get("fondo_personalizado") if user else None,
         "colores_personalizados": user.get("colores_personalizados") if user else None,
@@ -696,7 +699,8 @@ def validar_sesion(usuario_id: int = Query(...)):
         }
 
     usr = db.execute_query("""
-        SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id, u.foto_perfil, u.tema_decorativo,
+        SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id, u.foto_perfil,
+               u.avatar_light_url, u.avatar_dark_url, u.tema_decorativo,
                u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                u.colores_personalizados, u.disenos_personalizados_json,
                COALESCE(u.session_version, 1) as session_version,

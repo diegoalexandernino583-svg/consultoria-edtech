@@ -29,13 +29,21 @@ def registrar_usuario(datos: RegistroUsuarioRequest, background_tasks: Backgroun
     org_nombre = org["nombre"] if org else "Plataforma Global EdTech"
     org_id_real = org["id"] if org else None
 
-    existe = db.execute_query("SELECT id FROM usuarios WHERE correo = ?", (correo_limpio,), fetchone=True)
+    existe = db.execute_query("SELECT id, password_hash FROM usuarios WHERE LOWER(TRIM(correo)) = ?", (correo_limpio,), fetchone=True)
     if existe:
-        db.execute_query(
-            "UPDATE usuarios SET nombre = ?, password_hash = ?, rol = ?, organizacion_id = ? WHERE correo = ?",
-            (nom_elegido, pwd_hash, rol_elegido, org_id_real, correo_limpio),
-            commit=True
-        )
+        # Blindaje de contraseña: NUNCA sobreescribir password_hash existente al re-registrar o editar datos básicos
+        if not existe.get("password_hash") and datos.password and datos.password.strip():
+            db.execute_query(
+                "UPDATE usuarios SET nombre = ?, password_hash = ?, rol = ?, organizacion_id = ? WHERE id = ?",
+                (nom_elegido, pwd_hash, rol_elegido, org_id_real, existe["id"]),
+                commit=True
+            )
+        else:
+            db.execute_query(
+                "UPDATE usuarios SET nombre = ?, rol = ?, organizacion_id = ? WHERE id = ?",
+                (nom_elegido, rol_elegido, org_id_real, existe["id"]),
+                commit=True
+            )
         u_id = existe["id"]
     else:
         db.execute_query(
@@ -43,7 +51,7 @@ def registrar_usuario(datos: RegistroUsuarioRequest, background_tasks: Backgroun
             (nom_elegido, correo_limpio, pwd_hash, rol_elegido, org_id_real),
             commit=True
         )
-        u_creado = db.execute_query("SELECT id FROM usuarios WHERE correo = ?", (correo_limpio,), fetchone=True)
+        u_creado = db.execute_query("SELECT id FROM usuarios WHERE LOWER(TRIM(correo)) = ?", (correo_limpio,), fetchone=True)
         u_id = u_creado["id"] if u_creado else None
 
     registrar_en_historial_integrantes(
@@ -57,6 +65,10 @@ def registrar_usuario(datos: RegistroUsuarioRequest, background_tasks: Backgroun
 
     if u_id:
         _empujar_cambio_usuario_remoto(u_id)
+        try:
+            replicador_azure.sincronizar_inmediato(["usuarios", "historial_nuevos_integrantes"])
+        except Exception:
+            pass
 
     # Despachar correo de bienvenida ejecutivo
     asunto_b = f"✨ Bienvenido(a) a Consultoría EdTech · {org_nombre}"
@@ -619,6 +631,7 @@ def obtener_perfil_usuario(usuario_id: int = Query(...)):
     """Obtiene los datos completos del perfil del usuario autenticado en español estandarizado"""
     u = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id, u.foto_perfil,
+               u.avatar_light_url, u.avatar_dark_url,
                u.tema_decorativo, u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                u.colores_personalizados, u.disenos_personalizados_json,
                o.nombre as organizacion_nombre
@@ -637,7 +650,7 @@ def obtener_perfil_usuario(usuario_id: int = Query(...)):
 
 @router.put("/api/usuarios/perfil")
 def actualizar_perfil_usuario(usuario_id: int = Query(...), datos: Optional[ActualizarUsuarioRequest] = None):
-    """Actualiza la información básica del perfil del usuario autenticado"""
+    """Actualiza la información básica del perfil del usuario autenticado sin tocar password_hash"""
     u = db.execute_query("SELECT id, nombre, correo, rol, organizacion_id, mentor_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
@@ -648,27 +661,100 @@ def actualizar_perfil_usuario(usuario_id: int = Query(...), datos: Optional[Actu
             commit=True
         )
         _empujar_cambio_usuario_remoto(usuario_id)
+        try:
+            replicador_azure.sincronizar_inmediato(["usuarios"])
+        except Exception:
+            pass
     return {"status": "success", "mensaje": "Perfil de usuario actualizado correctamente."}
 
 
 @router.post("/api/usuarios/perfil/foto")
 def actualizar_foto_perfil(datos: PerfilFotoReq):
-    u = db.execute_query("SELECT id, nombre, correo FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
+    """Guarda foto de perfil por tema (avatar_light_url / avatar_dark_url) y replica en Azure SQL sin tocar password_hash."""
+    u = db.execute_query("SELECT id, nombre, correo, foto_perfil, avatar_light_url, avatar_dark_url FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
-    db.execute_query("UPDATE usuarios SET foto_perfil = ? WHERE id = ?", (datos.foto_perfil, datos.usuario_id), commit=True)
-    registrar_movimiento(u["correo"], "Perfil", "Actualizar_Foto", "EXITO", "Foto de perfil actualizada")
-    return {"status": "success", "mensaje": "Foto de perfil guardada exitosamente."}
+
+    modo = (datos.modo or "").strip().lower()
+    light_url = u.get("avatar_light_url")
+    dark_url = u.get("avatar_dark_url")
+    fallback_url = u.get("foto_perfil")
+
+    if datos.avatar_light_url is not None:
+        light_url = datos.avatar_light_url or None
+    if datos.avatar_dark_url is not None:
+        dark_url = datos.avatar_dark_url or None
+
+    if datos.foto_perfil:
+        if modo == "dark":
+            dark_url = datos.foto_perfil
+        elif modo == "light":
+            light_url = datos.foto_perfil
+        else:
+            light_url = datos.foto_perfil
+            fallback_url = datos.foto_perfil
+
+    fallback_url = light_url or dark_url or fallback_url
+
+    db.execute_query(
+        "UPDATE usuarios SET foto_perfil = ?, avatar_light_url = ?, avatar_dark_url = ? WHERE id = ?",
+        (fallback_url, light_url, dark_url, datos.usuario_id),
+        commit=True
+    )
+    _empujar_cambio_usuario_remoto(datos.usuario_id)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios"])
+    except Exception:
+        pass
+    etiqueta = "Modo Oscuro" if modo == "dark" else ("Modo Claro" if modo == "light" else "General")
+    registrar_movimiento(u["correo"], "Perfil", "Actualizar_Foto", "EXITO", f"Foto de perfil actualizada ({etiqueta})")
+    return {
+        "status": "success",
+        "mensaje": f"Foto de perfil ({etiqueta}) guardada y sincronizada en Azure SQL.",
+        "foto_perfil": fallback_url,
+        "avatar_light_url": light_url,
+        "avatar_dark_url": dark_url,
+    }
 
 
 @router.delete("/api/usuarios/perfil/foto/{usuario_id}")
-def eliminar_foto_perfil(usuario_id: int):
-    u = db.execute_query("SELECT id, nombre, correo FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
+def eliminar_foto_perfil(usuario_id: int, modo: Optional[str] = Query(None)):
+    """Elimina foto de perfil (claro, oscuro o ambas) y replica en Azure SQL sin tocar password_hash."""
+    u = db.execute_query("SELECT id, nombre, correo, foto_perfil, avatar_light_url, avatar_dark_url FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True)
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
-    db.execute_query("UPDATE usuarios SET foto_perfil = NULL WHERE id = ?", (usuario_id,), commit=True)
-    registrar_movimiento(u["correo"], "Perfil", "Eliminar_Foto", "EXITO", "Foto de perfil eliminada")
-    return {"status": "success", "mensaje": "Foto de perfil eliminada. Se mostrarán las iniciales."}
+
+    modo_norm = (modo or "").strip().lower()
+    light_url = u.get("avatar_light_url")
+    dark_url = u.get("avatar_dark_url")
+
+    if modo_norm == "light":
+        light_url = None
+    elif modo_norm == "dark":
+        dark_url = None
+    else:
+        light_url = None
+        dark_url = None
+
+    fallback_url = light_url or dark_url or None
+    db.execute_query(
+        "UPDATE usuarios SET foto_perfil = ?, avatar_light_url = ?, avatar_dark_url = ? WHERE id = ?",
+        (fallback_url, light_url, dark_url, usuario_id),
+        commit=True
+    )
+    _empujar_cambio_usuario_remoto(usuario_id)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios"])
+    except Exception:
+        pass
+    registrar_movimiento(u["correo"], "Perfil", "Eliminar_Foto", "EXITO", f"Foto de perfil eliminada ({modo_norm or 'todas'})")
+    return {
+        "status": "success",
+        "mensaje": "Foto de perfil eliminada y sincronizada en Azure SQL.",
+        "foto_perfil": fallback_url,
+        "avatar_light_url": light_url,
+        "avatar_dark_url": dark_url,
+    }
 
 
 @router.post("/api/usuarios/perfil/contrasena")
@@ -699,6 +785,10 @@ def cambiar_password_perfil(datos: PerfilPasswordReq):
     hash_nuevo = bcrypt.hashpw(datos.password_nueva.strip().encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     db.execute_query("UPDATE usuarios SET password_hash = ? WHERE id = ?", (hash_nuevo, datos.usuario_id), commit=True)
     _empujar_cambio_usuario_remoto(datos.usuario_id)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios"])
+    except Exception:
+        pass
     registrar_movimiento(u["correo"], "Seguridad", "Cambiar_Password_Perfil", "EXITO", "Contraseña actualizada desde panel de cuenta")
     return {"status": "success", "mensaje": "¡Contraseña actualizada con éxito y sincronizada en Azure SQL y en la Nube!"}
 
@@ -1877,6 +1967,7 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
 
     alumnos = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.foto_perfil,
+               u.avatar_light_url, u.avatar_dark_url,
                COALESCE(u.racha_semanas, 5) as racha_semanas,
                COALESCE(u.minutos_dedicados_totales, 180) as minutos_dedicados_totales,
                COALESCE(u.tema_decorativo, 'estandar') as tema_decorativo,
@@ -1896,7 +1987,12 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
         prom_avance = round(sum(float(p.get("porcentaje_avance", 0)) for p in progs) / len(progs), 1) if progs else 0.0
         cursos_comp = sum(1 for p in progs if float(p.get("porcentaje_avance", 0)) >= 80)
         
-        qz_hechos = db.execute_query("SELECT id, calificacion, aprobado FROM progreso_quizzes WHERE aprendiz_id = ?", (a_id,), fetchall=True) or []
+        qz_hechos = db.execute_query("""
+            SELECT pq.id, pq.calificacion, pq.aprobado
+            FROM progreso_quizzes pq
+            INNER JOIN quizzes_evaluaciones qe ON qe.id = pq.quiz_id AND qe.activo = 1
+            WHERE pq.aprendiz_id = ?
+        """, (a_id,), fetchall=True) or []
         mins = int(a.get("minutos_dedicados_totales", 180))
         horas = round(mins / 60, 1)
         prom_qz = round(sum(float(q.get("calificacion", 0)) for q in qz_hechos) / len(qz_hechos), 1) if qz_hechos else 0.0
@@ -1906,6 +2002,8 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
             "nombre": a["nombre"],
             "correo": a["correo"],
             "foto_perfil": a.get("foto_perfil"),
+            "avatar_light_url": a.get("avatar_light_url"),
+            "avatar_dark_url": a.get("avatar_dark_url"),
             "organizacion_nombre": a.get("organizacion_nombre", "Sin Institución"),
             "promedio_avance": prom_avance,
             "cursos_iniciados": len(progs),
@@ -1941,8 +2039,11 @@ def obtener_metricas_clase_mentor(mentor_id: int):
         ORDER BY u.id ASC
     """, (mentor_id,), fetchall=True) or []
 
-    # Quizzes del mentor
-    quizzes_mentor = db.execute_query("SELECT id FROM quizzes_evaluaciones WHERE mentor_id = ? AND activo = 1", (mentor_id,), fetchall=True) or []
+    # Quizzes activos creados por el mentor para aprendices
+    quizzes_mentor = db.execute_query("""
+        SELECT id FROM quizzes_evaluaciones
+        WHERE mentor_id = ? AND activo = 1 AND COALESCE(destinatario_rol, 'Aprendiz') = 'Aprendiz'
+    """, (mentor_id,), fetchall=True) or []
     num_quizzes_creados = len(quizzes_mentor)
 
     labels = []
@@ -1963,7 +2064,12 @@ def obtener_metricas_clase_mentor(mentor_id: int):
         prom_avance = round(sum(float(p.get("porcentaje_avance", 0)) for p in progs) / len(progs), 1) if progs else 0.0
         avances_cursos.append(prom_avance)
 
-        qz_hechos = db.execute_query("SELECT calificacion, aprobado FROM progreso_quizzes WHERE aprendiz_id = ?", (a_id,), fetchall=True) or []
+        qz_hechos = db.execute_query("""
+            SELECT pq.calificacion, pq.aprobado
+            FROM progreso_quizzes pq
+            INNER JOIN quizzes_evaluaciones qe ON qe.id = pq.quiz_id AND qe.activo = 1
+            WHERE pq.aprendiz_id = ? AND COALESCE(qe.destinatario_rol, 'Aprendiz') = 'Aprendiz'
+        """, (a_id,), fetchall=True) or []
         prom_qz = round(sum(float(q.get("calificacion", 0)) for q in qz_hechos) / len(qz_hechos), 1) if qz_hechos else 0.0
         califs_quizzes.append(prom_qz)
 

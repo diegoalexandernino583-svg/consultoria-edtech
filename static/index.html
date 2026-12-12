@@ -28,30 +28,33 @@
         }
       }
     };
-    // Regla de Blindaje: Inicio SIEMPRE en Modo Claro ('light') por defecto para visitantes nuevos o sin sesión activa.
-    // Solo se activa Modo Oscuro si el usuario tiene sesión activa y pulsó manualmente el interruptor, o llega con ?theme=dark explícito.
+    // Regla de Tema Persistente:
+    // - Visitante nuevo sin preferencia previa inicia en Modo Claro ('light').
+    // - Si existe preferencia guardada ('consultoria_theme' / 'edtech_theme') o ?theme=dark|light, se conserva incluso al cerrar sesión.
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlTheme = (urlParams.get('theme') || '').toLowerCase().trim();
-      const tieneSesionActiva = Boolean(localStorage.getItem('edtech_usuario') || sessionStorage.getItem('edtech_usuario'));
       let temaNorm = 'light';
       if (urlTheme === 'dark' || urlTheme === 'light') {
         temaNorm = urlTheme;
+        localStorage.setItem('consultoria_theme', temaNorm);
         localStorage.setItem('edtech_theme', temaNorm);
         localStorage.setItem('theme', temaNorm);
         localStorage.setItem('edtech_tema_visual', temaNorm === 'dark' ? 'oscuro' : 'claro');
-      } else if (tieneSesionActiva) {
-        const storedEdtech = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
-        if (storedEdtech === 'dark' || storedEdtech === 'light') {
-          temaNorm = storedEdtech;
-        } else {
-          temaNorm = (localStorage.getItem('edtech_tema_visual') === 'oscuro') ? 'dark' : 'light';
-        }
       } else {
-        temaNorm = 'light';
-        localStorage.setItem('edtech_theme', 'light');
-        localStorage.setItem('theme', 'light');
-        localStorage.setItem('edtech_tema_visual', 'claro');
+        const storedTheme = (
+          localStorage.getItem('consultoria_theme') ||
+          localStorage.getItem('edtech_theme') ||
+          localStorage.getItem('theme') ||
+          ''
+        ).toLowerCase().trim();
+        if (storedTheme === 'dark' || storedTheme === 'light') {
+          temaNorm = storedTheme;
+        } else if (localStorage.getItem('edtech_tema_visual') === 'oscuro') {
+          temaNorm = 'dark';
+        } else {
+          temaNorm = 'light';
+        }
       }
       const esOscuroInit = (temaNorm === 'dark');
       document.documentElement.setAttribute('data-theme', temaNorm);
@@ -66,7 +69,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_golden_v40">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_dark_persist_v41">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -2742,16 +2745,54 @@
                   </div>
                 </div>
 
-                <div class="pt-6 border-t border-slate-100 w-full space-y-2">
-                  <input type="file" id="input-archivo-foto-perfil" accept="image/*" onchange="procesarSubidaFotoPerfil(event)" class="hidden">
-                  <button onclick="document.getElementById('input-archivo-foto-perfil').click()" class="w-full py-2 px-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                    <span>Subir Foto de Perfil</span>
-                  </button>
-                  <button onclick="eliminarFotoPerfil()" class="w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                    <i data-lucide="trash" class="w-3.5 h-3.5 text-rose-500"></i>
-                    <span>Quitar Foto</span>
-                  </button>
+                <div class="pt-5 border-t border-slate-100 dark:border-[#1E2028] w-full space-y-3 text-left">
+                  <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400 text-center">Fotos de Perfil por Tema (Opcionales)</p>
+
+                  <!-- Foto Modo Claro -->
+                  <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div id="cfg-avatar-light-thumb" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-[10px] font-bold text-slate-500 overflow-hidden shrink-0">
+                        <i data-lucide="sun" class="w-4 h-4 text-sky-600"></i>
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-[#0F172A] dark:text-[#F4F4F6] truncate">Foto de Perfil — Modo Claro</p>
+                        <p id="cfg-avatar-light-status" class="text-[10px] text-slate-400 truncate">Opcional · Sin cargar</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <input type="file" id="input-archivo-foto-perfil-light" accept="image/*" onchange="procesarSubidaFotoPerfil(event, 'light')" class="hidden">
+                      <button type="button" onclick="document.getElementById('input-archivo-foto-perfil-light').click()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#121318] dark:hover:bg-[#061A33] dark:text-[#F4F4F6] dark:border-[#27272A] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1" title="Subir foto para Modo Claro">
+                        <i data-lucide="camera" class="w-3 h-3"></i>
+                        <span>Subir</span>
+                      </button>
+                      <button type="button" onclick="eliminarFotoPerfil('light')" class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-rose-600 border border-slate-200 dark:bg-[#121318] dark:hover:bg-[#1E1B24] dark:text-slate-400 dark:border-[#27272A] transition-all cursor-pointer" title="Quitar foto Modo Claro">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Foto Modo Oscuro -->
+                  <div class="p-2.5 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div id="cfg-avatar-dark-thumb" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#18181F] border border-slate-200 dark:border-[#27272A] flex items-center justify-center text-[10px] font-bold text-slate-500 overflow-hidden shrink-0">
+                        <i data-lucide="moon" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-[#0F172A] dark:text-[#F4F4F6] truncate">Foto de Perfil — Modo Oscuro</p>
+                        <p id="cfg-avatar-dark-status" class="text-[10px] text-slate-400 truncate">Opcional · Sin cargar</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <input type="file" id="input-archivo-foto-perfil-dark" accept="image/*" onchange="procesarSubidaFotoPerfil(event, 'dark')" class="hidden">
+                      <button type="button" onclick="document.getElementById('input-archivo-foto-perfil-dark').click()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#121318] dark:hover:bg-[#061A33] dark:text-[#F4F4F6] dark:border-[#27272A] dark:hover:border-[#0EA5E9] text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1" title="Subir foto para Modo Oscuro">
+                        <i data-lucide="camera" class="w-3 h-3"></i>
+                        <span>Subir</span>
+                      </button>
+                      <button type="button" onclick="eliminarFotoPerfil('dark')" class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-rose-600 border border-slate-200 dark:bg-[#121318] dark:hover:bg-[#1E1B24] dark:text-slate-400 dark:border-[#27272A] transition-all cursor-pointer" title="Quitar foto Modo Oscuro">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -5614,6 +5655,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_golden_v40"></script>
+  <script src="/static/app.js?v=20261212_dark_persist_v41"></script>
 </body>
 </html>

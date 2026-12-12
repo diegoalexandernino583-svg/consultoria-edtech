@@ -990,8 +990,17 @@ class ReplicadorAzure:
                     placeholders = ", ".join("?" for _ in cols)
                     filas_norm = [tuple(self._normalizar(v) for v in f) for f in filas_remotas]
                     if filas_norm:
+                        if tabla == "usuarios" and "correo" in cols:
+                            idx_correo = cols.index("correo")
+                            for fila_u in filas_norm:
+                                c_mail = str(fila_u[idx_correo] or "").strip().lower()
+                                if c_mail:
+                                    sl.execute(
+                                        "DELETE FROM usuarios WHERE LOWER(TRIM(correo)) = ? AND id != ?",
+                                        (c_mail, fila_u[idx_id])
+                                    )
                         sl.executemany(
-                            f"INSERT OR IGNORE INTO {tabla} ({cols_sql}) VALUES ({placeholders})",
+                            f"INSERT OR REPLACE INTO {tabla} ({cols_sql}) VALUES ({placeholders})",
                             filas_norm
                         )
                         total_hidratadas += len(filas_norm)
@@ -1213,11 +1222,12 @@ class DatabaseManager:
         except Exception:
             pass
 
-        # Migración para foto de perfil de usuario
-        try:
-            cursor.execute("ALTER TABLE usuarios ADD COLUMN foto_perfil TEXT DEFAULT NULL")
-        except Exception:
-            pass
+        # Migración para foto de perfil de usuario (legacy + doble foto Modo Claro / Modo Oscuro)
+        for col_avatar in ("foto_perfil", "avatar_light_url", "avatar_dark_url"):
+            try:
+                cursor.execute(f"ALTER TABLE usuarios ADD COLUMN {col_avatar} TEXT DEFAULT NULL")
+            except Exception:
+                pass
 
         # Tabla de Papelera y Respaldo de Integrantes Eliminados
         cursor.execute("""
@@ -4113,7 +4123,10 @@ class ActualizarTemaDecorativoRequest(BaseModel):
 
 class PerfilFotoReq(BaseModel):
     usuario_id: int
-    foto_perfil: str
+    foto_perfil: Optional[str] = None
+    modo: Optional[str] = None
+    avatar_light_url: Optional[str] = None
+    avatar_dark_url: Optional[str] = None
 
 class PerfilPasswordReq(BaseModel):
     usuario_id: int
@@ -4505,7 +4518,7 @@ def _empujar_cambio_usuario_remoto(usuario_id: int):
     def _worker_push():
         try:
             u = db.execute_query(
-                "SELECT id, organizacion_id, mentor_id, nombre, correo, rol, password_hash FROM usuarios WHERE id = ?",
+                "SELECT id, organizacion_id, mentor_id, nombre, correo, rol, password_hash, foto_perfil, avatar_light_url, avatar_dark_url FROM usuarios WHERE id = ?",
                 (usuario_id,), fetchone=True
             )
             if not u:

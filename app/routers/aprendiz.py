@@ -254,11 +254,12 @@ def crear_quiz_mentor(req: CrearQuizRequest):
         dest_rol = "Aprendiz"
     col_titulo = (req.coleccion_titulo or "").strip() or None
 
-    db.execute_query("""
+    quiz_id = db.execute_query("""
         INSERT INTO quizzes_evaluaciones (mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json, destinatario_rol, coleccion_titulo)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json, dest_rol, col_titulo), commit=True)
+    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json, dest_rol, col_titulo), return_id=True, commit=True)
 
+    invalidar_cache_metricas()
     try:
         replicador_azure.sincronizar_inmediato(["quizzes_evaluaciones"])
     except Exception:
@@ -266,7 +267,7 @@ def crear_quiz_mentor(req: CrearQuizRequest):
 
     destino_txt = "mentores" if dest_rol == "Mentor" else "aprendices"
     registrar_movimiento(m["nombre"], "Tutorias", "Crear_Quiz_Evaluativo", "EXITO", f"{req.tipo} '{req.titulo}' creado para {destino_txt}")
-    return {"status": "success", "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus {destino_txt}."}
+    return {"status": "success", "quiz_id": quiz_id, "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus {destino_txt}."}
 
 
 @router.get("/api/admin/convenio/{org_id}/quizzes-mentores")
@@ -376,6 +377,11 @@ def obtener_quizzes_y_resultados_mentores_admin(org_id: int):
 def eliminar_quiz_mentor(quiz_id: int):
     """Elimina un quiz o evaluación creado por un mentor"""
     db.execute_query("UPDATE quizzes_evaluaciones SET activo = 0 WHERE id = ?", (quiz_id,), commit=True)
+    invalidar_cache_metricas()
+    try:
+        replicador_azure.sincronizar_inmediato(["quizzes_evaluaciones"])
+    except Exception:
+        pass
     return {"status": "success", "mensaje": "Quiz eliminado correctamente."}
 
 
@@ -413,19 +419,20 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
     aprobado = 1 if calificacion >= 70.0 else 0
     resp_guardar = json.dumps(respuestas_aprendiz, ensure_ascii=False)
 
-    # Actualizar o insertar resultado
+    # Actualizar o insertar resultado en tiempo real
+    fecha_ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     ya_existe = db.execute_query("SELECT id FROM progreso_quizzes WHERE quiz_id = ? AND aprendiz_id = ?", (quiz_id, req.aprendiz_id), fetchone=True)
     if ya_existe:
         db.execute_query("""
             UPDATE progreso_quizzes 
-            SET calificacion = ?, aprobado = ?, tiempo_segundos = ?, respuestas_json = ?, fecha_completado = DATETIME('now', 'localtime')
+            SET calificacion = ?, aprobado = ?, tiempo_segundos = ?, respuestas_json = ?, fecha_completado = ?
             WHERE id = ?
-        """, (calificacion, aprobado, req.tiempo_segundos, resp_guardar, ya_existe["id"]), commit=True)
+        """, (calificacion, aprobado, req.tiempo_segundos, resp_guardar, fecha_ahora, ya_existe["id"]), commit=True)
     else:
         db.execute_query("""
-            INSERT INTO progreso_quizzes (quiz_id, aprendiz_id, calificacion, aprobado, tiempo_segundos, respuestas_json)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (quiz_id, req.aprendiz_id, calificacion, aprobado, req.tiempo_segundos, resp_guardar), commit=True)
+            INSERT INTO progreso_quizzes (quiz_id, aprendiz_id, calificacion, aprobado, tiempo_segundos, respuestas_json, fecha_completado)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (quiz_id, req.aprendiz_id, calificacion, aprobado, req.tiempo_segundos, resp_guardar, fecha_ahora), commit=True)
 
     # Sumar tiempo al usuario y registrar actividad con su rol real
     u_info = db.execute_query("SELECT rol, racha_semanas FROM usuarios WHERE id = ?", (req.aprendiz_id,), fetchone=True) or {}
@@ -443,8 +450,10 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
         VALUES (?, ?, 'Evaluación / Quiz', ?)
     """, (req.aprendiz_id, rol_real_usr, minutos_sumar), commit=True)
 
+    invalidar_cache_metricas()
     try:
-        replicador_azure.sincronizar_inmediato(["progreso_quizzes", "usuarios"])
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato(["progreso_quizzes", "usuarios", "registro_actividades_tiempo"])
     except Exception:
         pass
 

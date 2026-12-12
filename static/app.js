@@ -409,17 +409,53 @@ function cerrarSesion() {
   sessionStorage.removeItem('bodega_desbloqueada');
   localStorage.removeItem('edtech_usuario');
   sessionStorage.removeItem('edtech_usuario');
-  // Al cerrar sesión, restablecer SIEMPRE a Modo Claro (Blanco Puro) por defecto
+  // Preservar el tema activo ('dark' o 'light') al cerrar sesión para que el Login conserve la elección del usuario
+  const temaActivoSalida = (
+    document.documentElement.getAttribute('data-theme') === 'dark' ||
+    document.documentElement.classList.contains('dark') ||
+    localStorage.getItem('consultoria_theme') === 'dark' ||
+    localStorage.getItem('edtech_theme') === 'dark'
+  ) ? 'dark' : 'light';
   try {
-    localStorage.setItem('edtech_theme', 'light');
-    localStorage.setItem('theme', 'light');
-    localStorage.setItem('edtech_tema_visual', 'claro');
+    localStorage.setItem('consultoria_theme', temaActivoSalida);
+    localStorage.setItem('edtech_theme', temaActivoSalida);
+    localStorage.setItem('theme', temaActivoSalida);
+    localStorage.setItem('edtech_tema_visual', temaActivoSalida === 'dark' ? 'oscuro' : 'claro');
   } catch (_) {}
   mostrarToast('Has cerrado la sesión de forma segura.', 'info');
   mostrarPantallaLogin();
-  aplicarTemaYLogos('claro');
-  sincronizarEnlacesWebConTema('light');
+  aplicarTemaYLogos(temaActivoSalida);
+  sincronizarEnlacesWebConTema(temaActivoSalida);
 }
+
+function obtenerFotoPerfilPorTema(usuarioObj) {
+  if (!usuarioObj) return '';
+  const esOscuro = (
+    document.documentElement.getAttribute('data-theme') === 'dark' ||
+    document.documentElement.classList.contains('dark') ||
+    document.body.classList.contains('tema-oscuro')
+  );
+  const lightUrl = String(usuarioObj.avatar_light_url || '').trim();
+  const darkUrl = String(usuarioObj.avatar_dark_url || '').trim();
+  const fallbackUrl = String(usuarioObj.foto_perfil || usuarioObj.avatar_url || usuarioObj.foto_url || '').trim();
+  if (esOscuro) {
+    return darkUrl || lightUrl || fallbackUrl;
+  }
+  return lightUrl || darkUrl || fallbackUrl;
+}
+window.obtenerFotoPerfilPorTema = obtenerFotoPerfilPorTema;
+
+function actualizarAvataresUsuarioPorTema() {
+  if (!currentUser) return;
+  const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
+  const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
+  const fotoTema = obtenerFotoPerfilPorTema(currentUser);
+  const avatarSidebar = document.getElementById('sidebar-avatar');
+  if (avatarSidebar) renderizarAvatarUnificado(avatarSidebar, iniciales, fotoTema);
+  const avatarCfg = document.getElementById('cfg-perfil-avatar-preview');
+  if (avatarCfg) renderizarAvatarUnificado(avatarCfg, iniciales, fotoTema, 'cfg-perfil-avatar-iniciales');
+}
+window.actualizarAvataresUsuarioPorTema = actualizarAvataresUsuarioPorTema;
 
 function obtenerIniciales(nombre) {
   if (!nombre) return 'ED';
@@ -467,7 +503,7 @@ function actualizarPerfilSidebar() {
 
   const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
   const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
-  const fotoPerfil = currentUser.foto_perfil || currentUser.avatar_url || currentUser.foto_url || '';
+  const fotoPerfil = obtenerFotoPerfilPorTema(currentUser);
 
   renderizarAvatarUnificado(avatar, iniciales, fotoPerfil);
 
@@ -1213,21 +1249,20 @@ function obtenerTemaInicialSincronizado() {
     const params = new URLSearchParams(window.location.search);
     const urlTheme = (params.get('theme') || '').toLowerCase().trim();
     if (urlTheme === 'dark' || urlTheme === 'light') {
+      localStorage.setItem('consultoria_theme', urlTheme);
       localStorage.setItem('edtech_theme', urlTheme);
       localStorage.setItem('theme', urlTheme);
       localStorage.setItem('edtech_tema_visual', urlTheme === 'dark' ? 'oscuro' : 'claro');
       return urlTheme;
     }
-    const tieneSesion = Boolean(localStorage.getItem('edtech_usuario') || sessionStorage.getItem('edtech_usuario'));
-    if (!tieneSesion) {
-      localStorage.setItem('edtech_theme', 'light');
-      localStorage.setItem('theme', 'light');
-      localStorage.setItem('edtech_tema_visual', 'claro');
-      return 'light';
-    }
-    const edtechTheme = (localStorage.getItem('edtech_theme') || localStorage.getItem('theme') || '').toLowerCase().trim();
-    if (edtechTheme === 'dark' || edtechTheme === 'light') {
-      return edtechTheme;
+    const storedTheme = (
+      localStorage.getItem('consultoria_theme') ||
+      localStorage.getItem('edtech_theme') ||
+      localStorage.getItem('theme') ||
+      ''
+    ).toLowerCase().trim();
+    if (storedTheme === 'dark' || storedTheme === 'light') {
+      return storedTheme;
     }
     return (localStorage.getItem('edtech_tema_visual') === 'oscuro') ? 'dark' : 'light';
   } catch (e) {
@@ -1283,6 +1318,7 @@ function aplicarTemaYLogos(tema) {
   }
 
   try {
+    localStorage.setItem('consultoria_theme', temaWeb);
     localStorage.setItem('edtech_theme', temaWeb);
     localStorage.setItem('theme', temaWeb);
     localStorage.setItem('edtech_tema_visual', modo);
@@ -1354,6 +1390,16 @@ function aplicarTemaYLogos(tema) {
   }
   if (typeof cargarNodosInstitucionales === 'function' && document.getElementById('vista-nodos') && !document.getElementById('vista-nodos').classList.contains('hidden')) {
     cargarNodosInstitucionales();
+  }
+
+  if (typeof actualizarAvataresUsuarioPorTema === 'function' && currentUser) {
+    actualizarAvataresUsuarioPorTema();
+  }
+  if (typeof cargarMetricasYGraficasMentor === 'function' && document.getElementById('vista-mentor') && !document.getElementById('vista-mentor').classList.contains('hidden')) {
+    cargarMetricasYGraficasMentor();
+  }
+  if (typeof renderizarCuadroHonorTop5AprendicesMentor === 'function' && window.mentorAlumnosActuales && document.getElementById('tabla-top5-aprendices-mentor-body')) {
+    renderizarCuadroHonorTop5AprendicesMentor(window.mentorAlumnosActuales);
   }
 
   if (typeof refrescarIconos === 'function') refrescarIconos();
@@ -4558,14 +4604,14 @@ function renderizarPreguntaPlayerQuiz() {
     container.innerHTML = (p.opciones || []).map((opt, idx) => {
       const isSelected = (respuestaSeleccionada === idx);
       return `
-        <div onclick="seleccionarOpcionPlayerQuiz(${idx})" class="p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all flex items-center justify-between ${isSelected ? 'bg-cyan-50 border-cyan-500 text-cyan-950 shadow-sm ring-1 ring-cyan-400' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}">
+        <div onclick="seleccionarOpcionPlayerQuiz(${idx})" class="quiz-opcion-item ${isSelected ? 'quiz-opcion-seleccionada bg-cyan-50 border-cyan-500 text-cyan-950 shadow-sm ring-1 ring-cyan-400 dark:bg-[#061A33] dark:border-[#0EA5E9] dark:text-[#FFFFFF] dark:ring-[#0EA5E9]/40' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-[#121216] dark:border-[#22222A] dark:text-[#E4E4E7] dark:hover:bg-[#18181F] dark:hover:border-[#38BDF8]/50'} p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all flex items-center justify-between">
           <div class="flex items-center gap-3">
-            <span class="w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs ${isSelected ? 'bg-cyan-600 text-white' : 'bg-slate-100 text-slate-600'}">
+            <span class="w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs ${isSelected ? 'bg-cyan-600 text-white dark:bg-[#0EA5E9] dark:text-[#050507]' : 'bg-slate-100 text-slate-600 dark:bg-[#1C1C24] dark:text-[#A1A1AA]'}">
               ${letras[idx] || (idx + 1)}
             </span>
             <span class="text-xs">${opt}</span>
           </div>
-          <div class="w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-cyan-600 bg-cyan-600 text-white' : 'border-slate-300'}">
+          <div class="w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-cyan-600 bg-cyan-600 text-white dark:border-[#0EA5E9] dark:bg-[#0EA5E9] dark:text-[#050507]' : 'border-slate-300 dark:border-[#3F3F46]'}">
             ${isSelected ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : ''}
           </div>
         </div>
@@ -4676,6 +4722,8 @@ async function enviarRespuestasQuiz() {
       currentUser.racha_semanas = json.racha_semanas;
       if (currentUser.rol === 'Mentor' && typeof cargarQuizzesAsignadosAlMentor === 'function') {
         cargarQuizzesAsignadosAlMentor();
+      } else if ((currentUser.rol === 'Aprendiz' || currentUser.rol === 'Estudiante') && typeof cargarCursosAprendiz === 'function') {
+        cargarCursosAprendiz();
       }
     }
 
@@ -5919,11 +5967,11 @@ function renderizarCuadroHonorTop5AprendicesMentor(alumnos) {
 
   const medallas = ['🥇 #1', '🥈 #2', '🥉 #3', '#4', '#5'];
   const insignias = [
-    'bg-amber-100 text-amber-900 border-amber-300 font-black',
-    'bg-slate-200 text-slate-800 border-slate-300 font-black',
-    'bg-orange-100 text-orange-900 border-orange-300 font-black',
-    'bg-slate-100 text-slate-700 border-slate-200 font-bold',
-    'bg-slate-100 text-slate-700 border-slate-200 font-bold'
+    'cuadro-honor-rank-badge bg-amber-100 text-amber-900 border-amber-300 dark:bg-[#1A1625] dark:text-white dark:border-[#3B2866] font-black',
+    'cuadro-honor-rank-badge bg-slate-200 text-slate-800 border-slate-300 dark:bg-[#121318] dark:text-white dark:border-[#27272A] font-black',
+    'cuadro-honor-rank-badge bg-orange-100 text-orange-900 border-orange-300 dark:bg-[#121318] dark:text-white dark:border-[#27272A] font-black',
+    'cuadro-honor-rank-badge bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#121318] dark:text-[#E4E4E7] dark:border-[#27272A] font-bold',
+    'cuadro-honor-rank-badge bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#121318] dark:text-[#E4E4E7] dark:border-[#27272A] font-bold'
   ];
 
   tbody.innerHTML = top5.map((a, idx) => {
@@ -5935,9 +5983,10 @@ function renderizarCuadroHonorTop5AprendicesMentor(alumnos) {
     const racha = (a.racha_semanas !== undefined) ? a.racha_semanas : (a.racha_semanal || 5);
     const quizzesAprob = a.quizzes_aprobados || 0;
     const quizzesTotal = a.quizzes_completados || 0;
+    const fotoAlumno = obtenerFotoPerfilPorTema(a);
 
     return `
-      <tr class="hover:bg-slate-50 transition-colors ${idx < 3 ? 'bg-amber-50/20' : ''}">
+      <tr class="hover:bg-slate-50 dark:hover:bg-[#121216] transition-colors ${idx < 3 ? 'bg-amber-50/20 dark:bg-[#0F1016]' : ''}">
         <td class="py-3 text-center">
           <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl text-xs border shadow-2xs ${estiloInsignia}">
             ${medalla}
@@ -5945,34 +5994,34 @@ function renderizarCuadroHonorTop5AprendicesMentor(alumnos) {
         </td>
         <td class="py-3">
           <div class="flex items-center gap-3">
-            ${a.foto_perfil 
-              ? `<img src="${a.foto_perfil}" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 shadow-2xs">` 
-              : `<div class="w-8 h-8 rounded-full bg-cyan-100 text-cyan-900 font-bold text-xs flex items-center justify-center shrink-0 border border-cyan-200">${obtenerIniciales(a.nombre)}</div>`}
+            ${fotoAlumno 
+              ? `<img src="${fotoAlumno}" class="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-[#27272A] shrink-0 shadow-2xs">` 
+              : `<div class="w-8 h-8 rounded-full bg-cyan-100 text-cyan-900 dark:bg-[#18181F] dark:text-white font-bold text-xs flex items-center justify-center shrink-0 border border-cyan-200 dark:border-[#27272A]">${obtenerIniciales(a.nombre)}</div>`}
             <div class="min-w-0">
-              <strong class="font-bold text-[#0a192f] block truncate">${escapeHtml(a.nombre)}</strong>
-              <span class="font-mono text-[11px] text-cyan-700 block truncate">${escapeHtml(a.correo)}</span>
+              <strong class="font-bold text-[#0a192f] dark:text-white block truncate">${escapeHtml(a.nombre)}</strong>
+              <span class="font-mono text-[11px] text-cyan-700 dark:text-sky-400 block truncate">${escapeHtml(a.correo)}</span>
             </div>
           </div>
         </td>
         <td class="py-3">
           <div class="flex items-center gap-2">
-            <div class="w-24 bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
+            <div class="w-24 bg-slate-100 dark:bg-[#18181F] rounded-full h-2 overflow-hidden border border-slate-200 dark:border-[#27272A]">
               <div class="bg-gradient-to-r from-cyan-600 to-blue-600 h-2 rounded-full" style="width: ${avance}%"></div>
             </div>
-            <span class="font-extrabold text-[#0a192f] text-xs">${avance}%</span>
+            <span class="font-extrabold text-[#0a192f] dark:text-white text-xs">${avance}%</span>
           </div>
         </td>
         <td class="py-3">
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 font-bold text-xs">
-            <i data-lucide="award" class="w-3.5 h-3.5 text-purple-600"></i>
+          <span class="cuadro-honor-quizzes-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 dark:bg-[#1A1625] dark:text-white dark:border-[#3B2866] font-bold text-xs">
+            <i data-lucide="award" class="w-3.5 h-3.5 text-purple-600 dark:text-[#A78BFA]"></i>
             <span>${quizzesAprob} de ${quizzesTotal} (${quizzesTotal > 0 ? Math.round((quizzesAprob/quizzesTotal)*100) : 0}%)</span>
           </span>
         </td>
-        <td class="py-3 font-semibold text-xs text-slate-700">
+        <td class="py-3 font-semibold text-xs text-slate-700 dark:text-slate-300">
           ⏱️ ${mins} min
         </td>
         <td class="py-3 text-center">
-          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-black text-xs">
+          <span class="cuadro-honor-racha-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 dark:bg-[#121318] dark:text-white dark:border-[#27272A] font-black text-xs">
             🔥 ${racha} sem
           </span>
         </td>
@@ -6196,28 +6245,47 @@ async function cargarMetricasYGraficasMentor() {
       });
     }
 
-    // Gráfica de Dona: Distribución Quizzes
+    // Gráfica de Dona: Distribución Quizzes (Paleta fría armónica en Modo Oscuro, Modo Claro intacto)
     const ctxPie = document.getElementById('chart-mentor-distribucion-quizzes');
     if (ctxPie && typeof Chart !== 'undefined') {
       if (chartMentorQuizzes) chartMentorQuizzes.destroy();
       const dist = data.distribucion_quizzes || { aprobados: 0, no_aprobados: 0, pendientes: 0 };
       const totalDist = dist.aprobados + dist.no_aprobados + dist.pendientes;
+      const esTemaOscuroPie = (
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.documentElement.classList.contains('dark') ||
+        document.body.classList.contains('tema-oscuro')
+      );
+      const coloresPie = esTemaOscuroPie
+        ? (totalDist > 0 ? ['#10B981', '#8B5CF6', '#222634'] : ['#222634'])
+        : (totalDist > 0 ? ['#10B981', '#F59E0B', '#94A3B8'] : ['#E2E8F0']);
+      const bordePie = esTemaOscuroPie ? '#0D0E12' : '#FFFFFF';
       chartMentorQuizzes = new Chart(ctxPie, {
         type: 'doughnut',
         data: {
           labels: ['Aprobados', 'No Aprobados', 'Pendientes'],
           datasets: [{
             data: totalDist > 0 ? [dist.aprobados, dist.no_aprobados, dist.pendientes] : [1, 0, 0],
-            backgroundColor: totalDist > 0 ? ['#10B981', '#F59E0B', '#94A3B8'] : ['#E2E8F0'],
+            backgroundColor: coloresPie,
             borderWidth: 2,
-            borderColor: '#FFFFFF'
+            borderColor: bordePie,
+            hoverOffset: 4
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          cutout: '62%',
           plugins: {
-            legend: { position: 'bottom' }
+            legend: {
+              position: 'bottom',
+              labels: {
+                color: esTemaOscuroPie ? '#E4E4E7' : '#334155',
+                usePointStyle: true,
+                padding: 14,
+                font: { size: 11, weight: '600' }
+              }
+            }
           }
         }
       });
@@ -11406,8 +11474,9 @@ function inicializarVistaConfiguraciones(subTabApertura = null) {
 
   const partes = (currentUser.nombre || 'Usuario').trim().split(/\s+/);
   const iniciales = partes.length >= 2 ? (partes[0][0] + partes[1][0]).toUpperCase() : (currentUser.nombre || 'US').substring(0, 2).toUpperCase();
-  const fotoPerfilCfg = currentUser.foto_perfil || currentUser.avatar_url || currentUser.foto_url || '';
+  const fotoPerfilCfg = obtenerFotoPerfilPorTema(currentUser);
   renderizarAvatarUnificado(avatarPrev, iniciales, fotoPerfilCfg, 'cfg-perfil-avatar-iniciales');
+  actualizarPreviewsDobleAvatarConfig();
 
   // Ocultar siempre Conectividad, Papelera, Power BI y pestañas extra
   const tabsOcultas = ['personalizacion', 'conectividad', 'backups', 'papelera', 'powerbi'];
@@ -11479,7 +11548,35 @@ async function descargarCopiaSeguridadInstitucional() {
   }
 }
 
-async function procesarSubidaFotoPerfil(event) {
+function actualizarPreviewsDobleAvatarConfig() {
+  if (!currentUser) return;
+  const lightUrl = String(currentUser.avatar_light_url || '').trim();
+  const darkUrl = String(currentUser.avatar_dark_url || '').trim();
+
+  const thumbL = document.getElementById('cfg-avatar-light-thumb');
+  const statusL = document.getElementById('cfg-avatar-light-status');
+  if (thumbL) {
+    thumbL.innerHTML = lightUrl
+      ? `<img src="${lightUrl}" alt="Foto Modo Claro" class="w-full h-full object-cover rounded-full">`
+      : `<i data-lucide="sun" class="w-4 h-4 text-sky-600"></i>`;
+  }
+  if (statusL) {
+    statusL.innerText = lightUrl ? 'Cargada · Activa en Modo Claro' : (darkUrl ? 'Usando foto Oscuro como respaldo' : 'Opcional · Sin cargar');
+  }
+
+  const thumbD = document.getElementById('cfg-avatar-dark-thumb');
+  const statusD = document.getElementById('cfg-avatar-dark-status');
+  if (thumbD) {
+    thumbD.innerHTML = darkUrl
+      ? `<img src="${darkUrl}" alt="Foto Modo Oscuro" class="w-full h-full object-cover rounded-full">`
+      : `<i data-lucide="moon" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>`;
+  }
+  if (statusD) {
+    statusD.innerText = darkUrl ? 'Cargada · Activa en Modo Oscuro' : (lightUrl ? 'Usando foto Claro como respaldo' : 'Opcional · Sin cargar');
+  }
+}
+
+async function procesarSubidaFotoPerfil(event, modo = 'light') {
   const archivo = event.target.files[0];
   if (!archivo) return;
 
@@ -11493,51 +11590,72 @@ async function procesarSubidaFotoPerfil(event) {
     return;
   }
 
+  const modoFinal = (modo === 'dark') ? 'dark' : 'light';
   const reader = new FileReader();
   reader.onload = async function(e) {
     const dataUrl = e.target.result;
     try {
+      const payload = {
+        usuario_id: currentUser.id,
+        foto_perfil: dataUrl,
+        modo: modoFinal
+      };
+      if (modoFinal === 'dark') payload.avatar_dark_url = dataUrl;
+      else payload.avatar_light_url = dataUrl;
+
       const res = await fetch(`${API_BASE}/api/usuarios/perfil/foto`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario_id: currentUser.id, foto_perfil: dataUrl })
+        body: JSON.stringify(payload)
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.detail || 'Error al guardar foto');
 
-      currentUser.foto_perfil = dataUrl;
+      currentUser.foto_perfil = json.foto_perfil ?? dataUrl;
+      currentUser.avatar_light_url = json.avatar_light_url ?? (modoFinal === 'light' ? dataUrl : currentUser.avatar_light_url);
+      currentUser.avatar_dark_url = json.avatar_dark_url ?? (modoFinal === 'dark' ? dataUrl : currentUser.avatar_dark_url);
       localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
       sessionStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
       actualizarPerfilSidebar();
       inicializarVistaConfiguraciones();
-      mostrarToast('¡Foto de perfil actualizada correctamente!', 'exito');
+      mostrarToast(`¡Foto de perfil (${modoFinal === 'dark' ? 'Modo Oscuro' : 'Modo Claro'}) guardada en Azure SQL!`, 'exito');
     } catch (err) {
       console.error(err);
       mostrarToast(err.message, 'error');
+    } finally {
+      if (event.target) event.target.value = '';
     }
   };
   reader.readAsDataURL(archivo);
 }
 
-async function eliminarFotoPerfil() {
-  if (!currentUser.foto_perfil) {
-    mostrarToast('No tienes foto de perfil asignada.', 'info');
+async function eliminarFotoPerfil(modo = null) {
+  const modoNorm = (modo === 'light' || modo === 'dark') ? modo : null;
+  const tieneTarget = modoNorm === 'light'
+    ? Boolean(currentUser.avatar_light_url)
+    : (modoNorm === 'dark' ? Boolean(currentUser.avatar_dark_url) : Boolean(currentUser.foto_perfil || currentUser.avatar_light_url || currentUser.avatar_dark_url));
+
+  if (!tieneTarget) {
+    mostrarToast('No hay foto cargada para este modo.', 'info');
     return;
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/usuarios/perfil/foto/${currentUser.id}`, {
+    const qs = modoNorm ? `?modo=${modoNorm}` : '';
+    const res = await fetch(`${API_BASE}/api/usuarios/perfil/foto/${currentUser.id}${qs}`, {
       method: 'DELETE'
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al eliminar foto');
 
-    currentUser.foto_perfil = null;
+    currentUser.foto_perfil = json.foto_perfil ?? null;
+    currentUser.avatar_light_url = json.avatar_light_url ?? null;
+    currentUser.avatar_dark_url = json.avatar_dark_url ?? null;
     localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
     sessionStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
     actualizarPerfilSidebar();
     inicializarVistaConfiguraciones();
-    mostrarToast('Foto eliminada. Se mostrarán tus iniciales.', 'info');
+    mostrarToast('Foto de perfil eliminada y sincronizada en Azure SQL.', 'info');
   } catch (err) {
     console.error(err);
     mostrarToast(err.message, 'error');
