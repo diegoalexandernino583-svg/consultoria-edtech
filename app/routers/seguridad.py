@@ -661,6 +661,7 @@ def obtener_expediente_usuario(usuario_id: int):
 
     progresos = db.execute_query(
         """SELECT p.id, p.curso_id, COALESCE(mc.titulo, 'Módulo #' || p.curso_id) as titulo,
+                  COALESCE(mc.total_modulos, 3) as total_modulos,
                   p.porcentaje_avance, p.modulos_completados, p.tiempo_dedicado_minutos, p.estado, p.fecha_actualizacion
            FROM progreso_cursos p
            LEFT JOIN material_capacitacion mc ON mc.id = p.curso_id
@@ -670,14 +671,46 @@ def obtener_expediente_usuario(usuario_id: int):
         fetchall=True
     ) or []
 
-    quizzes = db.execute_query(
-        """SELECT id, curso_id, titulo_quiz, respuestas_correctas, total_preguntas, calificacion, aprobado, tiempo_minutos, fecha_entrega
-           FROM quizzes_evaluativos
-           WHERE usuario_id = ?
-           ORDER BY id DESC LIMIT 50""",
+    certificados_modulos = db.execute_query(
+        """SELECT cm.id, cm.coleccion_id, COALESCE(mc.titulo, 'Colección #' || cm.coleccion_id) as coleccion_titulo,
+                  cm.modulo_numero, cm.archivo_pdf_nombre,
+                  COALESCE(cm.estado_validacion, 'Subido') as estado_validacion,
+                  cm.fecha_subida, cm.validado_por_nombre, cm.fecha_validacion
+           FROM certificados_modulos cm
+           LEFT JOIN material_capacitacion mc ON mc.id = cm.coleccion_id
+           WHERE cm.usuario_id = ?
+           ORDER BY cm.coleccion_id ASC, cm.modulo_numero ASC, cm.id DESC""",
         (usuario_id,),
         fetchall=True
     ) or []
+
+    quizzes = db.execute_query(
+        """SELECT pq.id, pq.quiz_id as curso_id, COALESCE(qe.titulo, 'Quiz #' || pq.quiz_id) as titulo_quiz,
+                  COALESCE(rq.aciertos, 0) as respuestas_correctas,
+                  COALESCE(rq.total_preguntas, 0) as total_preguntas,
+                  pq.calificacion, pq.aprobado,
+                  ROUND(COALESCE(pq.tiempo_segundos, 0) / 60.0, 1) as tiempo_minutos,
+                  pq.fecha_completado as fecha_entrega,
+                  COALESCE(pq.intentos_usados, 1) as intentos_usados,
+                  COALESCE(qe.max_intentos, 1) as max_intentos
+           FROM progreso_quizzes pq
+           LEFT JOIN quizzes_evaluaciones qe ON qe.id = pq.quiz_id
+           LEFT JOIN respuestas_quizzes rq ON rq.quiz_id = pq.quiz_id AND rq.usuario_id = pq.aprendiz_id
+                AND rq.id = (SELECT MAX(r2.id) FROM respuestas_quizzes r2 WHERE r2.quiz_id = pq.quiz_id AND r2.usuario_id = pq.aprendiz_id)
+           WHERE pq.aprendiz_id = ?
+           ORDER BY pq.id DESC LIMIT 50""",
+        (usuario_id,),
+        fetchall=True
+    ) or []
+    if not quizzes:
+        quizzes = db.execute_query(
+            """SELECT id, curso_id, titulo_quiz, respuestas_correctas, total_preguntas, calificacion, aprobado, tiempo_minutos, fecha_entrega
+               FROM quizzes_evaluativos
+               WHERE usuario_id = ?
+               ORDER BY id DESC LIMIT 50""",
+            (usuario_id,),
+            fetchall=True
+        ) or []
 
     materiales = []
     if org_id:
@@ -716,6 +749,7 @@ def obtener_expediente_usuario(usuario_id: int):
         },
         "sesiones_actividad": sesiones,
         "modulos_progreso": progresos,
+        "certificados_modulos": certificados_modulos,
         "quizzes": quizzes,
         "materiales_asignados": materiales,
         "acciones_administrativas": acciones,

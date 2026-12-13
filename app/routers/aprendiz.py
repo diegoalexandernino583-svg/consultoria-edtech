@@ -1,4 +1,5 @@
 """M?dulo de rutas REST: Aprendiz, Progreso, Cat?logo y Evaluaciones."""
+import base64
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Form, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse, Response, JSONResponse
 from app.core import *
@@ -77,10 +78,36 @@ def obtener_progreso_aprendiz(usuario_id: int):
         ORDER BY m.id DESC
     """
     cursos = db.execute_query(query, (usuario_id, org_id), fetchall=True) or []
+    certs_rows = db.execute_query(
+        """SELECT id, coleccion_id, modulo_numero, archivo_pdf_nombre,
+                  COALESCE(estado_validacion, 'Subido') as estado_validacion,
+                  fecha_subida, validado_por_nombre, fecha_validacion
+           FROM certificados_modulos
+           WHERE usuario_id = ?
+           ORDER BY modulo_numero ASC, id DESC""",
+        (usuario_id,),
+        fetchall=True,
+    ) or []
+    certs_por_col = {}
+    for cr in certs_rows:
+        cid = cr["coleccion_id"]
+        mnum = int(cr["modulo_numero"] or 0)
+        if cid not in certs_por_col:
+            certs_por_col[cid] = {}
+        if mnum not in certs_por_col[cid]:
+            certs_por_col[cid][mnum] = cr
+
     for c in cursos:
         tot = max(1, c.get("total_modulos") or 3)
+        mapa_c = certs_por_col.get(c["id"], {})
+        c["certificados_modulos"] = [mapa_c[k] for k in sorted(mapa_c.keys())]
         m_comp = c.get("modulos_completados") or 0
         pct = float(c.get("porcentaje_avance") or 0.0)
+        if mapa_c:
+            comp_certs = sum(1 for item in mapa_c.values() if item.get("estado_validacion") in ("Subido", "Validado"))
+            if comp_certs > m_comp:
+                m_comp = min(tot, comp_certs)
+                pct = round((m_comp / tot) * 100.0, 1)
         if m_comp > 0 and pct == 0.0:
             pct = round((m_comp / tot) * 100.0, 1)
         elif pct > 0.0 and m_comp == 0:
@@ -93,8 +120,11 @@ def obtener_progreso_aprendiz(usuario_id: int):
     if mentor_id:
         quizzes = db.execute_query("""
             SELECT q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion,
+                   COALESCE(q.max_intentos, 1) as max_intentos,
+                   q.retroalimentacion_general,
                    m.nombre as mentor_nombre,
-                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json
+                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json,
+                   COALESCE(pq.intentos_usados, CASE WHEN pq.id IS NOT NULL THEN 1 ELSE 0 END) as intentos_usados
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
@@ -104,14 +134,29 @@ def obtener_progreso_aprendiz(usuario_id: int):
     else:
         quizzes = db.execute_query("""
             SELECT q.id, q.mentor_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.preguntas_json, q.fecha_creacion,
+                   COALESCE(q.max_intentos, 1) as max_intentos,
+                   q.retroalimentacion_general,
                    m.nombre as mentor_nombre,
-                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json
+                   pq.calificacion, pq.aprobado, pq.fecha_completado, pq.respuestas_json, pq.retroalimentacion_json,
+                   COALESCE(pq.intentos_usados, CASE WHEN pq.id IS NOT NULL THEN 1 ELSE 0 END) as intentos_usados
             FROM quizzes_evaluaciones q
             JOIN usuarios m ON m.id = q.mentor_id
             LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
             WHERE q.organizacion_id = ? AND q.activo = 1 AND COALESCE(q.destinatario_rol, 'Aprendiz') = 'Aprendiz'
             ORDER BY q.id DESC
         """, (usuario_id, org_id), fetchall=True) or []
+
+    intentos_map = {}
+    try:
+        rows_rq = db.execute_query(
+            "SELECT quiz_id, COUNT(*) as cnt FROM respuestas_quizzes WHERE usuario_id = ? GROUP BY quiz_id",
+            (usuario_id,),
+            fetchall=True,
+        ) or []
+        for rrq in rows_rq:
+            intentos_map[rrq["quiz_id"]] = int(rrq["cnt"] or 0)
+    except Exception:
+        pass
 
     for q in quizzes:
         try:
@@ -128,6 +173,13 @@ def obtener_progreso_aprendiz(usuario_id: int):
             q["retroalimentacion_mentor"] = json.loads(q.get("retroalimentacion_json") or "{}") if q.get("retroalimentacion_json") else {}
         except Exception:
             q["retroalimentacion_mentor"] = {}
+        max_int = max(1, int(q.get("max_intentos") or 1))
+        int_usados = max(int(q.get("intentos_usados") or 0), intentos_map.get(q["id"], 0))
+        q["max_intentos"] = max_int
+        q["intentos_usados"] = int_usados
+        q["intentos_restantes"] = max(0, max_int - int_usados)
+        q["bloqueado_intentos"] = int_usados >= max_int
+        q["retroalimentacion_general"] = (q.get("retroalimentacion_general") or "").strip()
 
     # Compañeros del MISMO grupo (mismo mentor_id y misma organizacion_id) — SIN NOTAS DE QUIZZES (Privacidad estricta)
     companeros_ranking = []
@@ -189,6 +241,8 @@ def listar_quizzes(
     sql = f"""
         SELECT q.id, q.mentor_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos,
                q.preguntas_json, q.fecha_creacion,
+               COALESCE(q.max_intentos, 1) as max_intentos,
+               q.retroalimentacion_general,
                COALESCE(q.destinatario_rol, 'Aprendiz') as destinatario_rol,
                q.coleccion_titulo,
                m.nombre as mentor_nombre, m.correo as mentor_correo,
@@ -199,21 +253,36 @@ def listar_quizzes(
         LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id
         WHERE {" AND ".join(where_clauses)}
         GROUP BY q.id, q.mentor_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos,
-                 q.preguntas_json, q.fecha_creacion, q.destinatario_rol, q.coleccion_titulo, m.nombre, m.correo
+                 q.preguntas_json, q.fecha_creacion, q.max_intentos, q.retroalimentacion_general,
+                 q.destinatario_rol, q.coleccion_titulo, m.nombre, m.correo
         ORDER BY q.id DESC
     """
     rows = db.execute_query(sql, tuple(params), fetchall=True) or []
 
     progreso_usuario = {}
+    intentos_usuario = {}
     uid_consulta = usuario_id or aprendiz_id
     if uid_consulta:
         p_rows = db.execute_query(
-            "SELECT quiz_id, calificacion, aprobado, tiempo_segundos, fecha_completado, respuestas_json, retroalimentacion_json FROM progreso_quizzes WHERE aprendiz_id = ?",
+            """SELECT quiz_id, calificacion, aprobado, tiempo_segundos, fecha_completado,
+                      respuestas_json, retroalimentacion_json,
+                      COALESCE(intentos_usados, 1) as intentos_usados
+               FROM progreso_quizzes WHERE aprendiz_id = ?""",
             (uid_consulta,),
             fetchall=True
         ) or []
         for pr in p_rows:
             progreso_usuario[pr["quiz_id"]] = pr
+        try:
+            rq_rows = db.execute_query(
+                "SELECT quiz_id, COUNT(*) as cnt FROM respuestas_quizzes WHERE usuario_id = ? GROUP BY quiz_id",
+                (uid_consulta,),
+                fetchall=True,
+            ) or []
+            for rqr in rq_rows:
+                intentos_usuario[rqr["quiz_id"]] = int(rqr["cnt"] or 0)
+        except Exception:
+            pass
 
     for r in rows:
         try:
@@ -226,38 +295,69 @@ def listar_quizzes(
             r["preguntas_count"] = 0
             r["preguntas"] = []
         r["total_respuestas"] = r.get("total_entregas") or 0
+        max_int = max(1, int(r.get("max_intentos") or 1))
+        r["max_intentos"] = max_int
+        r["retroalimentacion_general"] = (r.get("retroalimentacion_general") or "").strip()
         pr = progreso_usuario.get(r["id"])
+        int_usados = max((int(pr.get("intentos_usados") or 1) if pr else 0), intentos_usuario.get(r["id"], 0))
+        r["intentos_usados"] = int_usados
+        r["intentos_restantes"] = max(0, max_int - int_usados)
+        r["bloqueado_intentos"] = int_usados >= max_int
         if pr:
             r["completado"] = True
             r["calificacion"] = pr.get("calificacion") or 0
             r["aprobado"] = bool(pr.get("aprobado"))
             r["fecha_completado"] = pr.get("fecha_completado")
+            try:
+                r["respuestas_aprendiz"] = json.loads(pr.get("respuestas_json") or "{}") if pr.get("respuestas_json") else None
+            except Exception:
+                r["respuestas_aprendiz"] = None
+            try:
+                r["retroalimentacion_mentor"] = json.loads(pr.get("retroalimentacion_json") or "{}") if pr.get("retroalimentacion_json") else {}
+            except Exception:
+                r["retroalimentacion_mentor"] = {}
         else:
             r["completado"] = False
             r["calificacion"] = 0
             r["aprobado"] = False
+            r["respuestas_aprendiz"] = None
+            r["retroalimentacion_mentor"] = {}
     return {"status": "success", "data": rows}
 
 
 @router.post("/api/quizzes/crear")
 def crear_quiz_mentor(req: CrearQuizRequest):
-    """Permite a un Mentor crear un Quiz para Aprendices o a un Administrador Institucional crear un Quiz para sus Mentores."""
+    """Permite a un Mentor crear un Quiz para Aprendices o a un Administrador Institucional crear un Quiz para sus Mentores, con límite de intentos y retroalimentación opcional."""
     m = db.execute_query("SELECT id, nombre, rol, organizacion_id FROM usuarios WHERE id = ?", (req.mentor_id,), fetchone=True)
     if not m:
         raise HTTPException(status_code=404, detail="Usuario creador no encontrado.")
 
     org_id = req.organizacion_id or m.get("organizacion_id")
-    pregs_json = json.dumps(req.preguntas, ensure_ascii=False)
+    preguntas_limpias = []
+    for p in (req.preguntas or []):
+        item_p = {
+            "pregunta": str(p.get("pregunta") or "").strip(),
+            "opciones": [str(o or "").strip() for o in (p.get("opciones") or [])],
+            "correcta": p.get("correcta", 0),
+        }
+        retro_p = str(p.get("retroalimentacion") or "").strip()
+        if retro_p:
+            item_p["retroalimentacion"] = retro_p
+        preguntas_limpias.append(item_p)
+
+    pregs_json = json.dumps(preguntas_limpias, ensure_ascii=False)
     rol_creador = str(m.get("rol") or "").strip()
     dest_rol = (req.destinatario_rol or ("Mentor" if rol_creador in ("Administrador", "Super Administrador") else "Aprendiz")).strip()
     if dest_rol not in ("Mentor", "Aprendiz"):
         dest_rol = "Aprendiz"
     col_titulo = (req.coleccion_titulo or "").strip() or None
+    max_int = max(1, min(20, int(req.max_intentos or 1)))
+    retro_gen = (req.retroalimentacion_general or "").strip() or None
 
     quiz_id = db.execute_query("""
-        INSERT INTO quizzes_evaluaciones (mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json, destinatario_rol, coleccion_titulo)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json, dest_rol, col_titulo), return_id=True, commit=True)
+        INSERT INTO quizzes_evaluaciones (mentor_id, organizacion_id, titulo, tipo, descripcion, duracion_minutos, preguntas_json, destinatario_rol, coleccion_titulo, max_intentos, retroalimentacion_general)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (req.mentor_id, org_id, req.titulo.strip(), req.tipo, req.descripcion, req.duracion_minutos, pregs_json, dest_rol, col_titulo, max_int, retro_gen), return_id=True, commit=True)
 
     invalidar_cache_metricas()
     try:
@@ -266,8 +366,13 @@ def crear_quiz_mentor(req: CrearQuizRequest):
         pass
 
     destino_txt = "mentores" if dest_rol == "Mentor" else "aprendices"
-    registrar_movimiento(m["nombre"], "Tutorias", "Crear_Quiz_Evaluativo", "EXITO", f"{req.tipo} '{req.titulo}' creado para {destino_txt}")
-    return {"status": "success", "quiz_id": quiz_id, "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus {destino_txt}."}
+    registrar_movimiento(m["nombre"], "Tutorias", "Crear_Quiz_Evaluativo", "EXITO", f"{req.tipo} '{req.titulo}' creado para {destino_txt} (máx. {max_int} intento(s))")
+    return {
+        "status": "success",
+        "quiz_id": quiz_id,
+        "max_intentos": max_int,
+        "mensaje": f"{req.tipo} '{req.titulo}' publicado exitosamente para tus {destino_txt} ({max_int} intento(s) permitido(s))."
+    }
 
 
 @router.get("/api/admin/convenio/{org_id}/quizzes-mentores")
@@ -276,6 +381,8 @@ def obtener_quizzes_y_resultados_mentores_admin(org_id: int):
     quizzes = db.execute_query("""
         SELECT q.id, q.mentor_id as creador_id, q.organizacion_id, q.titulo, q.tipo, q.descripcion,
                q.duracion_minutos, q.preguntas_json, q.fecha_creacion, q.coleccion_titulo,
+               COALESCE(q.max_intentos, 1) as max_intentos,
+               q.retroalimentacion_general,
                u.nombre as creador_nombre
         FROM quizzes_evaluaciones q
         JOIN usuarios u ON u.id = q.mentor_id
@@ -387,8 +494,14 @@ def eliminar_quiz_mentor(quiz_id: int):
 
 @router.post("/api/quizzes/{quiz_id}/responder")
 def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
-    """Permite al estudiante responder un quiz y calcula su calificación automática"""
-    q = db.execute_query("SELECT id, titulo, preguntas_json FROM quizzes_evaluaciones WHERE id = ?", (quiz_id,), fetchone=True)
+    """Permite al estudiante o mentor responder un quiz respetando estrictamente max_intentos, registrando historial en respuestas_quizzes y devolviendo retroalimentación opcional."""
+    q = db.execute_query(
+        """SELECT id, titulo, preguntas_json, COALESCE(max_intentos, 1) as max_intentos,
+                  retroalimentacion_general
+           FROM quizzes_evaluaciones WHERE id = ?""",
+        (quiz_id,),
+        fetchone=True
+    )
     if not q:
         raise HTTPException(status_code=404, detail="Quiz no encontrado.")
 
@@ -396,43 +509,116 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
     if not preguntas:
         raise HTTPException(status_code=400, detail="Este quiz no contiene preguntas configuradas.")
 
+    max_intentos = max(1, int(q.get("max_intentos") or 1))
+    ya_existe = db.execute_query(
+        "SELECT id, COALESCE(intentos_usados, 1) as intentos_usados, historial_intentos_json FROM progreso_quizzes WHERE quiz_id = ? AND aprendiz_id = ?",
+        (quiz_id, req.aprendiz_id),
+        fetchone=True
+    )
+    cnt_row = db.execute_query(
+        "SELECT COUNT(*) as cnt FROM respuestas_quizzes WHERE quiz_id = ? AND usuario_id = ?",
+        (quiz_id, req.aprendiz_id),
+        fetchone=True
+    ) or {}
+    intentos_prev = max(
+        int(cnt_row.get("cnt") or 0),
+        int(ya_existe.get("intentos_usados") or 0) if ya_existe else 0,
+    )
+    if intentos_prev >= max_intentos:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Has alcanzado el límite máximo de {max_intentos} intento(s) para esta evaluación. Tu calificación definitiva ya quedó registrada."
+        )
+
     total = len(preguntas)
     aciertos = 0
     respuestas_aprendiz = req.respuestas
+    detalle_preguntas = []
 
     for idx, p in enumerate(preguntas):
         resp_dada = ""
+        resp_raw_idx = None
         if isinstance(respuestas_aprendiz, list):
             if idx < len(respuestas_aprendiz):
-                resp_dada = str(respuestas_aprendiz[idx]).strip()
+                resp_raw_idx = respuestas_aprendiz[idx]
+                resp_dada = str(resp_raw_idx).strip()
         elif isinstance(respuestas_aprendiz, dict):
-            resp_dada = str(respuestas_aprendiz.get(str(idx), respuestas_aprendiz.get(idx, ""))).strip()
+            resp_raw_idx = respuestas_aprendiz.get(str(idx), respuestas_aprendiz.get(idx, ""))
+            resp_dada = str(resp_raw_idx).strip()
 
+        opciones = p.get("opciones") or []
         corr_val = p.get("correcta", p.get("respuesta_correcta", ""))
+        es_correcta = False
         if str(resp_dada).lower() == str(corr_val).lower():
+            es_correcta = True
+        elif isinstance(corr_val, int) and opciones and 0 <= corr_val < len(opciones):
+            if str(resp_dada).strip().lower() == str(opciones[corr_val]).strip().lower():
+                es_correcta = True
+        if es_correcta:
             aciertos += 1
-        elif isinstance(corr_val, int) and p.get("opciones") and 0 <= corr_val < len(p["opciones"]):
-            if str(resp_dada).strip().lower() == str(p["opciones"][corr_val]).strip().lower():
-                aciertos += 1
+
+        txt_dada = resp_dada
+        try:
+            idx_num = int(resp_raw_idx)
+            if 0 <= idx_num < len(opciones):
+                txt_dada = str(opciones[idx_num])
+        except Exception:
+            pass
+        txt_corr = str(opciones[corr_val]) if (isinstance(corr_val, int) and 0 <= corr_val < len(opciones)) else str(corr_val)
+        retro_p = str(p.get("retroalimentacion") or "").strip()
+
+        detalle_preguntas.append({
+            "indice": idx,
+            "pregunta": p.get("pregunta") or "",
+            "respuesta_dada": txt_dada or "Sin responder",
+            "respuesta_correcta": txt_corr,
+            "es_correcta": es_correcta,
+            "retroalimentacion": retro_p,
+        })
 
     calificacion = round((aciertos / max(1, total)) * 100, 1)
     aprobado = 1 if calificacion >= 70.0 else 0
     resp_guardar = json.dumps(respuestas_aprendiz, ensure_ascii=False)
-
-    # Actualizar o insertar resultado en tiempo real
     fecha_ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ya_existe = db.execute_query("SELECT id FROM progreso_quizzes WHERE quiz_id = ? AND aprendiz_id = ?", (quiz_id, req.aprendiz_id), fetchone=True)
+    nuevo_intento_num = intentos_prev + 1
+
+    # 1. Registrar cada intento en respuestas_quizzes (persistente en Azure SQL)
+    db.execute_query(
+        """INSERT INTO respuestas_quizzes (
+               quiz_id, usuario_id, intento_numero, calificacion, aprobado,
+               aciertos, total_preguntas, tiempo_segundos, respuestas_json, fecha_entrega
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (quiz_id, req.aprendiz_id, nuevo_intento_num, calificacion, aprobado, aciertos, total, req.tiempo_segundos, resp_guardar, fecha_ahora),
+        commit=True,
+    )
+
+    # 2. Actualizar progreso_quizzes (calificación definitiva / vigente + contador de intentos)
+    hist_list = []
+    if ya_existe and ya_existe.get("historial_intentos_json"):
+        try:
+            hist_list = json.loads(ya_existe["historial_intentos_json"]) or []
+        except Exception:
+            hist_list = []
+    hist_list.append({
+        "intento": nuevo_intento_num,
+        "calificacion": calificacion,
+        "aprobado": bool(aprobado),
+        "fecha": fecha_ahora,
+    })
+    hist_json = json.dumps(hist_list, ensure_ascii=False)
+
     if ya_existe:
         db.execute_query("""
             UPDATE progreso_quizzes 
-            SET calificacion = ?, aprobado = ?, tiempo_segundos = ?, respuestas_json = ?, fecha_completado = ?
+            SET calificacion = ?, aprobado = ?, tiempo_segundos = ?, respuestas_json = ?,
+                intentos_usados = ?, historial_intentos_json = ?, fecha_completado = ?
             WHERE id = ?
-        """, (calificacion, aprobado, req.tiempo_segundos, resp_guardar, fecha_ahora, ya_existe["id"]), commit=True)
+        """, (calificacion, aprobado, req.tiempo_segundos, resp_guardar, nuevo_intento_num, hist_json, fecha_ahora, ya_existe["id"]), commit=True)
     else:
         db.execute_query("""
-            INSERT INTO progreso_quizzes (quiz_id, aprendiz_id, calificacion, aprobado, tiempo_segundos, respuestas_json, fecha_completado)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (quiz_id, req.aprendiz_id, calificacion, aprobado, req.tiempo_segundos, resp_guardar, fecha_ahora), commit=True)
+            INSERT INTO progreso_quizzes (quiz_id, aprendiz_id, calificacion, aprobado, tiempo_segundos, respuestas_json, intentos_usados, historial_intentos_json, fecha_completado)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (quiz_id, req.aprendiz_id, calificacion, aprobado, req.tiempo_segundos, resp_guardar, nuevo_intento_num, hist_json, fecha_ahora), commit=True)
 
     # Sumar tiempo al usuario y registrar actividad con su rol real
     u_info = db.execute_query("SELECT rol, racha_semanas FROM usuarios WHERE id = ?", (req.aprendiz_id,), fetchone=True) or {}
@@ -453,10 +639,12 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
     invalidar_cache_metricas()
     try:
         VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
-        replicador_azure.sincronizar_inmediato(["progreso_quizzes", "usuarios", "registro_actividades_tiempo"])
+        replicador_azure.sincronizar_inmediato(["respuestas_quizzes", "progreso_quizzes", "usuarios", "registro_actividades_tiempo"])
     except Exception:
         pass
 
+    retro_gen_txt = (q.get("retroalimentacion_general") or "").strip()
+    intentos_restantes = max(0, max_intentos - nuevo_intento_num)
     return {
         "status": "success",
         "calificacion": calificacion,
@@ -464,7 +652,13 @@ def responder_quiz(quiz_id: int, req: ResponderQuizRequest):
         "aciertos": aciertos,
         "total_preguntas": total,
         "racha_semanas": racha_actual,
-        "mensaje": f"¡Evaluación completada! Nota: {calificacion}% ({aciertos}/{total} aciertos)."
+        "intentos_usados": nuevo_intento_num,
+        "max_intentos": max_intentos,
+        "intentos_restantes": intentos_restantes,
+        "bloqueado_intentos": intentos_restantes == 0,
+        "retroalimentacion_general": retro_gen_txt,
+        "detalle_preguntas": detalle_preguntas,
+        "mensaje": f"¡Evaluación completada! Nota: {calificacion}% ({aciertos}/{total} aciertos) · Intento {nuevo_intento_num} de {max_intentos}."
     }
 
 
@@ -993,6 +1187,26 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
         ORDER BY m.id ASC
     """
     desglose = db.execute_query(query, (usuario_id,), fetchall=True) or []
+    certs_desg = db.execute_query(
+        """SELECT id, coleccion_id, modulo_numero, archivo_pdf_nombre,
+                  COALESCE(estado_validacion, 'Subido') as estado_validacion,
+                  fecha_subida, validado_por_nombre, fecha_validacion
+           FROM certificados_modulos
+           WHERE usuario_id = ?
+           ORDER BY modulo_numero ASC, id DESC""",
+        (usuario_id,),
+        fetchall=True,
+    ) or []
+    certs_map_desg = {}
+    for cd in certs_desg:
+        cid = cd["coleccion_id"]
+        mnum = int(cd["modulo_numero"] or 0)
+        certs_map_desg.setdefault(cid, {})
+        if mnum not in certs_map_desg[cid]:
+            certs_map_desg[cid][mnum] = cd
+    for d in desglose:
+        mc_map = certs_map_desg.get(d["curso_id"], {})
+        d["certificados_modulos"] = [mc_map[k] for k in sorted(mc_map.keys())]
     
     total = len(desglose)
     sum_avance = sum(float(d.get("porcentaje_avance", 0)) for d in desglose)
@@ -1005,8 +1219,10 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
     org_id = u.get("organizacion_id") or 0
     quizzes_raw = db.execute_query("""
         SELECT q.id, q.titulo, q.tipo, q.descripcion, q.duracion_minutos, q.fecha_creacion,
+               COALESCE(q.max_intentos, 1) as max_intentos,
                men.nombre as mentor_nombre,
-               pq.id as intento_id, pq.calificacion, pq.aprobado, pq.tiempo_segundos, pq.fecha_completado
+               pq.id as intento_id, pq.calificacion, pq.aprobado, pq.tiempo_segundos, pq.fecha_completado,
+               COALESCE(pq.intentos_usados, CASE WHEN pq.id IS NOT NULL THEN 1 ELSE 0 END) as intentos_usados
         FROM quizzes_evaluaciones q
         LEFT JOIN usuarios men ON q.mentor_id = men.id
         LEFT JOIN progreso_quizzes pq ON pq.quiz_id = q.id AND pq.aprendiz_id = ?
@@ -1037,6 +1253,8 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
             "tiempo_segundos": segundos,
             "tiempo_formateado": tiempo_fmt,
             "fecha_completado": qz.get("fecha_completado"),
+            "max_intentos": max(1, int(qz.get("max_intentos") or 1)),
+            "intentos_usados": int(qz.get("intentos_usados") or 0),
             "estado": "Completado" if intento else "Pendiente"
         })
 
@@ -1058,5 +1276,225 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
         "quizzes_completados": quizzes_completados,
         "quizzes_aprobados": quizzes_aprobados,
         "promedio_quizzes": promedio_quizzes
+    }
+
+
+def _recalcular_progreso_desde_certificados(usuario_id: int, coleccion_id: int):
+    """Recalcula modulos_completados y porcentaje_avance en progreso_cursos basado en los certificados PDF subidos/validados."""
+    mat = db.execute_query(
+        "SELECT id, COALESCE(total_modulos, 3) as total_modulos FROM material_capacitacion WHERE id = ?",
+        (coleccion_id,),
+        fetchone=True,
+    )
+    tot_mod = max(1, int((mat or {}).get("total_modulos") or 3))
+    filas = db.execute_query(
+        """SELECT DISTINCT modulo_numero
+           FROM certificados_modulos
+           WHERE usuario_id = ? AND coleccion_id = ?
+             AND COALESCE(estado_validacion, 'Subido') IN ('Subido', 'Validado')""",
+        (usuario_id, coleccion_id),
+        fetchall=True,
+    ) or []
+    mod_comp = min(tot_mod, len(filas))
+    pct = min(100.0, round((mod_comp / tot_mod) * 100.0, 1))
+    estado = "Completado" if pct >= 100.0 else ("En Progreso" if mod_comp > 0 else "No Iniciado")
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    existe_p = db.execute_query(
+        "SELECT id, tiempo_dedicado_minutos FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?",
+        (usuario_id, coleccion_id),
+        fetchone=True,
+    )
+    if existe_p:
+        db.execute_query(
+            """UPDATE progreso_cursos
+               SET modulos_completados = ?, porcentaje_avance = ?, estado = ?, fecha_actualizacion = ?
+               WHERE id = ?""",
+            (mod_comp, pct, estado, ahora_str, existe_p["id"]),
+            commit=True,
+        )
+    else:
+        db.execute_query(
+            """INSERT INTO progreso_cursos (usuario_id, curso_id, modulos_completados, porcentaje_avance, tiempo_dedicado_minutos, estado, fecha_actualizacion)
+               VALUES (?, ?, ?, ?, 15, ?, ?)""",
+            (usuario_id, coleccion_id, mod_comp, pct, estado, ahora_str),
+            commit=True,
+        )
+    return mod_comp, tot_mod, pct, estado
+
+
+@router.post("/api/aprendiz/modulos/subir-certificado")
+def subir_certificado_modulo_pdf(req: SubirCertificadoModuloReq):
+    """Almacena un certificado estrictamente en formato PDF (.pdf) por módulo en Azure SQL y recalcula progreso al instante."""
+    nombre_archivo = (req.archivo_pdf_nombre or "").strip()
+    if not nombre_archivo.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Solo se permiten certificados en formato PDF (.pdf).")
+
+    raw_data = (req.archivo_pdf_data or "").strip()
+    if not raw_data:
+        raise HTTPException(status_code=400, detail="El archivo PDF está vacío.")
+
+    b64_payload = raw_data.split(",", 1)[1] if "," in raw_data else raw_data
+    try:
+        pdf_bytes = base64.b64decode(b64_payload, validate=False)
+    except Exception:
+        raise HTTPException(status_code=400, detail="El archivo PDF enviado no es válido.")
+
+    if not pdf_bytes.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Formato rechazado: el archivo debe ser un documento PDF genuino (.pdf).")
+    if len(pdf_bytes) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="El certificado PDF supera el límite máximo permitido de 8 MB.")
+
+    u = db.execute_query("SELECT id, nombre, correo FROM usuarios WHERE id = ?", (req.usuario_id,), fetchone=True)
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    mat = db.execute_query("SELECT id, titulo, COALESCE(total_modulos, 3) as total_modulos FROM material_capacitacion WHERE id = ?", (req.coleccion_id,), fetchone=True)
+    if not mat:
+        raise HTTPException(status_code=404, detail="Colección no encontrada.")
+
+    mod_num = int(req.modulo_numero or 1)
+    if mod_num < 1 or mod_num > max(1, int(mat.get("total_modulos") or 3)):
+        raise HTTPException(status_code=400, detail="Número de módulo fuera de rango para esta colección.")
+
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data_norm = raw_data if raw_data.startswith("data:application/pdf;base64,") else f"data:application/pdf;base64,{b64_payload}"
+
+    prev = db.execute_query(
+        "SELECT id FROM certificados_modulos WHERE usuario_id = ? AND coleccion_id = ? AND modulo_numero = ?",
+        (req.usuario_id, req.coleccion_id, mod_num),
+        fetchone=True,
+    )
+    if prev:
+        db.execute_query(
+            """UPDATE certificados_modulos
+               SET archivo_pdf_nombre = ?, archivo_pdf_data = ?, estado_validacion = 'Subido',
+                   fecha_subida = ?, validado_por_id = NULL, validado_por_nombre = NULL, fecha_validacion = NULL
+               WHERE id = ?""",
+            (nombre_archivo, data_norm, ahora_str, prev["id"]),
+            commit=True,
+        )
+        cert_id = prev["id"]
+    else:
+        cert_id = db.execute_query(
+            """INSERT INTO certificados_modulos (
+                   usuario_id, coleccion_id, modulo_numero, archivo_pdf_nombre,
+                   archivo_pdf_data, estado_validacion, fecha_subida
+               ) VALUES (?, ?, ?, ?, ?, 'Subido', ?)""",
+            (req.usuario_id, req.coleccion_id, mod_num, nombre_archivo, data_norm, ahora_str),
+            return_id=True,
+            commit=True,
+        )
+
+    mod_comp, tot_mod, pct, estado = _recalcular_progreso_desde_certificados(req.usuario_id, req.coleccion_id)
+    invalidar_cache_metricas()
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato(["certificados_modulos", "progreso_cursos"])
+    except Exception:
+        pass
+
+    registrar_movimiento(
+        u["correo"],
+        "Certificados",
+        "Subir_Certificado_Modulo_PDF",
+        "EXITO",
+        f"Colección '{mat['titulo']}' · Módulo {mod_num} · {nombre_archivo} ({pct}%)"
+    )
+    return {
+        "status": "success",
+        "certificado_id": cert_id,
+        "modulo_numero": mod_num,
+        "archivo_pdf_nombre": nombre_archivo,
+        "estado_validacion": "Subido",
+        "fecha_subida": ahora_str,
+        "modulos_completados": mod_comp,
+        "total_modulos": tot_mod,
+        "porcentaje_avance": pct,
+        "estado": estado,
+        "mensaje": f"✓ Certificado PDF del Módulo {mod_num} cargado y sincronizado en Azure SQL ({pct}% de avance)."
+    }
+
+
+@router.get("/api/modulos/certificado/{cert_id}/descargar")
+def descargar_certificado_modulo_pdf(cert_id: int):
+    """Sirve el certificado PDF original almacenado en Azure SQL para vista o descarga por Mentor, Administrador o Aprendiz."""
+    row = db.execute_query(
+        "SELECT id, archivo_pdf_nombre, archivo_pdf_data FROM certificados_modulos WHERE id = ?",
+        (cert_id,),
+        fetchone=True,
+    )
+    if not row or not row.get("archivo_pdf_data"):
+        raise HTTPException(status_code=404, detail="Certificado PDF no encontrado.")
+
+    raw_data = str(row["archivo_pdf_data"])
+    b64_payload = raw_data.split(",", 1)[1] if "," in raw_data else raw_data
+    try:
+        pdf_bytes = base64.b64decode(b64_payload)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Error decodificando el certificado PDF.")
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", row.get("archivo_pdf_nombre") or f"certificado_{cert_id}.pdf")
+    if not safe_name.lower().endswith(".pdf"):
+        safe_name += ".pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+    )
+
+
+@router.post("/api/modulos/certificado/{cert_id}/validar")
+def validar_certificado_modulo_pdf(cert_id: int, req: ValidarCertificadoModuloReq):
+    """Permite al Mentor o Administrador marcar como Validado el certificado PDF de un módulo."""
+    row = db.execute_query(
+        "SELECT id, usuario_id, coleccion_id, modulo_numero, archivo_pdf_nombre FROM certificados_modulos WHERE id = ?",
+        (cert_id,),
+        fetchone=True,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Certificado PDF no encontrado.")
+
+    estado_nuevo = (req.estado_validacion or "Validado").strip()
+    if estado_nuevo not in ("Validado", "Subido", "Pendiente"):
+        estado_nuevo = "Validado"
+
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    val_nom = (req.validador_nombre or "Mentor / Administrador").strip()
+    db.execute_query(
+        """UPDATE certificados_modulos
+           SET estado_validacion = ?, validado_por_id = ?, validado_por_nombre = ?, fecha_validacion = ?
+           WHERE id = ?""",
+        (estado_nuevo, req.validador_id, val_nom, ahora_str, cert_id),
+        commit=True,
+    )
+
+    mod_comp, tot_mod, pct, estado_curso = _recalcular_progreso_desde_certificados(row["usuario_id"], row["coleccion_id"])
+    invalidar_cache_metricas()
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato(["certificados_modulos", "progreso_cursos"])
+    except Exception:
+        pass
+
+    registrar_movimiento(
+        val_nom,
+        "Certificados",
+        "Validar_Certificado_Modulo_PDF",
+        "EXITO",
+        f"Certificado #{cert_id} (Módulo {row['modulo_numero']}) marcado como {estado_nuevo}"
+    )
+    return {
+        "status": "success",
+        "certificado_id": cert_id,
+        "estado_validacion": estado_nuevo,
+        "validado_por_nombre": val_nom,
+        "fecha_validacion": ahora_str,
+        "modulos_completados": mod_comp,
+        "total_modulos": tot_mod,
+        "porcentaje_avance": pct,
+        "estado_curso": estado_curso,
+        "mensaje": f"✓ Certificado del Módulo {row['modulo_numero']} validado y guardado en Azure SQL."
     }
 

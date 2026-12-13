@@ -1347,11 +1347,21 @@ class DatabaseManager:
                 descripcion TEXT,
                 duracion_minutos INTEGER DEFAULT 15,
                 preguntas_json TEXT NOT NULL,
+                max_intentos INTEGER DEFAULT 1,
+                retroalimentacion_general TEXT DEFAULT NULL,
                 fecha_creacion TEXT DEFAULT (DATETIME('now', 'localtime')),
                 activo INTEGER DEFAULT 1,
                 FOREIGN KEY (mentor_id) REFERENCES usuarios(id)
             );
         """)
+        for alter_q in (
+            "ALTER TABLE quizzes_evaluaciones ADD COLUMN max_intentos INTEGER DEFAULT 1",
+            "ALTER TABLE quizzes_evaluaciones ADD COLUMN retroalimentacion_general TEXT DEFAULT NULL",
+        ):
+            try:
+                cursor.execute(alter_q)
+            except Exception:
+                pass
 
         # Tabla de Progreso / Respuestas de Aprendices en Quizzes
         cursor.execute("""
@@ -1363,9 +1373,57 @@ class DatabaseManager:
                 aprobado INTEGER DEFAULT 0,
                 tiempo_segundos INTEGER DEFAULT 0,
                 respuestas_json TEXT,
+                intentos_usados INTEGER DEFAULT 1,
+                historial_intentos_json TEXT DEFAULT NULL,
                 fecha_completado TEXT DEFAULT (DATETIME('now', 'localtime')),
                 FOREIGN KEY (quiz_id) REFERENCES quizzes_evaluaciones(id),
                 FOREIGN KEY (aprendiz_id) REFERENCES usuarios(id)
+            );
+        """)
+        for alter_pq in (
+            "ALTER TABLE progreso_quizzes ADD COLUMN intentos_usados INTEGER DEFAULT 1",
+            "ALTER TABLE progreso_quizzes ADD COLUMN historial_intentos_json TEXT DEFAULT NULL",
+        ):
+            try:
+                cursor.execute(alter_pq)
+            except Exception:
+                pass
+
+        # Tabla de Historial de Intentos y Respuestas de Quizzes (Azure SQL Persistente)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS respuestas_quizzes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                quiz_id INTEGER NOT NULL,
+                usuario_id INTEGER NOT NULL,
+                intento_numero INTEGER DEFAULT 1,
+                calificacion REAL DEFAULT 0,
+                aprobado INTEGER DEFAULT 0,
+                aciertos INTEGER DEFAULT 0,
+                total_preguntas INTEGER DEFAULT 0,
+                tiempo_segundos INTEGER DEFAULT 0,
+                respuestas_json TEXT,
+                fecha_entrega TEXT DEFAULT (DATETIME('now', 'localtime')),
+                FOREIGN KEY (quiz_id) REFERENCES quizzes_evaluaciones(id),
+                FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+            );
+        """)
+
+        # Tabla de Certificados PDF por Módulo (Aprendices -> Revisión y Validación Mentor/Admin)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificados_modulos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_id INTEGER NOT NULL,
+                coleccion_id INTEGER NOT NULL,
+                modulo_numero INTEGER NOT NULL,
+                archivo_pdf_nombre TEXT NOT NULL,
+                archivo_pdf_data TEXT NOT NULL,
+                estado_validacion TEXT DEFAULT 'Subido',
+                fecha_subida TEXT DEFAULT (DATETIME('now', 'localtime')),
+                validado_por_id INTEGER NULL,
+                validado_por_nombre TEXT NULL,
+                fecha_validacion TEXT NULL,
+                FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
+                FOREIGN KEY (coleccion_id) REFERENCES material_capacitacion(id)
             );
         """)
 
@@ -4111,6 +4169,20 @@ class CrearQuizRequest(BaseModel):
     preguntas: List[Dict[str, Any]]
     destinatario_rol: Optional[str] = "Aprendiz"
     coleccion_titulo: Optional[str] = None
+    max_intentos: Optional[int] = 1
+    retroalimentacion_general: Optional[str] = ""
+
+class SubirCertificadoModuloReq(BaseModel):
+    usuario_id: int
+    coleccion_id: int
+    modulo_numero: int
+    archivo_pdf_nombre: str
+    archivo_pdf_data: str
+
+class ValidarCertificadoModuloReq(BaseModel):
+    validador_id: Optional[int] = None
+    validador_nombre: Optional[str] = None
+    estado_validacion: Optional[str] = "Validado"
 
 class ResponderQuizRequest(BaseModel):
     aprendiz_id: int

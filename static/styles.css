@@ -5932,3 +5932,30 @@ body.tema-oscuro #cfg-avatar-dark-thumb svg {
   color: #FFFFFF !important;
   stroke: #FFFFFF !important;
 }
+
+/* 6. Acordeones de Módulos PDF y Constructor de Quizzes en Modo Oscuro (Negro Mate #08080A / #0D0E12) */
+[data-theme="dark"] .modulo-pdf-acordeon,
+[data-theme="dark"] .quiz-builder-card,
+html.dark .modulo-pdf-acordeon,
+html.dark .quiz-builder-card,
+body.tema-oscuro .modulo-pdf-acordeon,
+body.tema-oscuro .quiz-builder-card {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border-color: #1E2028 !important;
+  color: #F4F4F6 !important;
+}
+
+[data-theme="dark"] .modulo-pdf-acordeon > button:hover,
+html.dark .modulo-pdf-acordeon > button:hover,
+body.tema-oscuro .modulo-pdf-acordeon > button:hover {
+  background: #061A33 !important;
+}
+
+[data-theme="dark"] #player-quiz-intento-badge,
+html.dark #player-quiz-intento-badge,
+body.tema-oscuro #player-quiz-intento-badge {
+  background: #121318 !important;
+  border-color: #27272A !important;
+  color: #FFFFFF !important;
+}

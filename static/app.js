@@ -4379,18 +4379,60 @@ async function cargarCursosAprendiz() {
           const completado = avance >= 100 || modComp >= totMod;
           const enProgreso = (avance > 0 || modComp > 0) && !completado;
 
-          // Generar pastillas interactivas para cada módulo de la colección
-          let modulosBotonesHtml = '';
+          // Generar acordeones desplegables con subida estricta de certificado PDF (.pdf) por módulo
+          const certsArr = Array.isArray(c.certificados_modulos) ? c.certificados_modulos : [];
+          const certsMap = {};
+          certsArr.forEach(cm => { certsMap[Number(cm.modulo_numero)] = cm; });
+
+          let modulosAcordeonHtml = '';
           for (let m = 1; m <= totMod; m++) {
-            const isActivo = m <= modComp;
-            modulosBotonesHtml += `
-              <button type="button" 
-                onclick="marcarModuloColeccion(${c.id}, ${m}, ${totMod})"
-                class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${isActivo ? 'bg-cyan-600 text-white shadow-xs hover:bg-cyan-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'}"
-                title="Haz clic para marcar avance en el Módulo ${m}">
-                <i data-lucide="${isActivo ? 'check-circle-2' : 'circle'}" class="w-3.5 h-3.5 ${isActivo ? 'text-white' : 'text-slate-400'}"></i>
-                <span>Módulo ${m}</span>
-              </button>
+            const cert = certsMap[m] || null;
+            const estadoMod = cert ? (cert.estado_validacion || 'Subido') : 'Pendiente';
+            const esValidado = estadoMod === 'Validado';
+            const esSubido = estadoMod === 'Subido';
+            const badgeEstadoCls = esValidado
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+              : (esSubido
+                ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+                : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
+            const badgeEstadoTxt = esValidado ? 'Validado ✓' : (esSubido ? 'Certificado PDF Subido' : 'Pendiente');
+            const inputId = `input-cert-pdf-${c.id}-${m}`;
+
+            modulosAcordeonHtml += `
+              <div class="modulo-pdf-acordeon rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] overflow-hidden">
+                <button type="button" onclick="toggleAcordeonModuloCert(${c.id}, ${m})" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-[#061A33] transition-colors cursor-pointer">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <i data-lucide="${esValidado ? 'badge-check' : (esSubido ? 'file-check-2' : 'file-text')}" class="w-3.5 h-3.5 ${esValidado ? 'text-emerald-600 dark:text-emerald-400' : (esSubido ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400')} shrink-0"></i>
+                    <span class="text-xs font-bold text-[#0F172A] dark:text-white truncate">Módulo ${m}</span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeEstadoCls}">${badgeEstadoTxt}</span>
+                    <i id="ico-acordeon-mod-${c.id}-${m}" data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"></i>
+                  </div>
+                </button>
+                <div id="acordeon-mod-${c.id}-${m}" class="hidden px-3 py-2.5 border-t border-slate-100 dark:border-[#1E2028] bg-slate-50/60 dark:bg-[#08080A] space-y-2">
+                  <input type="file" id="${inputId}" accept=".pdf,application/pdf" onchange="subirCertificadoModuloPDF(event, ${c.id}, ${m})" class="hidden">
+                  ${cert ? `
+                    <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                      <div class="min-w-0">
+                        <p class="font-bold text-[#0F172A] dark:text-white truncate">📄 ${escapeHtml(cert.archivo_pdf_nombre || 'certificado.pdf')}</p>
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400">Subido: ${escapeHtml(cert.fecha_subida || '')}${esValidado && cert.validado_por_nombre ? ` · Validado por ${escapeHtml(cert.validado_por_nombre)}` : ''}</p>
+                      </div>
+                      <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                        <i data-lucide="download" class="w-3 h-3"></i>
+                        <span>Ver PDF</span>
+                      </a>
+                    </div>
+                  ` : `<p class="text-[11px] text-slate-500 dark:text-slate-400">Sube tu certificado de finalización en formato <strong>PDF (.pdf)</strong> para registrar el avance de este módulo.</p>`}
+                  <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <button type="button" onclick="document.getElementById('${inputId}').click()" class="btn-admin-blanco px-3 py-1.5 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer">
+                      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                      <span>${cert ? 'Reemplazar Certificado (.pdf)' : 'Subir Certificado (.pdf)'}</span>
+                    </button>
+                    <span class="text-[10px] text-slate-400">Solo .pdf</span>
+                  </div>
+                </div>
+              </div>
             `;
           }
 
@@ -4414,14 +4456,14 @@ async function cargarCursosAprendiz() {
                   <span>${c.tiempo_dedicado_minutos || 0} min dedicados</span>
                 </div>
 
-                <!-- Selector Interactivo de Módulos de la Colección -->
-                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 mb-2 space-y-1.5">
+                <!-- Módulos Desplegables con Subida de Certificado PDF -->
+                <div class="p-3 bg-slate-50 dark:bg-[#0B0B0E] rounded-xl border border-slate-200/80 dark:border-[#1E2028] mb-2 space-y-2">
                   <div class="flex items-center justify-between text-[11px]">
-                    <span class="font-bold text-slate-700">Módulos de la Colección:</span>
-                    <span class="text-[10px] text-slate-500 font-medium">Toca un módulo para registrar tu avance</span>
+                    <span class="font-bold text-slate-700 dark:text-white">Módulos y Certificados PDF (${totMod}):</span>
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Despliega un módulo para cargar tu PDF</span>
                   </div>
-                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                    ${modulosBotonesHtml}
+                  <div class="space-y-1.5 pt-0.5">
+                    ${modulosAcordeonHtml}
                   </div>
                 </div>
               </div>
@@ -4455,18 +4497,28 @@ async function cargarCursosAprendiz() {
           const calif = (q.calificacion !== null && q.calificacion !== undefined) ? Math.round(q.calificacion) : 0;
           const aprobado = q.aprobado || (calif >= 70);
           const retroObj = q.retroalimentacion_mentor || {};
-          const tieneFeedback = Object.keys(retroObj).length > 0;
+          const tieneFeedbackMentor = Object.keys(retroObj).length > 0;
+          const tieneFeedbackPedag = Boolean((q.retroalimentacion_general || '').trim()) || (Array.isArray(q.preguntas) && q.preguntas.some(p => Boolean((p.retroalimentacion || '').trim())));
+          const maxInt = Math.max(1, Number(q.max_intentos || 1));
+          const intUsados = Math.max(0, Number(q.intentos_usados !== undefined ? q.intentos_usados : (completado ? 1 : 0)));
+          const intRestantes = Math.max(0, maxInt - intUsados);
+          const bloqueadoIntentos = Boolean(q.bloqueado_intentos || intUsados >= maxInt);
           return `
             <div class="corp-card p-5 flex flex-col justify-between hover:shadow-md transition-shadow border ${completado ? 'border-cyan-200 dark:border-[#1C1C22]' : 'border-slate-200 dark:border-[#1C1C22]'}">
               <div class="space-y-2.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
                   <span class="px-2.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-[#F8FAFC] dark:bg-[#121318] border border-[#CBD5E1] dark:border-[#27272A] text-[#0F172A] dark:text-white">
                     ${q.tipo || 'Quiz'}
                   </span>
-                  <span class="text-[10px] text-slate-400 font-semibold flex items-center gap-1">
-                    <i data-lucide="clock" class="w-3 h-3"></i>
-                    <span>${q.duracion_minutos || 15} min</span>
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-slate-700 dark:text-slate-200">
+                      Intentos: ${intUsados}/${maxInt}
+                    </span>
+                    <span class="text-[10px] text-slate-400 font-semibold flex items-center gap-1">
+                      <i data-lucide="clock" class="w-3 h-3"></i>
+                      <span>${q.duracion_minutos || 15} min</span>
+                    </span>
+                  </div>
                 </div>
 
                 <h3 class="text-sm font-bold text-[#0a192f] dark:text-white leading-snug">${escapeHtml(q.titulo)}</h3>
@@ -4483,7 +4535,7 @@ async function cargarCursosAprendiz() {
                     <span class="${aprobado ? 'text-emerald-600 dark:text-sky-400' : 'text-slate-600 dark:text-slate-300'}">${aprobado ? '✓ Aprobado' : 'En Revisión'}</span>
                   </div>
                 ` : ''}
-                ${tieneFeedback ? `
+                ${tieneFeedbackMentor ? `
                   <div class="px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-[11px] font-bold text-sky-800 dark:text-sky-300">
                     💬 Tu mentor dejó retroalimentación escrita
                   </div>
@@ -4492,15 +4544,22 @@ async function cargarCursosAprendiz() {
 
               <div class="pt-3 border-t border-slate-100 dark:border-[#1C1C22] mt-3 space-y-2">
                 ${completado ? `
-                  <button type="button" onclick="abrirModalVerFeedbackQuizAprendiz(${q.id})" class="w-full py-2 rounded-xl bg-[#EFF6FF] hover:bg-sky-100 text-[#0369A1] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <button type="button" onclick="abrirModalVerFeedbackQuizAprendiz(${q.id})" class="btn-admin-blanco w-full py-2 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                     <i data-lucide="message-square-text" class="w-3.5 h-3.5"></i>
-                    <span>Ver Resultados & Retroalimentación</span>
+                    <span>${(tieneFeedbackMentor || tieneFeedbackPedag) ? 'Ver Resultados & Retroalimentación' : 'Ver Resultados'}</span>
                   </button>
                 ` : ''}
-                <button onclick="abrirModalResolverQuiz(${q.id})" class="w-full py-2 rounded-xl bg-[#0D0E12] hover:bg-[#061A33] border border-[#1E2028] hover:border-[#0EA5E9] text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                  <i data-lucide="${completado ? 'rotate-ccw' : 'play-circle'}" class="w-4 h-4"></i>
-                  <span>${completado ? 'Repetir Quiz' : 'Comenzar Quiz'}</span>
-                </button>
+                ${bloqueadoIntentos ? `
+                  <div class="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-slate-600 dark:text-slate-300 text-[11px] font-bold text-center flex items-center justify-center gap-1.5">
+                    <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                    <span>Límite de intentos alcanzado (${intUsados}/${maxInt}) · Nota definitiva</span>
+                  </div>
+                ` : `
+                  <button onclick="abrirModalResolverQuiz(${q.id})" class="btn-admin-blanco w-full py-2 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:border-[#1E2028] dark:hover:border-[#0EA5E9] dark:text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i data-lucide="${completado ? 'rotate-ccw' : 'play-circle'}" class="w-4 h-4"></i>
+                    <span>${completado ? `Nuevo Intento (${intRestantes} restante${intRestantes === 1 ? '' : 's'})` : `Comenzar Quiz (Intento 1 de ${maxInt})`}</span>
+                  </button>
+                `}
               </div>
             </div>
           `;
@@ -4520,6 +4579,96 @@ async function cargarCursosAprendiz() {
   }
 }
 
+function toggleAcordeonModuloCert(coleccionId, moduloNum) {
+  const panel = document.getElementById(`acordeon-mod-${coleccionId}-${moduloNum}`);
+  const icono = document.getElementById(`ico-acordeon-mod-${coleccionId}-${moduloNum}`);
+  if (!panel) return;
+  const ahoraOculto = panel.classList.toggle('hidden');
+  if (icono) {
+    icono.style.transform = ahoraOculto ? 'rotate(0deg)' : 'rotate(180deg)';
+  }
+}
+window.toggleAcordeonModuloCert = toggleAcordeonModuloCert;
+
+async function subirCertificadoModuloPDF(event, coleccionId, moduloNum) {
+  const archivo = event.target?.files?.[0];
+  if (!archivo || !currentUser) return;
+
+  const nombre = String(archivo.name || '');
+  if (!nombre.toLowerCase().endsWith('.pdf') || (archivo.type && archivo.type !== 'application/pdf')) {
+    mostrarToast('Solo se permiten certificados en formato PDF (.pdf).', 'advertencia');
+    if (event.target) event.target.value = '';
+    return;
+  }
+  if (archivo.size > 8 * 1024 * 1024) {
+    mostrarToast('El certificado PDF no puede superar los 8 MB.', 'advertencia');
+    if (event.target) event.target.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      mostrarToast(`Subiendo certificado PDF del Módulo ${moduloNum}...`, 'info');
+      const res = await fetch(`${API_BASE}/api/aprendiz/modulos/subir-certificado`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          usuario_id: currentUser.id,
+          coleccion_id: coleccionId,
+          modulo_numero: moduloNum,
+          archivo_pdf_nombre: nombre,
+          archivo_pdf_data: e.target.result
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.detail || 'Error al subir certificado PDF');
+
+      mostrarToast(json.mensaje || `✓ Certificado PDF del Módulo ${moduloNum} guardado (${json.porcentaje_avance}%).`, 'exito');
+      await cargarCursosAprendiz();
+      if (typeof cargarMetricasPrivadasAprendiz === 'function' && document.getElementById('contenedor-metricas-aprendiz-privadas') && !document.getElementById('contenedor-metricas-aprendiz-privadas').classList.contains('hidden')) {
+        cargarMetricasPrivadasAprendiz();
+      }
+    } catch (err) {
+      mostrarToast(err.message, 'error');
+    } finally {
+      if (event.target) event.target.value = '';
+    }
+  };
+  reader.readAsDataURL(archivo);
+}
+window.subirCertificadoModuloPDF = subirCertificadoModuloPDF;
+
+async function validarCertificadoModuloUI(certId, usuarioId, origen = 'detalle') {
+  if (!currentUser) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/modulos/certificado/${certId}/validar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        validador_id: currentUser.id,
+        validador_nombre: currentUser.nombre || currentUser.rol || 'Mentor',
+        estado_validacion: 'Validado'
+      })
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error validando certificado');
+
+    mostrarToast(json.mensaje || '✓ Certificado validado exitosamente.', 'exito');
+    if (origen === 'expediente' && typeof abrirExpedienteUsuario === 'function') {
+      abrirExpedienteUsuario(usuarioId);
+    } else if (typeof abrirDetalleProgresoAprendiz === 'function') {
+      abrirDetalleProgresoAprendiz(usuarioId);
+    }
+    if (typeof cargarProgresoAlumnosMentor === 'function' && currentUser.rol === 'Mentor') {
+      cargarProgresoAlumnosMentor();
+    }
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  }
+}
+window.validarCertificadoModuloUI = validarCertificadoModuloUI;
+
 // =====================================================================
 // JUGADOR INTERACTIVO DE QUIZZES (APRENDICES)
 // =====================================================================
@@ -4537,6 +4686,13 @@ function abrirModalResolverQuiz(quizId) {
     || (mentorQuizzesAsignadosActuales || []).find(q => Number(q.id) === Number(quizId));
   if (!quiz) {
     mostrarToast('No se encontró información del quiz seleccionado.', 'error');
+    return;
+  }
+
+  const maxInt = Math.max(1, Number(quiz.max_intentos || 1));
+  const intUsados = Math.max(0, Number(quiz.intentos_usados !== undefined ? quiz.intentos_usados : (quiz.completado ? 1 : 0)));
+  if (quiz.bloqueado_intentos || intUsados >= maxInt) {
+    mostrarToast(`Has alcanzado el límite máximo de ${maxInt} intento(s). Tu calificación definitiva ya quedó registrada.`, 'advertencia');
     return;
   }
 
@@ -4561,8 +4717,15 @@ function abrirModalResolverQuiz(quizId) {
   // Resetear vistas
   const elTipo = document.getElementById('player-quiz-tipo');
   const elTit = document.getElementById('player-quiz-titulo');
+  const elIntento = document.getElementById('player-quiz-intento-badge');
+  const elFbCont = document.getElementById('player-quiz-feedback-container');
   if (elTipo) elTipo.innerText = quiz.tipo || 'Quiz';
   if (elTit) elTit.innerText = quiz.titulo;
+  if (elIntento) elIntento.innerText = `Intento ${intUsados + 1} de ${maxInt}`;
+  if (elFbCont) {
+    elFbCont.innerHTML = '';
+    elFbCont.classList.add('hidden');
+  }
 
   const elCuerpo = document.getElementById('player-quiz-cuerpo');
   const elFooter = document.getElementById('player-quiz-footer');
@@ -4724,6 +4887,48 @@ async function enviarRespuestasQuiz() {
       if (subRes) subRes.innerText = `Obtuviste ${calif}%. Puedes repasar los temas y presentar nuevamente el cuestionario.`;
     }
 
+    const resIntEl = document.getElementById('player-quiz-resultado-intentos');
+    if (resIntEl && json.max_intentos) {
+      const usadosRes = Number(json.intentos_usados || 1);
+      const maxRes = Number(json.max_intentos || 1);
+      const restRes = Math.max(0, maxRes - usadosRes);
+      resIntEl.innerText = restRes === 0
+        ? `Intento ${usadosRes} de ${maxRes} · Calificación definitiva registrada.`
+        : `Intento ${usadosRes} de ${maxRes} · Te queda${restRes === 1 ? '' : 'n'} ${restRes} intento${restRes === 1 ? '' : 's'}.`;
+    }
+
+    // Renderizado condicional de retroalimentación pedagógica: CERO ruido visual si el creador la dejó vacía
+    const fbCont = document.getElementById('player-quiz-feedback-container');
+    if (fbCont) {
+      const retroGen = String(json.retroalimentacion_general || '').trim();
+      const pregsConRetro = (Array.isArray(json.detalle_preguntas) ? json.detalle_preguntas : [])
+        .filter(dp => String(dp.retroalimentacion || '').trim().length > 0);
+      if (retroGen || pregsConRetro.length > 0) {
+        let htmlFb = '';
+        if (retroGen) {
+          htmlFb += `
+            <div class="p-3.5 rounded-xl bg-sky-50/70 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-xs text-[#0F172A] dark:text-white">
+              <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-1">Retroalimentación Pedagógica General</span>
+              <p class="leading-relaxed">${escapeHtml(retroGen)}</p>
+            </div>
+          `;
+        }
+        pregsConRetro.forEach(dp => {
+          htmlFb += `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] text-xs space-y-1">
+              <p class="font-bold text-[#0F172A] dark:text-white">${(dp.indice || 0) + 1}. ${escapeHtml(dp.pregunta || '')}</p>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">${escapeHtml(dp.retroalimentacion)}</p>
+            </div>
+          `;
+        });
+        fbCont.innerHTML = htmlFb;
+        fbCont.classList.remove('hidden');
+      } else {
+        fbCont.innerHTML = '';
+        fbCont.classList.add('hidden');
+      }
+    }
+
     if (currentUser) {
       currentUser.racha_semanas = json.racha_semanas;
       if (currentUser.rol === 'Mentor' && typeof cargarQuizzesAsignadosAlMentor === 'function') {
@@ -4760,6 +4965,10 @@ function abrirModalCrearQuizMentor() {
   if (inDur) inDur.value = '20';
   if (inTipo) inTipo.value = 'Quiz';
   if (inDest) inDest.value = 'Aprendiz';
+  const inMaxIntM = document.getElementById('quiz-input-max-intentos');
+  const inRetroGenM = document.getElementById('quiz-input-retro-general');
+  if (inMaxIntM) inMaxIntM.value = '1';
+  if (inRetroGenM) inRetroGenM.value = '';
   if (wrapCol) wrapCol.classList.add('hidden');
   if (subModal) subModal.innerText = 'Crea preguntas interactivas para evaluar el aprendizaje de tus estudiantes';
   if (lblBtn) lblBtn.innerText = 'Publicar Quiz para Aprendices';
@@ -4770,13 +4979,15 @@ function abrirModalCrearQuizMentor() {
       id: 1,
       pregunta: '¿Cuál es uno de los principios fundamentales de la computación en la nube?',
       opciones: ['Alta disponibilidad y escalabilidad bajo demanda', 'Almacenamiento exclusivo en discos locales', 'Conexión obligatoria por cable serial', 'Ausencia de copias de seguridad'],
-      correcta: 0
+      correcta: 0,
+      retroalimentacion: ''
     },
     {
       id: 2,
       pregunta: '¿Qué componente asegura la privacidad de los datos en tránsito?',
       opciones: ['Protocolo HTTP sin cifrado', 'Protocolo HTTPS / TLS con certificados digitales', 'Impresión de logs en texto claro', 'Desactivación de contraseñas'],
-      correcta: 1
+      correcta: 1,
+      retroalimentacion: ''
     }
   ];
 
@@ -4802,6 +5013,10 @@ async function abrirModalCrearQuizParaMentores() {
   if (inDur) inDur.value = '20';
   if (inTipo) inTipo.value = 'Evaluación';
   if (inDest) inDest.value = 'Mentor';
+  const inMaxIntA = document.getElementById('quiz-input-max-intentos');
+  const inRetroGenA = document.getElementById('quiz-input-retro-general');
+  if (inMaxIntA) inMaxIntA.value = '1';
+  if (inRetroGenA) inRetroGenA.value = '';
   if (wrapCol) wrapCol.classList.remove('hidden');
   if (subModal) subModal.innerText = 'Evalúa el dominio de tus mentores sobre las colecciones de Microsoft asignadas';
   if (lblBtn) lblBtn.innerText = 'Publicar Quiz para Mentores';
@@ -4828,13 +5043,15 @@ async function abrirModalCrearQuizParaMentores() {
       id: 1,
       pregunta: '¿Qué servicio de Microsoft Azure permite gestionar identidad y acceso de forma centralizada?',
       opciones: ['Microsoft Entra ID (Azure AD)', 'Bloc de notas local', 'Paint 3D', 'Visor de eventos local'],
-      correcta: 0
+      correcta: 0,
+      retroalimentacion: ''
     },
     {
       id: 2,
       pregunta: '¿Cuál es una buena práctica al acompañar a aprendices en rutas de Microsoft Learn?',
       opciones: ['Revisar el avance por módulos y dar retroalimentación oportuna', 'Omitir los ejercicios prácticos', 'No evaluar los conocimientos adquiridos', 'Compartir contraseñas entre usuarios'],
-      correcta: 0
+      correcta: 0,
+      retroalimentacion: ''
     }
   ];
 
@@ -4850,7 +5067,8 @@ function agregarPreguntaQuizBuilder() {
     id: nuevoId,
     pregunta: '',
     opciones: ['', '', '', ''],
-    correcta: 0
+    correcta: 0,
+    retroalimentacion: ''
   });
   renderizarPreguntasQuizBuilder();
 }
@@ -4871,29 +5089,34 @@ function renderizarPreguntasQuizBuilder() {
   if (contador) contador.innerText = quizBuilderPreguntas.length;
 
   container.innerHTML = quizBuilderPreguntas.map((p, idx) => `
-    <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+    <div class="quiz-builder-card p-4 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-slate-50/70 dark:bg-[#0D0E12] space-y-3">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-purple-900">Pregunta ${idx + 1}</span>
-        <button type="button" onclick="eliminarPreguntaQuizBuilder(${p.id})" class="text-rose-500 hover:text-rose-700 text-xs font-semibold flex items-center gap-1">
+        <span class="text-xs font-bold text-purple-900 dark:text-purple-300">Pregunta ${idx + 1}</span>
+        <button type="button" onclick="eliminarPreguntaQuizBuilder(${p.id})" class="text-rose-500 hover:text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span>Eliminar</span>
         </button>
       </div>
 
       <div>
-        <label class="block text-[11px] font-bold text-slate-600 mb-1">Enunciado de la Pregunta:</label>
-        <input type="text" value="${escapeHtml(p.pregunta)}" oninput="actualizarEnunciadoBuilder(${idx}, this.value)" placeholder="Escribe el enunciado de la pregunta..." required class="corp-input w-full px-3 py-1.5 rounded-xl text-xs font-medium bg-white">
+        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Enunciado de la Pregunta:</label>
+        <input type="text" value="${escapeHtml(p.pregunta)}" oninput="actualizarEnunciadoBuilder(${idx}, this.value)" placeholder="Escribe el enunciado de la pregunta..." required class="corp-input w-full px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#121216]">
       </div>
 
       <div class="space-y-1.5">
-        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Opciones (Selecciona la opción correcta):</label>
+        <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Opciones (Selecciona la opción correcta):</label>
         ${[0, 1, 2, 3].map(optIdx => `
           <div class="flex items-center gap-2">
             <input type="radio" name="correcta_p_${p.id}" value="${optIdx}" ${p.correcta === optIdx ? 'checked' : ''} onchange="actualizarCorrectaBuilder(${idx}, ${optIdx})" class="text-purple-600 focus:ring-purple-500" title="Marcar como respuesta correcta">
             <span class="text-xs font-mono font-bold text-slate-400 w-4">${['A', 'B', 'C', 'D'][optIdx]}</span>
-            <input type="text" value="${escapeHtml(p.opciones[optIdx] || '')}" oninput="actualizarOpcionBuilder(${idx}, ${optIdx}, this.value)" placeholder="Opción ${['A', 'B', 'C', 'D'][optIdx]}" required class="corp-input flex-1 px-3 py-1.5 rounded-xl text-xs bg-white">
+            <input type="text" value="${escapeHtml(p.opciones[optIdx] || '')}" oninput="actualizarOpcionBuilder(${idx}, ${optIdx}, this.value)" placeholder="Opción ${['A', 'B', 'C', 'D'][optIdx]}" required class="corp-input flex-1 px-3 py-1.5 rounded-xl text-xs bg-white dark:bg-[#121216]">
           </div>
         `).join('')}
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Retroalimentación / Explicación pedagógica (Opcional):</label>
+        <input type="text" value="${escapeHtml(p.retroalimentacion || '')}" oninput="actualizarRetroPreguntaBuilder(${idx}, this.value)" placeholder="Opcional: explica por qué es correcta esta respuesta (si se deja vacío, no se mostrará nada)..." class="corp-input w-full px-3 py-1.5 rounded-xl text-xs bg-white dark:bg-[#121216]">
       </div>
     </div>
   `).join('');
@@ -4913,6 +5136,10 @@ function actualizarCorrectaBuilder(pIdx, optIdx) {
   if (quizBuilderPreguntas[pIdx]) quizBuilderPreguntas[pIdx].correcta = optIdx;
 }
 
+function actualizarRetroPreguntaBuilder(idx, val) {
+  if (quizBuilderPreguntas[idx]) quizBuilderPreguntas[idx].retroalimentacion = val;
+}
+
 async function guardarQuizMentor(event) {
   event.preventDefault();
   if (!currentUser) return;
@@ -4921,6 +5148,8 @@ async function guardarQuizMentor(event) {
   const tipo = document.getElementById('quiz-input-tipo').value;
   const descripcion = document.getElementById('quiz-input-descripcion').value.trim();
   const duracion = parseInt(document.getElementById('quiz-input-duracion').value) || 20;
+  const max_intentos = Math.max(1, parseInt(document.getElementById('quiz-input-max-intentos')?.value || '1', 10) || 1);
+  const retroalimentacion_general = (document.getElementById('quiz-input-retro-general')?.value || '').trim();
 
   for (let i = 0; i < quizBuilderPreguntas.length; i++) {
     const p = quizBuilderPreguntas[i];
@@ -4934,11 +5163,16 @@ async function guardarQuizMentor(event) {
     }
   }
 
-  const payloadPreguntas = quizBuilderPreguntas.map(p => ({
-    pregunta: p.pregunta.trim(),
-    opciones: p.opciones.map(o => o.trim()),
-    correcta: p.correcta
-  }));
+  const payloadPreguntas = quizBuilderPreguntas.map(p => {
+    const item = {
+      pregunta: p.pregunta.trim(),
+      opciones: p.opciones.map(o => o.trim()),
+      correcta: p.correcta
+    };
+    const retroLim = String(p.retroalimentacion || '').trim();
+    if (retroLim) item.retroalimentacion = retroLim;
+    return item;
+  });
 
   const destinatario_rol = document.getElementById('quiz-input-destinatario-rol')?.value || (currentUser.rol === 'Administrador' ? 'Mentor' : 'Aprendiz');
   const coleccion_titulo = destinatario_rol === 'Mentor' ? (document.getElementById('quiz-input-coleccion')?.value || 'Colección Microsoft') : null;
@@ -4955,6 +5189,8 @@ async function guardarQuizMentor(event) {
         tipo,
         descripcion,
         duracion_minutos: duracion,
+        max_intentos,
+        retroalimentacion_general,
         preguntas: payloadPreguntas,
         destinatario_rol,
         coleccion_titulo
@@ -5293,30 +5529,62 @@ async function abrirDetalleProgresoAprendiz(usuarioId) {
     if (cursos.length === 0) {
       lista.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">No hay cursos registrados para este estudiante.</div>`;
     } else {
+      const puedeValidarPdf = currentUser && ['Mentor', 'Administrador', 'Super Administrador'].includes(currentUser.rol);
       lista.innerHTML = cursos.map(c => {
         const avance = Math.round(c.porcentaje_avance || 0);
         const completado = avance >= 80;
+        const certsCurso = Array.isArray(c.certificados_modulos) ? c.certificados_modulos : [];
+        const certsHtml = certsCurso.length > 0 ? `
+          <div class="mt-2.5 pt-2.5 border-t border-slate-200/80 dark:border-[#1E2028] space-y-1.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">Certificados PDF por Módulo (${certsCurso.length})</span>
+            ${certsCurso.map(cert => {
+              const esVal = cert.estado_validacion === 'Validado';
+              return `
+                <div class="p-2 rounded-lg bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                  <div class="min-w-0">
+                    <span class="font-bold text-[#0F172A] dark:text-white">Módulo ${cert.modulo_numero}:</span>
+                    <span class="text-slate-600 dark:text-slate-300 truncate"> ${escapeHtml(cert.archivo_pdf_nombre || 'certificado.pdf')}</span>
+                    <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${esVal ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'}">${esVal ? 'Validado ✓' : 'Subido'}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                      <i data-lucide="file-down" class="w-3 h-3"></i>
+                      <span>Ver PDF</span>
+                    </a>
+                    ${(!esVal && puedeValidarPdf) ? `
+                      <button type="button" onclick="validarCertificadoModuloUI(${cert.id}, ${usuarioId}, 'detalle')" class="btn-admin-blanco px-2 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="check-circle-2" class="w-3 h-3"></i>
+                        <span>Validar ✓</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
         return `
-          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between">
+          <div class="p-3.5 rounded-xl border border-slate-200 dark:border-[#1E2028] bg-slate-50 dark:bg-[#121216] flex flex-col justify-between">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-700">${c.tipo_material || 'Colección'}</span>
-                <h5 class="text-xs font-bold text-[#0a192f] mt-0.5">${c.titulo}</h5>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-sky-400">${c.tipo_material || 'Colección'}</span>
+                <h5 class="text-xs font-bold text-[#0a192f] dark:text-white mt-0.5">${c.titulo}</h5>
               </div>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded ${completado ? 'bg-emerald-100 text-emerald-800' : (avance > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600')}">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded ${completado ? 'bg-emerald-100 text-emerald-800 dark:bg-[#0B1712] dark:text-emerald-400' : (avance > 0 ? 'bg-amber-100 text-amber-800 dark:bg-[#121318] dark:text-sky-400' : 'bg-slate-200 text-slate-600 dark:bg-[#121318] dark:text-slate-300')}">
                 ${completado ? '🏆 Aprobado' : (avance > 0 ? 'En Progreso' : 'Sin Iniciar')}
               </span>
             </div>
             <div class="mt-2.5">
               <div class="flex items-center justify-between text-[11px] mb-1">
-                <span class="text-slate-500 font-medium">Nota / Avance en Test:</span>
-                <span class="font-extrabold text-[#0a192f]">${avance}%</span>
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Avance por Módulos (${c.modulos_completados || 0}/${c.total_modulos || 3}):</span>
+                <span class="font-extrabold text-[#0a192f] dark:text-white">${avance}%</span>
               </div>
               <div class="progress-track-cyan">
                 <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
               </div>
               <p class="text-[10px] text-slate-400 mt-1 font-medium">${c.tiempo_dedicado_minutos || 0} minutos dedicados</p>
             </div>
+            ${certsHtml}
           </div>
         `;
       }).join('');
@@ -8048,24 +8316,46 @@ async function cargarQuizzesAsignadosAlMentor() {
       const completado = Boolean(q.completado);
       const nota = Math.round(q.calificacion || 0);
       const aprobado = Boolean(q.aprobado);
+      const maxInt = Math.max(1, Number(q.max_intentos || 1));
+      const intUsados = Math.max(0, Number(q.intentos_usados !== undefined ? q.intentos_usados : (completado ? 1 : 0)));
+      const intRest = Math.max(0, maxInt - intUsados);
+      const bloqueado = Boolean(q.bloqueado_intentos || intUsados >= maxInt);
       return `
         <div class="p-4 rounded-xl border border-slate-200 dark:border-[#22222A] bg-white dark:bg-[#121216] flex flex-col justify-between gap-3 shadow-2xs">
           <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 dark:bg-[#18181F] text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-[#27272A]">${escapeHtml(q.coleccion_titulo || 'Colección Microsoft')}</span>
-              <span class="text-[10px] font-mono text-slate-400">${q.duracion_minutos || 20} min</span>
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#18181F] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#27272A]">Intentos: ${intUsados}/${maxInt}</span>
+                <span class="text-[10px] font-mono text-slate-400">${q.duracion_minutos || 20} min</span>
+              </div>
             </div>
             <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(q.titulo)}</h4>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(q.descripcion || `${q.total_preguntas || 0} preguntas evaluativas`)}</p>
           </div>
-          <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] flex items-center justify-between gap-2">
+          <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] flex items-center justify-between gap-2 flex-wrap">
             ${completado
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${aprobado ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#18181F] dark:text-sky-400 dark:border-[#27272A]' : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-[#18181F] dark:text-purple-300 dark:border-[#27272A]'} border">${aprobado ? '✓ Aprobado' : 'Nota'}: ${nota}%</span>`
               : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#18181F] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#27272A]">Pendiente</span>`}
-            <button type="button" onclick="abrirModalResolverQuiz(${q.id})" class="btn-admin-blanco btn-acento-morado px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
-              <i data-lucide="play" class="w-3 h-3"></i>
-              <span>${completado ? 'Reintentar' : 'Responder Quiz'}</span>
-            </button>
+            <div class="flex items-center gap-1.5">
+              ${completado ? `
+                <button type="button" onclick="abrirModalVerFeedbackQuizAprendiz(${q.id})" class="btn-admin-blanco px-2.5 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="eye" class="w-3 h-3"></i>
+                  <span>Resultados</span>
+                </button>
+              ` : ''}
+              ${bloqueado ? `
+                <span class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-[10px] font-bold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                  <i data-lucide="lock" class="w-3 h-3"></i>
+                  <span>Nota definitiva</span>
+                </span>
+              ` : `
+                <button type="button" onclick="abrirModalResolverQuiz(${q.id})" class="btn-admin-blanco btn-acento-morado px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="play" class="w-3 h-3"></i>
+                  <span>${completado ? `Reintentar (${intRest})` : `Responder (${intUsados + 1}/${maxInt})`}</span>
+                </button>
+              `}
+            </div>
           </div>
         </div>
       `;
@@ -10756,7 +11046,9 @@ async function abrirExpedienteUsuario(usuarioId) {
     const u = json.usuario || {};
     const rt = json.resumen_tiempo || {};
     const modulos = json.modulos_progreso || [];
+    const certsExp = json.certificados_modulos || [];
     const quizzes = json.quizzes || [];
+    const puedeValidarExp = currentUser && ['Mentor', 'Administrador', 'Super Administrador'].includes(currentUser.rol);
     const promedioAvance = modulos.length > 0
       ? Math.round(modulos.reduce((acc, p) => acc + Number(p.porcentaje_avance || 0), 0) / modulos.length)
       : 0;
@@ -10817,6 +11109,41 @@ async function abrirExpedienteUsuario(usuarioId) {
             </div>
           `).join('')}
         </div>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 text-xs">
+        <h4 class="font-extrabold text-[#0F172A] dark:text-white flex items-center gap-1.5">
+          <i data-lucide="file-check-2" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+          <span>Certificados PDF por Módulo (${certsExp.length})</span>
+        </h4>
+        ${certsExp.length === 0 ? `<p class="text-slate-400">El integrante aún no ha cargado certificados PDF en sus módulos.</p>` : `
+          <div class="space-y-1.5">
+            ${certsExp.map(cm => {
+              const esVal = cm.estado_validacion === 'Validado';
+              return `
+                <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2 flex-wrap">
+                  <div class="min-w-0">
+                    <p class="font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(cm.coleccion_titulo || 'Colección')} · Módulo ${cm.modulo_numero}</p>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">📄 ${escapeHtml(cm.archivo_pdf_nombre || 'certificado.pdf')} · ${escapeHtml(cm.fecha_subida || '')}</p>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${esVal ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'}">${esVal ? 'Validado ✓' : 'Subido'}</span>
+                    <a href="${API_BASE}/api/modulos/certificado/${cm.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                      <i data-lucide="download" class="w-3 h-3"></i>
+                      <span>Ver PDF</span>
+                    </a>
+                    ${(!esVal && puedeValidarExp) ? `
+                      <button type="button" onclick="validarCertificadoModuloUI(${cm.id}, ${usuarioId}, 'expediente')" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="check-circle-2" class="w-3 h-3"></i>
+                        <span>Validar ✓</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -15751,30 +16078,52 @@ function abrirModalVerFeedbackQuizAprendiz(quizId) {
   const modal = document.getElementById('modal-ver-feedback-quiz-aprendiz');
   const tit = document.getElementById('titulo-modal-feedback-aprendiz');
   const cont = document.getElementById('contenedor-detalle-feedback-aprendiz');
-  const q = (aprendizQuizzesActuales || []).find(item => Number(item.id) === Number(quizId));
+  const q = (aprendizQuizzesActuales || []).find(item => Number(item.id) === Number(quizId))
+    || (mentorQuizzesAsignadosActuales || []).find(item => Number(item.id) === Number(quizId));
   if (!modal || !cont || !q) return;
-  if (tit) tit.innerText = `${q.titulo} · Tu Nota: ${Math.round(q.calificacion || 0)}%`;
+  const maxInt = Math.max(1, Number(q.max_intentos || 1));
+  const intUsados = Math.max(0, Number(q.intentos_usados || (q.completado ? 1 : 0)));
+  if (tit) tit.innerText = `${q.titulo} · Nota: ${Math.round(q.calificacion || 0)}% · Intentos: ${intUsados}/${maxInt}`;
   const preguntas = q.preguntas || [];
   const resps = q.respuestas_aprendiz || {};
   const retro = q.retroalimentacion_mentor || {};
-  cont.innerHTML = preguntas.map((p, idx) => {
-    const respDada = Array.isArray(resps) ? (resps[idx] ?? '') : (resps[String(idx)] ?? resps[idx] ?? '');
+  const retroGeneral = String(q.retroalimentacion_general || '').trim();
+
+  const bloqueGeneralHtml = retroGeneral ? `
+    <div class="p-4 rounded-xl bg-sky-50 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-xs text-[#07101E] dark:text-white">
+      <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-1">Retroalimentación Pedagógica General</span>
+      <p class="leading-relaxed">${escapeHtml(retroGeneral)}</p>
+    </div>
+  ` : '';
+
+  cont.innerHTML = bloqueGeneralHtml + preguntas.map((p, idx) => {
+    const respRaw = Array.isArray(resps) ? (resps[idx] ?? '') : (resps[String(idx)] ?? resps[idx] ?? '');
+    const respDada = (typeof respRaw === 'number' && Array.isArray(p.opciones) && p.opciones[respRaw])
+      ? p.opciones[respRaw]
+      : (String(respRaw).match(/^\d+$/) && Array.isArray(p.opciones) && p.opciones[Number(respRaw)] ? p.opciones[Number(respRaw)] : String(respRaw || 'Sin responder'));
     const corrVal = p.correcta !== undefined ? p.correcta : (p.respuesta_correcta ?? '');
     const textoCorrecta = (typeof corrVal === 'number' && Array.isArray(p.opciones) && p.opciones[corrVal]) ? p.opciones[corrVal] : String(corrVal);
-    const comentarioMentor = retro[String(idx)] || '';
+    const retroPedagogica = String(p.retroalimentacion || '').trim();
+    const comentarioMentor = String(retro[String(idx)] || '').trim();
     return `
       <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
         <p class="text-xs font-bold text-[#0a192f] dark:text-white">${idx + 1}. ${escapeHtml(p.pregunta || '')}</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
           <div class="p-2 rounded-lg bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1E2028]">
             <span class="text-slate-400 block">Tu respuesta:</span>
-            <strong class="text-[#0a192f] dark:text-white">${escapeHtml(String(respDada || 'Sin responder'))}</strong>
+            <strong class="text-[#0a192f] dark:text-white">${escapeHtml(respDada)}</strong>
           </div>
           <div class="p-2 rounded-lg bg-white dark:bg-[#0B0B0E] border border-slate-200 dark:border-[#1E2028]">
             <span class="text-slate-400 block">Respuesta esperada:</span>
             <strong class="text-emerald-700 dark:text-sky-400">${escapeHtml(textoCorrecta)}</strong>
           </div>
         </div>
+        ${retroPedagogica ? `
+          <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-slate-200 dark:border-[#22222A] text-xs text-[#07101E] dark:text-white">
+            <span class="block text-[10px] font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-400 mb-0.5">Explicación Pedagógica</span>
+            <p class="leading-relaxed">${escapeHtml(retroPedagogica)}</p>
+          </div>
+        ` : ''}
         ${comentarioMentor ? `
           <div class="p-3 rounded-xl bg-sky-50 dark:bg-[#061A33] border border-sky-200 dark:border-[#0EA5E9] text-xs text-[#07101E] dark:text-white">
             <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-0.5">💬 Retroalimentación de tu Mentor</span>
