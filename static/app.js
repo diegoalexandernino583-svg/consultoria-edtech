@@ -4436,43 +4436,55 @@ async function cargarCursosAprendiz() {
             `;
           }
 
+          const estaAbierta = Boolean(window._coleccionesAprendizAbiertas && window._coleccionesAprendizAbiertas.has(Number(c.id)));
+          const pillEstadoCls = completado
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+            : (enProgreso
+              ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+              : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
+          const pillEstadoTxt = completado ? '100%' : (enProgreso ? `${avance}%` : 'Disponible');
+
           return `
-            <div class="corp-card p-6 flex flex-col justify-between hover:shadow-md transition-shadow border ${completado ? 'border-emerald-300' : (enProgreso ? 'border-cyan-300' : 'border-slate-200')}">
-              <div>
-                <div class="flex items-center justify-between mb-2">
-                  <span class="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">${c.tipo_material || 'Colección Microsoft Learn'}</span>
-                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${completado ? 'bg-emerald-100 text-emerald-800' : (enProgreso ? 'bg-cyan-100 text-cyan-800' : 'bg-slate-100 text-slate-600')}">
-                    ${completado ? '🏆 Completado (100%)' : (enProgreso ? `⚡ En Progreso (${avance}%)` : 'Disponible')}
-                  </span>
+            <div class="coleccion-colapsable-card rounded-2xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all overflow-hidden">
+              <!-- Cabecera Colapsable (Solo Título + Píldora discreta + Chevron) -->
+              <button type="button" onclick="toggleColeccionAprendiz(${c.id})" class="coleccion-colapsable-header w-full px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
+                <h3 class="text-sm sm:text-base font-bold text-[#0F172A] dark:text-white leading-snug truncate">${escapeHtml(c.titulo)}</h3>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillEstadoCls}">${pillEstadoTxt}</span>
+                  <i id="ico-coleccion-aprendiz-${c.id}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 dark:text-slate-300 transition-transform duration-200" style="${estaAbierta ? 'transform: rotate(180deg);' : ''}"></i>
                 </div>
-                <h3 class="text-base font-bold text-[#0a192f] mb-3 leading-snug">${c.titulo}</h3>
+              </button>
 
-                <!-- Barra de Progreso del Alumno -->
-                <div class="progress-track-cyan mb-2">
-                  <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
-                </div>
-                <div class="flex items-center justify-between text-[11px] text-slate-500 font-medium mb-3">
-                  <span>Progreso en Ruta: <strong class="text-[#0a192f]">${avance}%</strong> (${modComp}/${totMod} módulos)</span>
-                  <span>${c.tiempo_dedicado_minutos || 0} min dedicados</span>
-                </div>
-
-                <!-- Módulos Desplegables con Subida de Certificado PDF -->
-                <div class="p-3 bg-slate-50 dark:bg-[#0B0B0E] rounded-xl border border-slate-200/80 dark:border-[#1E2028] mb-2 space-y-2">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="font-bold text-slate-700 dark:text-white">Módulos y Certificados PDF (${totMod}):</span>
-                    <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Despliega un módulo para cargar tu PDF</span>
+              <!-- Contenido Completo Desplegable al Clic -->
+              <div id="cuerpo-coleccion-aprendiz-${c.id}" class="${estaAbierta ? '' : 'hidden '}px-5 pb-5 pt-3 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
+                <div>
+                  <!-- Barra de Progreso del Alumno -->
+                  <div class="progress-track-cyan mb-2">
+                    <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
                   </div>
-                  <div class="space-y-1.5 pt-0.5">
-                    ${modulosAcordeonHtml}
+                  <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-3">
+                    <span>Progreso en Ruta: <strong class="text-[#0F172A] dark:text-white">${avance}%</strong> (${modComp}/${totMod} módulos)</span>
+                    <span>${c.tiempo_dedicado_minutos || 0} min dedicados</span>
+                  </div>
+
+                  <!-- Módulos Desplegables con Subida de Certificado PDF -->
+                  <div class="p-3 bg-slate-50 dark:bg-[#08080A] rounded-xl border border-slate-200/80 dark:border-[#1E2028] space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-bold text-slate-700 dark:text-white">Módulos y Certificados PDF (${totMod}):</span>
+                      <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Despliega un módulo para cargar tu PDF</span>
+                    </div>
+                    <div class="space-y-1.5 pt-0.5">
+                      ${modulosAcordeonHtml}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] mt-2 flex flex-col sm:flex-row items-center gap-2">
-                <a href="${c.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" onclick="notificarAperturaMicrosoft('${escapeHtml(c.titulo)}')" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
-                  <span>Ir a los módulos de aprendizaje</span>
-                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                </a>
+                <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] flex flex-col sm:flex-row items-center gap-2">
+                  <a href="${c.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" onclick="notificarAperturaMicrosoft('${escapeHtml(c.titulo)}')" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                    <span>Ir a los módulos de aprendizaje</span>
+                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                  </a>
+                </div>
               </div>
             </div>
           `;
@@ -4578,6 +4590,25 @@ async function cargarCursosAprendiz() {
     console.error('Error cargando cursos del aprendiz:', e);
   }
 }
+
+function toggleColeccionAprendiz(coleccionId) {
+  const idNum = Number(coleccionId);
+  const cuerpo = document.getElementById(`cuerpo-coleccion-aprendiz-${idNum}`);
+  const icono = document.getElementById(`ico-coleccion-aprendiz-${idNum}`);
+  if (!cuerpo) return;
+  if (!window._coleccionesAprendizAbiertas) window._coleccionesAprendizAbiertas = new Set();
+  const ahoraOculto = cuerpo.classList.toggle('hidden');
+  if (ahoraOculto) {
+    window._coleccionesAprendizAbiertas.delete(idNum);
+  } else {
+    window._coleccionesAprendizAbiertas.add(idNum);
+  }
+  if (icono) {
+    icono.style.transform = ahoraOculto ? 'rotate(0deg)' : 'rotate(180deg)';
+  }
+  refrescarIconos();
+}
+window.toggleColeccionAprendiz = toggleColeccionAprendiz;
 
 function toggleAcordeonModuloCert(coleccionId, moduloNum) {
   const panel = document.getElementById(`acordeon-mod-${coleccionId}-${moduloNum}`);

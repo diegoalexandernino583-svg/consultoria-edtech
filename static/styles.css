@@ -5959,3 +5959,35 @@ body.tema-oscuro #player-quiz-intento-badge {
   border-color: #27272A !important;
   color: #FFFFFF !important;
 }
+
+/* 7. Tarjetas de Colecciones Colapsables (Solo título en reposo — Modo Claro blanco puro / Modo Oscuro Negro Mate) */
+html:not(.dark) body:not(.tema-oscuro) .coleccion-colapsable-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+}
+
+html:not(.dark) body:not(.tema-oscuro) .coleccion-colapsable-header:hover {
+  background: #F8FAFC !important;
+}
+
+[data-theme="dark"] .coleccion-colapsable-card,
+html.dark .coleccion-colapsable-card,
+body.tema-oscuro .coleccion-colapsable-card {
+  background: #0D0E12 !important;
+  background-color: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-theme="dark"] .coleccion-colapsable-card:hover,
+html.dark .coleccion-colapsable-card:hover,
+body.tema-oscuro .coleccion-colapsable-card:hover {
+  border-color: #0EA5E9 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.16) !important;
+}
+
+[data-theme="dark"] .coleccion-colapsable-header:hover,
+html.dark .coleccion-colapsable-header:hover,
+body.tema-oscuro .coleccion-colapsable-header:hover {
+  background: #061A33 !important;
+}
