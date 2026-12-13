@@ -4621,7 +4621,7 @@ function toggleAcordeonModuloCert(coleccionId, moduloNum) {
 }
 window.toggleAcordeonModuloCert = toggleAcordeonModuloCert;
 
-async function subirCertificadoModuloPDF(event, coleccionId, moduloNum) {
+async function subirCertificadoModuloPDF(event, coleccionId, moduloNum, origen = 'aprendiz') {
   const archivo = event.target?.files?.[0];
   if (!archivo || !currentUser) return;
 
@@ -4656,9 +4656,13 @@ async function subirCertificadoModuloPDF(event, coleccionId, moduloNum) {
       if (!res.ok) throw new Error(json.detail || 'Error al subir certificado PDF');
 
       mostrarToast(json.mensaje || `✓ Certificado PDF del Módulo ${moduloNum} guardado (${json.porcentaje_avance}%).`, 'exito');
-      await cargarCursosAprendiz();
-      if (typeof cargarMetricasPrivadasAprendiz === 'function' && document.getElementById('contenedor-metricas-aprendiz-privadas') && !document.getElementById('contenedor-metricas-aprendiz-privadas').classList.contains('hidden')) {
-        cargarMetricasPrivadasAprendiz();
+      if (origen === 'mentor' || currentUser.rol === 'Mentor') {
+        if (typeof cargarCapacitacionesMentor === 'function') await cargarCapacitacionesMentor(currentUser.id);
+      } else {
+        await cargarCursosAprendiz();
+        if (typeof cargarMetricasPrivadasAprendiz === 'function' && document.getElementById('contenedor-metricas-aprendiz-privadas') && !document.getElementById('contenedor-metricas-aprendiz-privadas').classList.contains('hidden')) {
+          cargarMetricasPrivadasAprendiz();
+        }
       }
     } catch (err) {
       mostrarToast(err.message, 'error');
@@ -4670,7 +4674,7 @@ async function subirCertificadoModuloPDF(event, coleccionId, moduloNum) {
 }
 window.subirCertificadoModuloPDF = subirCertificadoModuloPDF;
 
-async function validarCertificadoModuloUI(certId, usuarioId, origen = 'detalle') {
+async function validarCertificadoModuloUI(certId, usuarioId, origen = 'expediente') {
   if (!currentUser) return;
   try {
     const res = await fetch(`${API_BASE}/api/modulos/certificado/${certId}/validar`, {
@@ -4686,13 +4690,14 @@ async function validarCertificadoModuloUI(certId, usuarioId, origen = 'detalle')
     if (!res.ok) throw new Error(json.detail || 'Error validando certificado');
 
     mostrarToast(json.mensaje || '✓ Certificado validado exitosamente.', 'exito');
-    if (origen === 'expediente' && typeof abrirExpedienteUsuario === 'function') {
+    if (typeof abrirExpedienteUsuario === 'function') {
       abrirExpedienteUsuario(usuarioId);
-    } else if (typeof abrirDetalleProgresoAprendiz === 'function') {
-      abrirDetalleProgresoAprendiz(usuarioId);
     }
     if (typeof cargarProgresoAlumnosMentor === 'function' && currentUser.rol === 'Mentor') {
       cargarProgresoAlumnosMentor();
+    }
+    if (typeof cargarVistaAdminConvenio === 'function' && currentUser.rol === 'Administrador') {
+      cargarVistaAdminConvenio();
     }
   } catch (err) {
     mostrarToast(err.message, 'error');
@@ -5521,6 +5526,11 @@ function cerrarTestYActualizar() {
 // DETALLE DE PROGRESO Y TESTS DEL APRENDIZ (SUPERADMIN & MENTOR - SOLO LECTURA)
 // =====================================================================
 async function abrirDetalleProgresoAprendiz(usuarioId) {
+  // Unificado con el Modal de Expediente Jerárquico (Métricas + 2 Pestañas + Certificados PDF Desplegables)
+  return abrirExpedienteUsuario(usuarioId);
+}
+
+async function _abrirDetalleProgresoAprendizLegacy(usuarioId) {
   try {
     mostrarToast('Consultando evaluaciones y cursos del estudiante...', 'info');
     const res = await fetch(`${API_BASE}/api/superadmin/aprendiz/${usuarioId}/desglose-cursos`);
@@ -6847,6 +6857,20 @@ function descargarInformeExcelMentoresAdmin() {
   window.location.href = `${API_BASE}/api/admin/convenio/${orgId}/reporte-excel-mentores`;
 }
 
+function toggleColeccionMentorCap(coleccionId) {
+  const idNum = Number(coleccionId);
+  const cuerpo = document.getElementById(`cuerpo-col-mentor-${idNum}`);
+  const icono = document.getElementById(`ico-col-mentor-${idNum}`);
+  if (!cuerpo) return;
+  if (!window._coleccionesMentorAbiertas) window._coleccionesMentorAbiertas = new Set();
+  const ahoraOculto = cuerpo.classList.toggle('hidden');
+  if (ahoraOculto) window._coleccionesMentorAbiertas.delete(idNum);
+  else window._coleccionesMentorAbiertas.add(idNum);
+  if (icono) icono.style.transform = ahoraOculto ? 'rotate(0deg)' : 'rotate(180deg)';
+  refrescarIconos();
+}
+window.toggleColeccionMentorCap = toggleColeccionMentorCap;
+
 async function cargarCapacitacionesMentor(mentorId) {
   const grid = document.getElementById('grid-mentor-capacitaciones');
   if (!grid) return;
@@ -6861,23 +6885,104 @@ async function cargarCapacitacionesMentor(mentorId) {
       return;
     }
 
-    grid.innerHTML = materiales.map(m => `
-      <div class="corp-card p-5 flex flex-col justify-between border-t-4 border-purple-500 hover:shadow-md transition-shadow">
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-[10px] font-bold text-purple-700 uppercase tracking-wider">${m.tipo_material || 'Docente'}</span>
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">Para Mentores</span>
+    grid.innerHTML = materiales.map(m => {
+      const totMod = Math.max(1, Number(m.total_modulos || 3));
+      const modComp = Number(m.modulos_completados || 0);
+      const avance = Math.round(Number(m.porcentaje_avance || 0));
+      const completado = avance >= 100 || modComp >= totMod;
+      const enProgreso = (avance > 0 || modComp > 0) && !completado;
+      const estaAbierta = Boolean(window._coleccionesMentorAbiertas && window._coleccionesMentorAbiertas.has(Number(m.id)));
+      const certsMap = {};
+      (Array.isArray(m.certificados_modulos) ? m.certificados_modulos : []).forEach(cm => {
+        certsMap[Number(cm.modulo_numero)] = cm;
+      });
+
+      let modsHtml = '';
+      for (let num = 1; num <= totMod; num++) {
+        const cert = certsMap[num] || null;
+        const est = cert ? (cert.estado_validacion || 'Subido') : 'Pendiente';
+        const esVal = est === 'Validado';
+        const esSub = est === 'Subido';
+        const badgeCls = esVal
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+          : (esSub
+            ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+            : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
+        const inputId = `input-cert-pdf-mentor-${m.id}-${num}`;
+        modsHtml += `
+          <div class="modulo-pdf-acordeon rounded-xl border border-slate-200 dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] overflow-hidden">
+            <button type="button" onclick="toggleAcordeonModuloCert('m${m.id}', ${num})" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-[#061A33] transition-colors cursor-pointer">
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="${esVal ? 'badge-check' : (esSub ? 'file-check-2' : 'file-text')}" class="w-3.5 h-3.5 ${esVal ? 'text-emerald-600 dark:text-emerald-400' : (esSub ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400')} shrink-0"></i>
+                <span class="text-xs font-bold text-[#0F172A] dark:text-white truncate">Módulo ${num}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}">${esVal ? 'Validado ✓' : (esSub ? 'Certificado PDF Subido' : 'Pendiente')}</span>
+                <i id="ico-acordeon-mod-m${m.id}-${num}" data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"></i>
+              </div>
+            </button>
+            <div id="acordeon-mod-m${m.id}-${num}" class="hidden px-3 py-2.5 border-t border-slate-100 dark:border-[#1E2028] bg-slate-50/60 dark:bg-[#08080A] space-y-2">
+              <input type="file" id="${inputId}" accept=".pdf,application/pdf" onchange="subirCertificadoModuloPDF(event, ${m.id}, ${num}, 'mentor')" class="hidden">
+              ${cert ? `
+                <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                  <div class="min-w-0">
+                    <p class="font-bold text-[#0F172A] dark:text-white truncate">📄 ${escapeHtml(cert.archivo_pdf_nombre || 'certificado.pdf')}</p>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400">Subido: ${escapeHtml(cert.fecha_subida || '')}${esVal && cert.validado_por_nombre ? ` · Validado por ${escapeHtml(cert.validado_por_nombre)}` : ''}</p>
+                  </div>
+                  <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                    <i data-lucide="download" class="w-3 h-3"></i>
+                    <span>Ver PDF</span>
+                  </a>
+                </div>
+              ` : `<p class="text-[11px] text-slate-500 dark:text-slate-400">Carga tu certificado de formación docente en formato <strong>PDF (.pdf)</strong> para que el Administrador Institucional lo valide.</p>`}
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <button type="button" onclick="document.getElementById('${inputId}').click()" class="btn-admin-blanco px-3 py-1.5 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  <span>${cert ? 'Reemplazar Certificado (.pdf)' : 'Subir Certificado (.pdf)'}</span>
+                </button>
+                <span class="text-[10px] text-slate-400">Solo .pdf</span>
+              </div>
+            </div>
           </div>
-          <h4 class="text-sm font-bold text-[#0a192f] mb-2 leading-snug">${m.titulo}</h4>
+        `;
+      }
+
+      const pillCls = completado
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+        : (enProgreso
+          ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+          : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
+
+      return `
+        <div class="coleccion-colapsable-card rounded-2xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all overflow-hidden">
+          <button type="button" onclick="toggleColeccionMentorCap(${m.id})" class="coleccion-colapsable-header w-full px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
+            <h4 class="text-sm font-bold text-[#0F172A] dark:text-white leading-snug truncate">${escapeHtml(m.titulo)}</h4>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillCls}">${completado ? '100%' : (enProgreso ? `${avance}%` : 'Disponible')}</span>
+              <i id="ico-col-mentor-${m.id}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 dark:text-slate-300 transition-transform duration-200" style="${estaAbierta ? 'transform: rotate(180deg);' : ''}"></i>
+            </div>
+          </button>
+          <div id="cuerpo-col-mentor-${m.id}" class="${estaAbierta ? '' : 'hidden '}px-5 pb-5 pt-3 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
+            <div class="progress-track-cyan mb-1.5">
+              <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+              <span>Progreso Docente: <strong class="text-[#0F172A] dark:text-white">${avance}%</strong> (${modComp}/${totMod} módulos)</span>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-[#08080A] rounded-xl border border-slate-200/80 dark:border-[#1E2028] space-y-1.5">
+              <span class="text-[11px] font-bold text-slate-700 dark:text-white block">Certificados PDF por Módulo (${totMod}):</span>
+              ${modsHtml}
+            </div>
+            <div class="pt-2 border-t border-slate-100 dark:border-[#1E2028]">
+              <a href="${m.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                <span>Ir a los módulos de aprendizaje</span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+          </div>
         </div>
-        <div class="pt-3 border-t border-slate-100 mt-3">
-          <a href="${m.enlace_url}" target="_blank" class="w-full py-2 rounded-xl bg-[#091b2c] hover:bg-[#0f273f] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-            <span>Iniciar Capacitación</span>
-            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-          </a>
-        </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
     refrescarIconos();
   } catch (e) {
     console.error('Error cargando capacitaciones de mentor:', e);
@@ -11056,6 +11161,33 @@ async function cargarResumenAuditoriaInstitucion(orgId) {
 
 let _chartExpedienteUsuarioInstance = null;
 
+function cambiarTabExpedienteUsuario(tab) {
+  const pQz = document.getElementById('exp-panel-quizzes');
+  const pHist = document.getElementById('exp-panel-historial');
+  const bQz = document.getElementById('btn-exp-tab-quizzes');
+  const bHist = document.getElementById('btn-exp-tab-historial');
+  const esHistorial = tab === 'historial';
+  if (pQz) pQz.classList.toggle('hidden', esHistorial);
+  if (pHist) pHist.classList.toggle('hidden', !esHistorial);
+  if (bQz) bQz.classList.toggle('exp-tab-activa', !esHistorial);
+  if (bHist) bHist.classList.toggle('exp-tab-activa', esHistorial);
+}
+window.cambiarTabExpedienteUsuario = cambiarTabExpedienteUsuario;
+
+function toggleColeccionExpedientePDF(coleccionId) {
+  const idNum = Number(coleccionId);
+  const cuerpo = document.getElementById(`exp-col-pdf-cuerpo-${idNum}`);
+  const icono = document.getElementById(`exp-col-pdf-ico-${idNum}`);
+  if (!cuerpo) return;
+  if (!window._expColeccionesPdfAbiertas) window._expColeccionesPdfAbiertas = new Set();
+  const ahoraOculto = cuerpo.classList.toggle('hidden');
+  if (ahoraOculto) window._expColeccionesPdfAbiertas.delete(idNum);
+  else window._expColeccionesPdfAbiertas.add(idNum);
+  if (icono) icono.style.transform = ahoraOculto ? 'rotate(0deg)' : 'rotate(180deg)';
+  refrescarIconos();
+}
+window.toggleColeccionExpedientePDF = toggleColeccionExpedientePDF;
+
 async function abrirExpedienteUsuario(usuarioId) {
   const modal = document.getElementById('modal-expediente-usuario');
   const cuerpo = document.getElementById('exp-usr-cuerpo');
@@ -11066,7 +11198,7 @@ async function abrirExpedienteUsuario(usuarioId) {
   modal.classList.remove('hidden');
   if (elNom) elNom.innerText = 'Cargando expediente...';
   if (elSub) elSub.innerText = '';
-  cuerpo.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Consultando métricas, gráficas y actividad en tiempo real...</div>`;
+  cuerpo.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Consultando métricas, quizzes y certificados PDF en tiempo real...</div>`;
   refrescarIconos();
 
   try {
@@ -11076,138 +11208,213 @@ async function abrirExpedienteUsuario(usuarioId) {
 
     const u = json.usuario || {};
     const rt = json.resumen_tiempo || {};
+    const rm = json.resumen_metricas || {};
     const modulos = json.modulos_progreso || [];
-    const certsExp = json.certificados_modulos || [];
+    const coleccionesCerts = json.colecciones_certificados || [];
     const quizzes = json.quizzes || [];
+    const sesiones = json.sesiones_actividad || [];
     const puedeValidarExp = currentUser && ['Mentor', 'Administrador', 'Super Administrador'].includes(currentUser.rol);
-    const promedioAvance = modulos.length > 0
-      ? Math.round(modulos.reduce((acc, p) => acc + Number(p.porcentaje_avance || 0), 0) / modulos.length)
-      : 0;
-    const promedioQuizzes = quizzes.length > 0
-      ? Math.round(quizzes.reduce((acc, q) => acc + Number(q.calificacion || 0), 0) / quizzes.length)
-      : 0;
+
+    const promedioAvance = rm.promedio_avance !== undefined
+      ? Math.round(rm.promedio_avance)
+      : (modulos.length > 0 ? Math.round(modulos.reduce((acc, p) => acc + Number(p.porcentaje_avance || 0), 0) / modulos.length) : 0);
+    const promedioQuizzes = rm.promedio_quizzes !== undefined
+      ? Math.round(rm.promedio_quizzes)
+      : (quizzes.length > 0 ? Math.round(quizzes.reduce((acc, q) => acc + Number(q.calificacion || 0), 0) / quizzes.length) : 0);
+    const quizzesAprobados = rm.quizzes_aprobados !== undefined ? rm.quizzes_aprobados : quizzes.filter(q => q.aprobado).length;
+    const quizzesTotales = rm.quizzes_totales !== undefined ? rm.quizzes_totales : quizzes.length;
+    const tiempoTotal = Math.round(rm.total_minutos !== undefined ? rm.total_minutos : (rt.total_minutos_acumulados || 0));
+    const totalSesiones = rm.total_sesiones !== undefined ? rm.total_sesiones : (rt.total_sesiones || 0);
+    const rachaSem = rm.racha_semanas !== undefined ? rm.racha_semanas : (u.racha_semanas || 1);
 
     if (elNom) elNom.innerText = `${u.nombre || 'Usuario'} · ${u.rol || ''}`;
     if (elSub) elSub.innerText = `${u.correo || ''} · ${u.organizacion_nombre || ''}${u.mentor_nombre ? ' · Mentor: ' + u.mentor_nombre : ''}`;
 
-    cuerpo.innerHTML = `
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Avance Promedio</span>
-          <p class="text-xl font-black text-sky-700 dark:text-sky-400">${promedioAvance}%</p>
-        </div>
-        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Promedio Quizzes</span>
-          <p class="text-xl font-black text-purple-700 dark:text-purple-400">${promedioQuizzes}%</p>
-        </div>
-        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Tiempo Total</span>
-          <p class="text-xl font-black text-[#0F172A] dark:text-white">${rt.total_minutos_acumulados || 0} min</p>
-        </div>
-        <div class="p-3 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A]">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Sesiones</span>
-          <p class="text-xl font-black text-[#0F172A] dark:text-white">${rt.total_sesiones || 0}</p>
-        </div>
-      </div>
+    const coleccionesPdfHtml = coleccionesCerts.length === 0
+      ? `<p class="text-slate-400 text-xs">No hay colecciones asignadas registradas para este integrante.</p>`
+      : coleccionesCerts.map(col => {
+          const cid = Number(col.coleccion_id);
+          const totM = Number(col.total_modulos || 3);
+          const subM = Number(col.modulos_subidos || 0);
+          const valM = Number(col.modulos_validados || 0);
+          const abierta = Boolean(window._expColeccionesPdfAbiertas && window._expColeccionesPdfAbiertas.has(cid));
+          const pillCumplCls = (subM >= totM && totM > 0)
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+            : (subM > 0
+              ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+              : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
 
-      <div class="p-4 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
-        <div class="flex items-center justify-between">
-          <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white">Gráfica de Avance y Resultados Individuales</h4>
-          <span class="text-[10px] font-mono text-slate-400">Última entrada: ${escapeHtml(rt.ultima_entrada || 'Sin registro')}</span>
-        </div>
-        <div class="h-44 w-full">
-          <canvas id="chart-expediente-usuario-individual"></canvas>
-        </div>
-      </div>
+          const listaModsHtml = (col.modulos || []).map(mod => {
+            const est = mod.estado_validacion || 'Pendiente';
+            const esVal = est === 'Validado';
+            const esSub = est === 'Subido';
+            const badgeModCls = esVal
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
+              : (esSub
+                ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
+                : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-[#121318] dark:text-slate-400 dark:border-[#27272A]');
+            const badgeModTxt = esVal ? 'Validado ✓' : (esSub ? 'Certificado PDF Subido' : 'Pendiente');
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
-          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Módulos & Avance (${modulos.length})</h4>
-          ${modulos.length === 0 ? `<p class="text-slate-400">Sin módulos registrados.</p>` : modulos.map(p => `
-            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between">
-              <span class="font-semibold truncate text-[#0F172A] dark:text-white">${escapeHtml(p.titulo)}</span>
-              <span class="font-mono font-bold text-sky-700 dark:text-sky-400 shrink-0 ml-2">${Math.round(p.porcentaje_avance || 0)}% (${p.tiempo_dedicado_minutos || 0}m)</span>
-            </div>
-          `).join('')}
-        </div>
-
-        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2">
-          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Quizzes & Calificaciones (${quizzes.length})</h4>
-          ${quizzes.length === 0 ? `<p class="text-slate-400">Sin quizzes entregados.</p>` : quizzes.map(q => `
-            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between">
-              <span class="font-semibold truncate text-[#0F172A] dark:text-white">${escapeHtml(q.titulo_quiz)}</span>
-              <span class="font-mono font-bold ${q.aprobado ? 'text-emerald-600 dark:text-sky-400' : 'text-purple-600 dark:text-purple-400'} shrink-0 ml-2">${q.calificacion}% (${q.respuestas_correctas}/${q.total_preguntas})</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 text-xs">
-        <h4 class="font-extrabold text-[#0F172A] dark:text-white flex items-center gap-1.5">
-          <i data-lucide="file-check-2" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
-          <span>Certificados PDF por Módulo (${certsExp.length})</span>
-        </h4>
-        ${certsExp.length === 0 ? `<p class="text-slate-400">El integrante aún no ha cargado certificados PDF en sus módulos.</p>` : `
-          <div class="space-y-1.5">
-            ${certsExp.map(cm => {
-              const esVal = cm.estado_validacion === 'Validado';
-              return `
-                <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] flex items-center justify-between gap-2 flex-wrap">
-                  <div class="min-w-0">
-                    <p class="font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(cm.coleccion_titulo || 'Colección')} · Módulo ${cm.modulo_numero}</p>
-                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">📄 ${escapeHtml(cm.archivo_pdf_nombre || 'certificado.pdf')} · ${escapeHtml(cm.fecha_subida || '')}</p>
+            return `
+              <div class="p-2.5 rounded-xl bg-white dark:bg-[#08080A] border border-[#E2E8F0] dark:border-[#1E2028] flex items-center justify-between gap-2 flex-wrap">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-[#0F172A] dark:text-white">Módulo ${mod.modulo_numero}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeModCls}">${badgeModTxt}</span>
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${esVal ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'}">${esVal ? 'Validado ✓' : 'Subido'}</span>
-                    <a href="${API_BASE}/api/modulos/certificado/${cm.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                  ${mod.id ? `
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                      📄 ${escapeHtml(mod.archivo_pdf_nombre || 'certificado.pdf')} · Subido: ${escapeHtml(mod.fecha_subida || '')}${esVal && mod.validado_por_nombre ? ` · Validado por ${escapeHtml(mod.validado_por_nombre)}` : ''}
+                    </p>
+                  ` : `<p class="text-[10px] text-slate-400 mt-0.5">Sin certificado PDF cargado aún.</p>`}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${mod.id ? `
+                    <a href="${API_BASE}/api/modulos/certificado/${mod.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 transition-all">
                       <i data-lucide="download" class="w-3 h-3"></i>
-                      <span>Ver PDF</span>
+                      <span>Ver / Descargar PDF</span>
                     </a>
                     ${(!esVal && puedeValidarExp) ? `
-                      <button type="button" onclick="validarCertificadoModuloUI(${cm.id}, ${usuarioId}, 'expediente')" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <button type="button" onclick="validarCertificadoModuloUI(${mod.id}, ${usuarioId}, 'expediente')" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer">
                         <i data-lucide="check-circle-2" class="w-3 h-3"></i>
                         <span>Validar ✓</span>
                       </button>
                     ` : ''}
-                  </div>
+                  ` : ''}
                 </div>
-              `;
-            }).join('')}
-          </div>
-        `}
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="exp-coleccion-pdf-card rounded-xl border border-[#E2E8F0] dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] overflow-hidden">
+              <button type="button" onclick="toggleColeccionExpedientePDF(${cid})" class="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-[#061A33] transition-colors cursor-pointer">
+                <div class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="folder-open" class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"></i>
+                  <span class="text-xs font-extrabold text-[#0F172A] dark:text-white truncate">${escapeHtml(col.titulo)}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillCumplCls}">
+                    ${subM} de ${totM} módulos PDF subidos${valM > 0 ? ` · ${valM} validado${valM === 1 ? '' : 's'}` : ''}
+                  </span>
+                  <i id="exp-col-pdf-ico-${cid}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200" style="${abierta ? 'transform: rotate(180deg);' : ''}"></i>
+                </div>
+              </button>
+              <div id="exp-col-pdf-cuerpo-${cid}" class="${abierta ? '' : 'hidden '}p-3 border-t border-[#E2E8F0] dark:border-[#1E2028] bg-slate-50/70 dark:bg-[#0B0B0E] space-y-2">
+                ${listaModsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    cuerpo.innerHTML = `
+      <!-- 1. Cabecera de Métricas Clave -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Avance Cursos</span>
+          <p class="text-xl font-black text-sky-700 dark:text-sky-400">${promedioAvance}%</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Promedio Quizzes</span>
+          <p class="text-xl font-black text-purple-700 dark:text-purple-400">${promedioQuizzes}%</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Quizzes Aprobados</span>
+          <p class="text-xl font-black text-[#0F172A] dark:text-white">${quizzesAprobados}/${quizzesTotales}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Tiempo Total</span>
+          <p class="text-xl font-black text-[#0F172A] dark:text-white">${tiempoTotal} min</p>
+        </div>
+        <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] col-span-2 sm:col-span-1">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Sesiones / Racha</span>
+          <p class="text-base font-black text-[#0F172A] dark:text-white mt-0.5">${totalSesiones} · 🔥 ${rachaSem}s</p>
+        </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 max-h-56 overflow-y-auto">
-          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Historial de Sesiones (${(json.sesiones_actividad || []).length})</h4>
-          ${(json.sesiones_actividad || []).length === 0 ? `<p class="text-slate-400">Sin registros de tiempo aún.</p>` : (json.sesiones_actividad || []).map(s => `
-            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028]">
-              <div class="flex justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                <span>${escapeHtml(s.tipo_evento)} · ${escapeHtml(s.estado)}</span>
-                <span>${s.duracion_minutos || 0} min</span>
-              </div>
-              <p class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(s.detalle || '')}</p>
-              <p class="text-[10px] font-mono text-slate-400">In: ${escapeHtml(s.hora_entrada || '')} ${s.hora_salida ? '| Out: ' + escapeHtml(s.hora_salida) : ''}</p>
-            </div>
-          `).join('')}
+      <!-- 2. Únicamente Dos Pestañas Superiores: Quizzes y Calificaciones | Historial y Sesión -->
+      <div class="flex items-center gap-2 flex-wrap border-b border-[#E2E8F0] dark:border-[#1E2028] pb-3">
+        <button type="button" id="btn-exp-tab-quizzes" onclick="cambiarTabExpedienteUsuario('quizzes')" class="exp-tab-btn exp-tab-activa btn-admin-blanco px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="award" class="w-3.5 h-3.5"></i>
+          <span>Quizzes y Calificaciones (${quizzes.length})</span>
+        </button>
+        <button type="button" id="btn-exp-tab-historial" onclick="cambiarTabExpedienteUsuario('historial')" class="exp-tab-btn btn-admin-blanco px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span>Historial y Sesión (${sesiones.length})</span>
+        </button>
+      </div>
+
+      <!-- Panel Pestaña 1: Quizzes y Calificaciones -->
+      <div id="exp-panel-quizzes" class="space-y-4">
+        <div class="p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-[#0F172A] dark:text-white">Gráfica de Avance y Resultados Individuales</h4>
+            <span class="text-[10px] font-mono text-slate-400">Última entrada: ${escapeHtml(rt.ultima_entrada || 'Sin registro')}</span>
+          </div>
+          <div class="h-44 w-full">
+            <canvas id="chart-expediente-usuario-individual"></canvas>
+          </div>
         </div>
 
-        <div class="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] space-y-2 max-h-56 overflow-y-auto">
-          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Actividad & Materiales (${(json.acciones_administrativas || []).length})</h4>
-          ${(json.acciones_administrativas || []).length === 0 ? `<p class="text-slate-400">Sin acciones registradas.</p>` : (json.acciones_administrativas || []).slice(0, 15).map(a => `
-            <div class="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028]">
-              <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                <span>${escapeHtml(a.modulo)} · ${escapeHtml(a.accion)}</span>
-                <span>${escapeHtml(a.fecha_hora || '')}</span>
-              </div>
-              <p class="text-[11px] text-slate-700 dark:text-slate-200 truncate">${escapeHtml(a.detalle || '')}</p>
+        <div class="p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] space-y-2 text-xs">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Quizzes y Calificaciones (${quizzes.length})</h4>
+          ${quizzes.length === 0 ? `<p class="text-slate-400">Sin quizzes entregados todavía.</p>` : `
+            <div class="space-y-2">
+              ${quizzes.map(q => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#08080A] border border-[#E2E8F0] dark:border-[#1E2028] flex items-center justify-between gap-3 flex-wrap">
+                  <div class="min-w-0">
+                    <p class="font-bold text-[#0F172A] dark:text-white truncate">${escapeHtml(q.titulo_quiz || 'Quiz')}</p>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      ${q.fecha_entrega ? `Entregado: ${escapeHtml(q.fecha_entrega)}` : 'Registrado'}${q.max_intentos ? ` · Intentos: ${q.intentos_usados || 1}/${q.max_intentos}` : ''}
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${q.aprobado ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]' : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-[#1A1625] dark:text-purple-300 dark:border-[#3B2866]'}">
+                      ${q.aprobado ? 'Aprobado' : 'En Revisión'}
+                    </span>
+                    <span class="font-mono font-extrabold text-sm ${q.aprobado ? 'text-emerald-700 dark:text-sky-400' : 'text-purple-700 dark:text-purple-400'}">${Math.round(Number(q.calificacion || 0))}%</span>
+                  </div>
+                </div>
+              `).join('')}
             </div>
-          `).join('')}
+          `}
+        </div>
+      </div>
+
+      <!-- Panel Pestaña 2: Historial y Sesión -->
+      <div id="exp-panel-historial" class="hidden p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] space-y-2 text-xs max-h-72 overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white">Historial de Sesiones (${sesiones.length})</h4>
+          <span class="text-[10px] font-mono text-slate-400">Última entrada: ${escapeHtml(rt.ultima_entrada || 'Sin registro')}</span>
+        </div>
+        ${sesiones.length === 0 ? `<p class="text-slate-400">Sin registros de sesión aún.</p>` : sesiones.map(s => `
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-[#08080A] border border-[#E2E8F0] dark:border-[#1E2028]">
+            <div class="flex justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              <span>${escapeHtml(s.tipo_evento || 'SESION')} · ${escapeHtml(s.estado || 'ACTIVA')}</span>
+              <span>${s.duracion_minutos || 0} min</span>
+            </div>
+            <p class="font-semibold text-[#0F172A] dark:text-slate-100 mt-0.5">${escapeHtml(s.detalle || '')}</p>
+            <p class="text-[10px] font-mono text-slate-400">Entrada: ${escapeHtml(s.hora_entrada || '')}${s.hora_salida ? ' | Salida: ' + escapeHtml(s.hora_salida) : ''}</p>
+          </div>
+        `).join('')}
+      </div>
+
+      <!-- 3. Apartado Desplegable "Certificados PDF por Módulo" Organizado por Colección -->
+      <div class="p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] space-y-3 text-xs">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h4 class="font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+            <i data-lucide="file-check-2" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+            <span>Certificados PDF por Módulo</span>
+          </h4>
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Haz clic en una colección para revisar y validar sus PDFs</span>
+        </div>
+        <div class="space-y-2">
+          ${coleccionesPdfHtml}
         </div>
       </div>
     `;
 
-    // Renderizar gráfica individual Chart.js (Módulos + Quizzes)
+    // Renderizar gráfica individual Chart.js (Colecciones + Quizzes)
     const canvasExp = document.getElementById('chart-expediente-usuario-individual');
     if (canvasExp && window.Chart) {
       if (_chartExpedienteUsuarioInstance) {
@@ -11217,10 +11424,10 @@ async function abrirExpedienteUsuario(usuarioId) {
       const labelsGraf = [];
       const valuesGraf = [];
       const colorsGraf = [];
-      modulos.slice(0, 6).forEach(p => {
-        const t = String(p.titulo || 'Módulo');
+      coleccionesCerts.slice(0, 6).forEach(col => {
+        const t = String(col.titulo || 'Colección');
         labelsGraf.push(t.length > 18 ? t.slice(0, 18) + '…' : t);
-        valuesGraf.push(Math.round(p.porcentaje_avance || 0));
+        valuesGraf.push(Math.round(col.porcentaje_avance || 0));
         colorsGraf.push('#0EA5E9');
       });
       quizzes.slice(0, 4).forEach(q => {

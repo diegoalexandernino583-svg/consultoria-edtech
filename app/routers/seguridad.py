@@ -635,6 +635,8 @@ def obtener_expediente_usuario(usuario_id: int):
     """Expediente Detallado de Actividad por Usuario leyendo de registro_actividad_tiempo, progreso_cursos, quizzes_evaluativos, asignacion_material y auditoria_sistema."""
     usr = db.execute_query(
         """SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id,
+                  COALESCE(u.racha_semanas, 1) as racha_semanas,
+                  COALESCE(u.minutos_dedicados_totales, 0) as minutos_dedicados_totales,
                   COALESCE(o.nombre, 'Plataforma Global EdTech') as organizacion_nombre,
                   m.nombre as mentor_nombre, m.correo as mentor_correo
            FROM usuarios u
@@ -649,6 +651,7 @@ def obtener_expediente_usuario(usuario_id: int):
 
     correo_u = (usr.get("correo") or "").strip().lower()
     org_id = usr.get("organizacion_id")
+    rol_u = str(usr.get("rol") or "").strip()
 
     sesiones = db.execute_query(
         """SELECT id, tipo_evento, detalle, hora_entrada, hora_salida, duracion_minutos, ip_origen, estado
@@ -684,8 +687,98 @@ def obtener_expediente_usuario(usuario_id: int):
         fetchall=True
     ) or []
 
+    # Construir estructura completa de colecciones asignadas con módulos 1..N y sus certificados PDF (para Aprendices y Mentores)
+    prog_por_col = {int(p["curso_id"]): p for p in progresos if p.get("curso_id") is not None}
+    certs_por_col = {}
+    for cm in certificados_modulos:
+        cid = int(cm["coleccion_id"])
+        mnum = int(cm["modulo_numero"] or 0)
+        certs_por_col.setdefault(cid, {})
+        if mnum not in certs_por_col[cid]:
+            certs_por_col[cid][mnum] = cm
+
+    if rol_u == "Mentor":
+        cols_asignadas_raw = db.execute_query(
+            """SELECT DISTINCT mc.id, mc.titulo, mc.tipo_material, mc.enlace_url,
+                      COALESCE(mc.total_modulos, 3) as total_modulos
+               FROM material_capacitacion mc
+               LEFT JOIN asignacion_material am ON am.material_id = mc.id
+               WHERE (am.organizacion_id = ? OR am.organizacion_id IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+                 AND (mc.rol_destino IN ('Mentor', 'Todos', 'General', 'Para Todos', 'Para Mentores') OR mc.rol_destino IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               ORDER BY mc.id DESC""",
+            (org_id or 0, usuario_id, usuario_id),
+            fetchall=True,
+        ) or []
+    else:
+        cols_asignadas_raw = db.execute_query(
+            """SELECT DISTINCT mc.id, mc.titulo, mc.tipo_material, mc.enlace_url,
+                      COALESCE(mc.total_modulos, 3) as total_modulos
+               FROM material_capacitacion mc
+               LEFT JOIN asignacion_material am ON am.material_id = mc.id
+               WHERE (am.organizacion_id = ? OR am.organizacion_id IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+                 AND (mc.rol_destino != 'Mentor' OR mc.rol_destino IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               ORDER BY mc.id DESC""",
+            (org_id or 0, usuario_id, usuario_id),
+            fetchall=True,
+        ) or []
+
+    colecciones_certificados = []
+    for col in cols_asignadas_raw:
+        cid = int(col["id"])
+        tot_mod = max(1, int(col.get("total_modulos") or 3))
+        p_col = prog_por_col.get(cid) or {}
+        mapa_cm = certs_por_col.get(cid, {})
+        modulos_lista = []
+        subidos_cnt = 0
+        validados_cnt = 0
+        for m_i in range(1, tot_mod + 1):
+            cm_row = mapa_cm.get(m_i)
+            if cm_row:
+                est_m = cm_row.get("estado_validacion") or "Subido"
+                if est_m in ("Subido", "Validado"):
+                    subidos_cnt += 1
+                if est_m == "Validado":
+                    validados_cnt += 1
+                modulos_lista.append({
+                    "modulo_numero": m_i,
+                    "id": cm_row["id"],
+                    "archivo_pdf_nombre": cm_row.get("archivo_pdf_nombre") or "certificado.pdf",
+                    "estado_validacion": est_m,
+                    "fecha_subida": cm_row.get("fecha_subida") or "",
+                    "validado_por_nombre": cm_row.get("validado_por_nombre") or "",
+                    "fecha_validacion": cm_row.get("fecha_validacion") or "",
+                })
+            else:
+                modulos_lista.append({
+                    "modulo_numero": m_i,
+                    "id": None,
+                    "archivo_pdf_nombre": None,
+                    "estado_validacion": "Pendiente",
+                    "fecha_subida": None,
+                    "validado_por_nombre": None,
+                    "fecha_validacion": None,
+                })
+        pct_col = float(p_col.get("porcentaje_avance") or 0.0)
+        if subidos_cnt > 0:
+            pct_calc = min(100.0, round((subidos_cnt / tot_mod) * 100.0, 1))
+            if pct_calc > pct_col:
+                pct_col = pct_calc
+        colecciones_certificados.append({
+            "coleccion_id": cid,
+            "titulo": col.get("titulo") or f"Colección #{cid}",
+            "tipo_material": col.get("tipo_material") or "Colección Microsoft",
+            "enlace_url": col.get("enlace_url") or "",
+            "total_modulos": tot_mod,
+            "modulos_subidos": subidos_cnt,
+            "modulos_validados": validados_cnt,
+            "porcentaje_avance": pct_col,
+            "tiempo_dedicado_minutos": int(p_col.get("tiempo_dedicado_minutos") or 0),
+            "modulos": modulos_lista,
+        })
+
     quizzes = db.execute_query(
         """SELECT pq.id, pq.quiz_id as curso_id, COALESCE(qe.titulo, 'Quiz #' || pq.quiz_id) as titulo_quiz,
+                  COALESCE(qe.tipo, 'Quiz') as tipo_quiz,
                   COALESCE(rq.aciertos, 0) as respuestas_correctas,
                   COALESCE(rq.total_preguntas, 0) as total_preguntas,
                   pq.calificacion, pq.aprobado,
@@ -736,11 +829,23 @@ def obtener_expediente_usuario(usuario_id: int):
 
     tiempo_sesiones = sum(float(s.get("duracion_minutos") or 0) for s in sesiones)
     tiempo_cursos = sum(float(p.get("tiempo_dedicado_minutos") or 0) for p in progresos)
-    tiempo_total_min = round(tiempo_sesiones + tiempo_cursos, 1)
+    tiempo_total_min = round(max(float(usr.get("minutos_dedicados_totales") or 0), tiempo_sesiones + tiempo_cursos), 1)
+    promedio_avance_calc = round(sum(float(c.get("porcentaje_avance") or 0) for c in colecciones_certificados) / len(colecciones_certificados), 1) if colecciones_certificados else 0.0
+    quizzes_aprobados_cnt = sum(1 for q in quizzes if q.get("aprobado"))
+    promedio_quizzes_calc = round(sum(float(q.get("calificacion") or 0) for q in quizzes) / len(quizzes), 1) if quizzes else 0.0
 
     return {
         "status": "success",
         "usuario": usr,
+        "resumen_metricas": {
+            "promedio_avance": promedio_avance_calc,
+            "promedio_quizzes": promedio_quizzes_calc,
+            "quizzes_aprobados": quizzes_aprobados_cnt,
+            "quizzes_totales": len(quizzes),
+            "total_minutos": tiempo_total_min,
+            "total_sesiones": len([s for s in sesiones if s.get("tipo_evento") == "SESION"]),
+            "racha_semanas": int(usr.get("racha_semanas") or 1),
+        },
         "resumen_tiempo": {
             "total_minutos_acumulados": tiempo_total_min,
             "total_sesiones": len([s for s in sesiones if s.get("tipo_evento") == "SESION"]),
@@ -750,6 +855,7 @@ def obtener_expediente_usuario(usuario_id: int):
         "sesiones_actividad": sesiones,
         "modulos_progreso": progresos,
         "certificados_modulos": certificados_modulos,
+        "colecciones_certificados": colecciones_certificados,
         "quizzes": quizzes,
         "materiales_asignados": materiales,
         "acciones_administrativas": acciones,

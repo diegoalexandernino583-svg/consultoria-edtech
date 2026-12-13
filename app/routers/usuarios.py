@@ -1419,19 +1419,52 @@ async def cargar_usuarios_excel(
 
 @router.get("/api/mentores/mis-capacitaciones/{mentor_id}")
 def obtener_capacitaciones_mentor(mentor_id: int):
-    """Retorna los cursos y materiales pedagógicos dirigidos específicamente a los Mentores/Docentes"""
+    """Retorna las colecciones pedagógicas del Mentor junto con su avance y certificados PDF por módulo en tiempo real."""
     m = db.execute_query("SELECT id, organizacion_id FROM usuarios WHERE id = ?", (mentor_id,), fetchone=True)
     org_id = m["organizacion_id"] if m and m.get("organizacion_id") else 1
-    
+
     query = """
-        SELECT DISTINCT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion
+        SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion,
+               COALESCE(m.total_modulos, 3) as total_modulos,
+               COALESCE(p.modulos_completados, 0) as modulos_completados,
+               COALESCE(p.porcentaje_avance, 0) as porcentaje_avance,
+               COALESCE(p.tiempo_dedicado_minutos, 0) as tiempo_dedicado_minutos
         FROM material_capacitacion m
         LEFT JOIN asignacion_material a ON m.id = a.material_id
-        WHERE (m.rol_destino IN ('Mentor', 'Todos'))
+        LEFT JOIN progreso_cursos p ON p.curso_id = m.id AND p.usuario_id = ?
+        WHERE (m.rol_destino IN ('Mentor', 'Todos', 'General', 'Para Todos', 'Para Mentores') OR m.rol_destino IS NULL)
           AND (a.organizacion_id = ? OR a.organizacion_id IS NULL)
+        GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion,
+                 m.total_modulos, p.modulos_completados, p.porcentaje_avance, p.tiempo_dedicado_minutos
         ORDER BY m.id DESC
     """
-    materiales = db.execute_query(query, (org_id,), fetchall=True) or []
+    materiales = db.execute_query(query, (mentor_id, org_id), fetchall=True) or []
+    certs_m = db.execute_query(
+        """SELECT id, coleccion_id, modulo_numero, archivo_pdf_nombre,
+                  COALESCE(estado_validacion, 'Subido') as estado_validacion,
+                  fecha_subida, validado_por_nombre, fecha_validacion
+           FROM certificados_modulos
+           WHERE usuario_id = ?
+           ORDER BY modulo_numero ASC, id DESC""",
+        (mentor_id,),
+        fetchall=True,
+    ) or []
+    certs_map = {}
+    for cm in certs_m:
+        cid = int(cm["coleccion_id"])
+        mnum = int(cm["modulo_numero"] or 0)
+        certs_map.setdefault(cid, {})
+        if mnum not in certs_map[cid]:
+            certs_map[cid][mnum] = cm
+
+    for mat in materiales:
+        tot = max(1, int(mat.get("total_modulos") or 3))
+        mapa_c = certs_map.get(int(mat["id"]), {})
+        mat["certificados_modulos"] = [mapa_c[k] for k in sorted(mapa_c.keys())]
+        subidos = sum(1 for item in mapa_c.values() if item.get("estado_validacion") in ("Subido", "Validado"))
+        if subidos > int(mat.get("modulos_completados") or 0):
+            mat["modulos_completados"] = min(tot, subidos)
+            mat["porcentaje_avance"] = min(100.0, round((mat["modulos_completados"] / tot) * 100.0, 1))
     return {"status": "success", "data": materiales}
 
 

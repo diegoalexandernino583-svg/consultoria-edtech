@@ -5991,3 +5991,42 @@ html.dark .coleccion-colapsable-header:hover,
 body.tema-oscuro .coleccion-colapsable-header:hover {
   background: #061A33 !important;
 }
+
+/* 8. Modal de Expediente Unificado (2 Pestañas + Certificados PDF Desplegables) */
+html:not(.dark) body:not(.tema-oscuro) .exp-tab-btn.exp-tab-activa {
+  background: #EFF6FF !important;
+  border-color: #0284C7 !important;
+  color: #0284C7 !important;
+}
+
+[data-theme="dark"] .exp-tab-btn,
+html.dark .exp-tab-btn,
+body.tema-oscuro .exp-tab-btn {
+  background: #0D0E12 !important;
+  border: 1px solid #1E2028 !important;
+  color: #E4E4E7 !important;
+}
+
+[data-theme="dark"] .exp-tab-btn:hover,
+[data-theme="dark"] .exp-tab-btn.exp-tab-activa,
+html.dark .exp-tab-btn:hover,
+html.dark .exp-tab-btn.exp-tab-activa,
+body.tema-oscuro .exp-tab-btn:hover,
+body.tema-oscuro .exp-tab-btn.exp-tab-activa {
+  background: #061A33 !important;
+  border-color: #0EA5E9 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .exp-coleccion-pdf-card,
+html.dark .exp-coleccion-pdf-card,
+body.tema-oscuro .exp-coleccion-pdf-card {
+  background: #0D0E12 !important;
+  border-color: #1E2028 !important;
+}
+
+[data-theme="dark"] .exp-coleccion-pdf-card:hover,
+html.dark .exp-coleccion-pdf-card:hover,
+body.tema-oscuro .exp-coleccion-pdf-card:hover {
+  border-color: #0EA5E9 !important;
+}

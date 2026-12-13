@@ -69,7 +69,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_col_collapse_v46">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_expediente_pdf_v47">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -4472,19 +4472,19 @@
   </div>
 
   <!-- MODAL: EXPEDIENTE DETALLADO DE ACTIVIDAD POR USUARIO (AZURE SQL) -->
-  <div id="modal-expediente-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/75 dark:bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#101014] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100">
-      <div class="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between">
+  <div id="modal-expediente-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/75 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-[#08080A] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-[#E2E8F0] dark:border-[#1E2028] flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F4F4F6]">
+      <div class="p-5 border-b border-[#E2E8F0] dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] flex items-center justify-between">
         <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Expediente de Actividad · Azure SQL</span>
-          <h3 id="exp-usr-nombre" class="text-lg font-extrabold text-[#0a192f] dark:text-white">Cargando...</h3>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400">Expediente Individual · Azure SQL</span>
+          <h3 id="exp-usr-nombre" class="text-lg font-extrabold text-[#0F172A] dark:text-white">Cargando...</h3>
           <p id="exp-usr-subtitulo" class="text-xs text-slate-500 dark:text-slate-400 font-mono"></p>
         </div>
-        <button onclick="cerrarModal('modal-expediente-usuario')" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800">
+        <button onclick="cerrarModal('modal-expediente-usuario')" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#121318] cursor-pointer">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <div id="exp-usr-cuerpo" class="p-5 overflow-y-auto space-y-5 flex-1">
+      <div id="exp-usr-cuerpo" class="p-5 overflow-y-auto space-y-5 flex-1 bg-white dark:bg-[#08080A]">
         <div class="p-8 text-center text-slate-400 text-xs">Consultando expediente en tiempo real...</div>
       </div>
     </div>
@@ -5733,6 +5733,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_col_collapse_v46"></script>
+  <script src="/static/app.js?v=20261212_expediente_pdf_v47"></script>
 </body>
 </html>
