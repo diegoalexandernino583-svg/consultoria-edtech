@@ -1424,21 +1424,25 @@ def obtener_capacitaciones_mentor(mentor_id: int):
     org_id = m["organizacion_id"] if m and m.get("organizacion_id") else 1
 
     query = """
-        SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion,
-               COALESCE(m.total_modulos, 3) as total_modulos,
+        SELECT m.id,
+               COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+               COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material) as tipo_material,
+               COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+               m.rol_destino, m.fecha_publicacion,
+               COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
                COALESCE(p.modulos_completados, 0) as modulos_completados,
                COALESCE(p.porcentaje_avance, 0) as porcentaje_avance,
                COALESCE(p.tiempo_dedicado_minutos, 0) as tiempo_dedicado_minutos
         FROM material_capacitacion m
-        LEFT JOIN asignacion_material a ON m.id = a.material_id
+        LEFT JOIN asignacion_material a ON m.id = a.material_id AND (a.organizacion_id = ? OR a.organizacion_id IS NULL)
         LEFT JOIN progreso_cursos p ON p.curso_id = m.id AND p.usuario_id = ?
-        WHERE (m.rol_destino IN ('Mentor', 'Todos', 'General', 'Para Todos', 'Para Mentores') OR m.rol_destino IS NULL)
-          AND (a.organizacion_id = ? OR a.organizacion_id IS NULL)
+        WHERE a.id IS NOT NULL
+          AND (m.rol_destino IN ('Mentor', 'Todos', 'General', 'Para Todos', 'Para Mentores') OR m.rol_destino IS NULL)
         GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion,
                  m.total_modulos, p.modulos_completados, p.porcentaje_avance, p.tiempo_dedicado_minutos
         ORDER BY m.id DESC
     """
-    materiales = db.execute_query(query, (mentor_id, org_id), fetchall=True) or []
+    materiales = db.execute_query(query, (org_id, mentor_id), fetchall=True) or []
     certs_m = db.execute_query(
         """SELECT id, coleccion_id, modulo_numero, archivo_pdf_nombre,
                   COALESCE(estado_validacion, 'Subido') as estado_validacion,

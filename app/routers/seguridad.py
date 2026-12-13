@@ -699,24 +699,32 @@ def obtener_expediente_usuario(usuario_id: int):
 
     if rol_u == "Mentor":
         cols_asignadas_raw = db.execute_query(
-            """SELECT DISTINCT mc.id, mc.titulo, mc.tipo_material, mc.enlace_url,
-                      COALESCE(mc.total_modulos, 3) as total_modulos
+            """SELECT mc.id,
+                      COALESCE(MAX(am.titulo_snapshot), mc.titulo) as titulo,
+                      COALESCE(MAX(am.tipo_material_snapshot), mc.tipo_material) as tipo_material,
+                      COALESCE(MAX(am.enlace_url_snapshot), mc.enlace_url) as enlace_url,
+                      COALESCE(MAX(am.total_modulos_snapshot), mc.total_modulos, 3) as total_modulos
                FROM material_capacitacion mc
-               LEFT JOIN asignacion_material am ON am.material_id = mc.id
-               WHERE (am.organizacion_id = ? OR am.organizacion_id IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               LEFT JOIN asignacion_material am ON am.material_id = mc.id AND (am.organizacion_id = ? OR am.organizacion_id IS NULL)
+               WHERE (am.id IS NOT NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
                  AND (mc.rol_destino IN ('Mentor', 'Todos', 'General', 'Para Todos', 'Para Mentores') OR mc.rol_destino IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               GROUP BY mc.id, mc.titulo, mc.tipo_material, mc.enlace_url, mc.total_modulos
                ORDER BY mc.id DESC""",
             (org_id or 0, usuario_id, usuario_id),
             fetchall=True,
         ) or []
     else:
         cols_asignadas_raw = db.execute_query(
-            """SELECT DISTINCT mc.id, mc.titulo, mc.tipo_material, mc.enlace_url,
-                      COALESCE(mc.total_modulos, 3) as total_modulos
+            """SELECT mc.id,
+                      COALESCE(MAX(am.titulo_snapshot), mc.titulo) as titulo,
+                      COALESCE(MAX(am.tipo_material_snapshot), mc.tipo_material) as tipo_material,
+                      COALESCE(MAX(am.enlace_url_snapshot), mc.enlace_url) as enlace_url,
+                      COALESCE(MAX(am.total_modulos_snapshot), mc.total_modulos, 3) as total_modulos
                FROM material_capacitacion mc
-               LEFT JOIN asignacion_material am ON am.material_id = mc.id
-               WHERE (am.organizacion_id = ? OR am.organizacion_id IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               LEFT JOIN asignacion_material am ON am.material_id = mc.id AND (am.organizacion_id = ? OR am.organizacion_id IS NULL)
+               WHERE (am.id IS NOT NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
                  AND (mc.rol_destino != 'Mentor' OR mc.rol_destino IS NULL OR mc.id IN (SELECT coleccion_id FROM certificados_modulos WHERE usuario_id = ?))
+               GROUP BY mc.id, mc.titulo, mc.tipo_material, mc.enlace_url, mc.total_modulos
                ORDER BY mc.id DESC""",
             (org_id or 0, usuario_id, usuario_id),
             fetchall=True,

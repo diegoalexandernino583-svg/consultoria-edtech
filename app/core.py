@@ -1524,11 +1524,27 @@ class DatabaseManager:
             for col_asig, def_asig in [
                 ("etiqueta_destino", "TEXT DEFAULT 'Para Todos'"),
                 ("mensaje_superadmin", "TEXT NULL"),
+                ("titulo_snapshot", "TEXT NULL"),
+                ("enlace_url_snapshot", "TEXT NULL"),
+                ("total_modulos_snapshot", "INTEGER NULL"),
+                ("tipo_material_snapshot", "TEXT NULL"),
             ]:
                 try:
                     cursor.execute(f"ALTER TABLE asignacion_material ADD COLUMN {col_asig} {def_asig}")
                 except Exception:
                     pass
+            # Congelar instantánea (snapshot) inicial en asignaciones previas que aún no la tengan, sin alterar futuras ediciones del catálogo maestro
+            try:
+                cursor.execute("""
+                    UPDATE asignacion_material
+                    SET titulo_snapshot = COALESCE(titulo_snapshot, (SELECT m.titulo FROM material_capacitacion m WHERE m.id = asignacion_material.material_id)),
+                        enlace_url_snapshot = COALESCE(enlace_url_snapshot, (SELECT m.enlace_url FROM material_capacitacion m WHERE m.id = asignacion_material.material_id)),
+                        total_modulos_snapshot = COALESCE(total_modulos_snapshot, (SELECT COALESCE(m.total_modulos, 3) FROM material_capacitacion m WHERE m.id = asignacion_material.material_id)),
+                        tipo_material_snapshot = COALESCE(tipo_material_snapshot, (SELECT COALESCE(m.tipo_material, 'Colección Microsoft') FROM material_capacitacion m WHERE m.id = asignacion_material.material_id))
+                    WHERE titulo_snapshot IS NULL
+                """)
+            except Exception:
+                pass
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS historial_envios_colecciones (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4222,6 +4238,13 @@ class ActualizarMaterialReq(BaseModel):
     total_modulos: Optional[int] = 3
     descripcion_modulos: Optional[str] = None
     organizacion_id: Optional[Any] = None
+
+class EditarColeccionInstitucionReq(BaseModel):
+    titulo: str
+    enlace_url: str
+    total_modulos: int = 3
+    tipo_material: Optional[str] = None
+    mensaje_superadmin: Optional[str] = None
 
 class EnviarColeccionOrgReq(BaseModel):
     material_id: int

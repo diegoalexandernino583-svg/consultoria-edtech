@@ -1317,6 +1317,12 @@ function aplicarTemaYLogos(tema) {
     document.body.classList.remove('dark', 'dark-mode');
   }
 
+  // Sincronizar colores globales de Chart.js para máxima nitidez en Modo Claro (#0F172A) y Modo Oscuro (#FFFFFF)
+  if (typeof Chart !== 'undefined' && Chart.defaults) {
+    Chart.defaults.color = esOscuro ? '#FFFFFF' : '#0F172A';
+    Chart.defaults.borderColor = esOscuro ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+  }
+
   try {
     localStorage.setItem('consultoria_theme', temaWeb);
     localStorage.setItem('edtech_theme', temaWeb);
@@ -1395,8 +1401,18 @@ function aplicarTemaYLogos(tema) {
   if (typeof actualizarAvataresUsuarioPorTema === 'function' && currentUser) {
     actualizarAvataresUsuarioPorTema();
   }
-  if (typeof cargarMetricasYGraficasMentor === 'function' && document.getElementById('vista-mentor') && !document.getElementById('vista-mentor').classList.contains('hidden')) {
+  if (typeof cargarMetricasYGraficasMentor === 'function' && document.getElementById('vista-mentor-clase') && !document.getElementById('vista-mentor-clase').classList.contains('hidden')) {
     cargarMetricasYGraficasMentor();
+  }
+  if (typeof _chartExpedienteUsuarioInstance !== 'undefined' && _chartExpedienteUsuarioInstance && _chartExpedienteUsuarioInstance.options) {
+    try {
+      const tickColorExp = esOscuro ? '#FFFFFF' : '#0F172A';
+      const gridColorExp = esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)';
+      if (_chartExpedienteUsuarioInstance.options.scales?.y?.ticks) _chartExpedienteUsuarioInstance.options.scales.y.ticks.color = tickColorExp;
+      if (_chartExpedienteUsuarioInstance.options.scales?.y?.grid) _chartExpedienteUsuarioInstance.options.scales.y.grid.color = gridColorExp;
+      if (_chartExpedienteUsuarioInstance.options.scales?.x?.ticks) _chartExpedienteUsuarioInstance.options.scales.x.ticks.color = tickColorExp;
+      _chartExpedienteUsuarioInstance.update();
+    } catch (_) {}
   }
   if (typeof renderizarCuadroHonorTop5AprendicesMentor === 'function' && window.mentorAlumnosActuales && document.getElementById('tabla-top5-aprendices-mentor-body')) {
     renderizarCuadroHonorTop5AprendicesMentor(window.mentorAlumnosActuales);
@@ -3494,7 +3510,127 @@ function cambiarFiltroOrgJerarquia() {
   const orgId = document.getElementById('select-filtro-org-jerarquia')?.value || '';
   actualizarPreviewLogoEstructura(orgId || null);
   cargarJerarquia3Columnas(orgId || null);
+  const contCol = document.getElementById('contenedor-colecciones-enviadas-estructura');
+  if (contCol && !contCol.classList.contains('hidden')) {
+    cargarColeccionesEnviadasEstructura();
+  }
 }
+
+let _coleccionesEnviadasOrgCache = [];
+
+async function cargarColeccionesEnviadasEstructura() {
+  const lista = document.getElementById('lista-colecciones-enviadas-estructura');
+  const lblOrg = document.getElementById('lbl-org-colecciones-enviadas');
+  const badgeTot = document.getElementById('badge-total-colecciones-enviadas-org');
+  if (!lista) return;
+
+  const selOrg = document.getElementById('select-filtro-org-jerarquia');
+  const orgIdRaw = selOrg ? selOrg.value : (currentUser?.organizacion_id || '');
+  const orgId = parseInt(orgIdRaw || '0', 10);
+
+  if (!orgId) {
+    if (lblOrg) lblOrg.innerText = 'Selecciona una institución en el Paso 1';
+    if (badgeTot) badgeTot.innerText = '0 colecciones';
+    lista.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Selecciona una institución específica en el Paso 1 para visualizar y editar sus colecciones enviadas.</div>`;
+    return;
+  }
+
+  lista.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Cargando colecciones enviadas desde Azure SQL...</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/organizaciones/${encodeURIComponent(orgId)}/colecciones-enviadas`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error al consultar colecciones enviadas');
+
+    const orgNombre = json.organizacion?.nombre || `Institución #${orgId}`;
+    const cols = Array.isArray(json.data) ? json.data : [];
+    _coleccionesEnviadasOrgCache = cols;
+    if (lblOrg) lblOrg.innerText = orgNombre;
+    if (badgeTot) badgeTot.innerText = `${cols.length} ${cols.length === 1 ? 'colección' : 'colecciones'}`;
+
+    if (cols.length === 0) {
+      lista.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2028] rounded-xl">Aún no se han enviado colecciones a <strong>${escapeHtml(orgNombre)}</strong>.</div>`;
+      return;
+    }
+
+    const puedeEditarInst = currentUser && currentUser.rol === 'Super Administrador';
+    lista.innerHTML = cols.map(c => `
+      <div class="p-4 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-slate-700 dark:text-slate-200">${c.total_modulos || 3} Módulos</span>
+            <span class="text-[10px] font-mono text-slate-400">Enviada: ${escapeHtml(c.fecha_envio || 'Registrada')}</span>
+          </div>
+          <h4 class="text-sm font-extrabold text-[#0F172A] dark:text-white truncate">${escapeHtml(c.titulo || 'Colección')}</h4>
+          <a href="${escapeHtml(c.enlace_url || '#')}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1 truncate max-w-full">
+            <span class="truncate">${escapeHtml(c.enlace_url || '')}</span>
+            <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i>
+          </a>
+          ${c.mensaje_superadmin ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 italic">💬 ${escapeHtml(c.mensaje_superadmin)}</p>` : ''}
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${puedeEditarInst ? `
+            <button type="button" onclick="abrirModalEditarColeccionInstitucion(${orgId}, ${c.material_id})" class="btn-admin-blanco px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span>Editar para esta institución</span>
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `).join('');
+    refrescarIconos();
+  } catch (err) {
+    lista.innerHTML = `<div class="p-5 text-center text-xs text-rose-500">${escapeHtml(err.message)}</div>`;
+  }
+}
+window.cargarColeccionesEnviadasEstructura = cargarColeccionesEnviadasEstructura;
+
+function abrirModalEditarColeccionInstitucion(orgId, materialId) {
+  const col = (_coleccionesEnviadasOrgCache || []).find(c => Number(c.material_id) === Number(materialId));
+  if (!col) return;
+  const orgNombre = document.getElementById('lbl-org-colecciones-enviadas')?.innerText || `Institución #${orgId}`;
+  document.getElementById('edit-col-inst-org-id').value = String(orgId);
+  document.getElementById('edit-col-inst-mat-id').value = String(materialId);
+  document.getElementById('edit-col-inst-titulo').value = col.titulo || '';
+  document.getElementById('edit-col-inst-url').value = col.enlace_url || '';
+  document.getElementById('edit-col-inst-modulos').value = String(col.total_modulos || 3);
+  document.getElementById('edit-col-inst-mensaje').value = col.mensaje_superadmin || '';
+  const sub = document.getElementById('subtitulo-modal-edit-col-inst');
+  if (sub) sub.innerText = `Institución: ${orgNombre}`;
+  document.getElementById('modal-editar-coleccion-institucion')?.classList.remove('hidden');
+  refrescarIconos();
+}
+window.abrirModalEditarColeccionInstitucion = abrirModalEditarColeccionInstitucion;
+
+async function guardarEdicionColeccionInstitucion(event) {
+  event.preventDefault();
+  const orgId = parseInt(document.getElementById('edit-col-inst-org-id')?.value || '0', 10);
+  const materialId = parseInt(document.getElementById('edit-col-inst-mat-id')?.value || '0', 10);
+  const titulo = (document.getElementById('edit-col-inst-titulo')?.value || '').trim();
+  const enlace_url = (document.getElementById('edit-col-inst-url')?.value || '').trim();
+  const total_modulos = Math.max(1, parseInt(document.getElementById('edit-col-inst-modulos')?.value || '3', 10) || 3);
+  const mensaje_superadmin = (document.getElementById('edit-col-inst-mensaje')?.value || '').trim();
+
+  if (!orgId || !materialId || !titulo || !enlace_url) {
+    return mostrarToast('Completa el título, enlace y cantidad de módulos.', 'advertencia');
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/organizaciones/${encodeURIComponent(orgId)}/colecciones-enviadas/${encodeURIComponent(materialId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ titulo, enlace_url, total_modulos, mensaje_superadmin })
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || 'Error al guardar cambios para la institución');
+
+    mostrarToast(json.mensaje || '✓ Colección actualizada solo para esta institución.', 'exito');
+    cerrarModal('modal-editar-coleccion-institucion');
+    cargarColeccionesEnviadasEstructura();
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  }
+}
+window.guardarEdicionColeccionInstitucion = guardarEdicionColeccionInstitucion;
 
 function abrirSeccionEstructura(seccion, forzarAbrir = false) {
   if (seccion === 'grupos') {
@@ -3503,10 +3639,13 @@ function abrirSeccionEstructura(seccion, forzarAbrir = false) {
   }
   const contenedor3Col = document.getElementById('contenedor-jerarquia-3col');
   const contenedorTabular = document.getElementById('contenedor-directorio-tabular');
+  const contenedorCol = document.getElementById('contenedor-colecciones-enviadas-estructura');
   const btn3Col = document.getElementById('btn-estructura-sec-3col');
   const btnTab = document.getElementById('btn-estructura-sec-table');
+  const btnCol = document.getElementById('btn-estructura-sec-colecciones');
   const ico3Col = document.getElementById('icono-estructura-3col');
   const icoTab = document.getElementById('icono-estructura-table');
+  const icoCol = document.getElementById('icono-estructura-colecciones');
 
   if (!contenedor3Col || !contenedorTabular) return;
 
@@ -3514,18 +3653,36 @@ function abrirSeccionEstructura(seccion, forzarAbrir = false) {
     const abrir = forzarAbrir ? true : contenedor3Col.classList.contains('hidden');
     contenedor3Col.classList.toggle('hidden', !abrir);
     contenedorTabular.classList.add('hidden');
+    if (contenedorCol) contenedorCol.classList.add('hidden');
     if (btn3Col) btn3Col.classList.toggle('border-cyan-500', abrir);
     if (btnTab) btnTab.classList.remove('border-cyan-500');
+    if (btnCol) btnCol.classList.remove('border-cyan-500');
     if (ico3Col) ico3Col.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
     if (icoTab) icoTab.style.transform = 'rotate(0deg)';
+    if (icoCol) icoCol.style.transform = 'rotate(0deg)';
   } else if (seccion === 'table') {
     const abrir = forzarAbrir ? true : contenedorTabular.classList.contains('hidden');
     contenedorTabular.classList.toggle('hidden', !abrir);
     contenedor3Col.classList.add('hidden');
+    if (contenedorCol) contenedorCol.classList.add('hidden');
     if (btnTab) btnTab.classList.toggle('border-cyan-500', abrir);
     if (btn3Col) btn3Col.classList.remove('border-cyan-500');
+    if (btnCol) btnCol.classList.remove('border-cyan-500');
     if (icoTab) icoTab.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
     if (ico3Col) ico3Col.style.transform = 'rotate(0deg)';
+    if (icoCol) icoCol.style.transform = 'rotate(0deg)';
+  } else if (seccion === 'colecciones' && contenedorCol) {
+    const abrir = forzarAbrir ? true : contenedorCol.classList.contains('hidden');
+    contenedorCol.classList.toggle('hidden', !abrir);
+    contenedor3Col.classList.add('hidden');
+    contenedorTabular.classList.add('hidden');
+    if (btnCol) btnCol.classList.toggle('border-cyan-500', abrir);
+    if (btn3Col) btn3Col.classList.remove('border-cyan-500');
+    if (btnTab) btnTab.classList.remove('border-cyan-500');
+    if (icoCol) icoCol.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
+    if (ico3Col) ico3Col.style.transform = 'rotate(0deg)';
+    if (icoTab) icoTab.style.transform = 'rotate(0deg)';
+    if (abrir) cargarColeccionesEnviadasEstructura();
   }
 }
 
@@ -4436,55 +4593,48 @@ async function cargarCursosAprendiz() {
             `;
           }
 
-          const estaAbierta = Boolean(window._coleccionesAprendizAbiertas && window._coleccionesAprendizAbiertas.has(Number(c.id)));
           const pillEstadoCls = completado
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0B1712] dark:text-emerald-400 dark:border-[#1E3A2F]'
             : (enProgreso
               ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-[#061A33] dark:text-sky-400 dark:border-[#0EA5E9]'
               : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
-          const pillEstadoTxt = completado ? '100%' : (enProgreso ? `${avance}%` : 'Disponible');
+          const pillEstadoTxt = completado ? 'Completado (100%)' : (enProgreso ? `En Progreso (${avance}%)` : 'Disponible');
 
           return `
-            <div class="coleccion-colapsable-card rounded-2xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all overflow-hidden">
-              <!-- Cabecera Colapsable (Solo Título + Píldora discreta + Chevron) -->
-              <button type="button" onclick="toggleColeccionAprendiz(${c.id})" class="coleccion-colapsable-header w-full px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
-                <h3 class="text-sm sm:text-base font-bold text-[#0F172A] dark:text-white leading-snug truncate">${escapeHtml(c.titulo)}</h3>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillEstadoCls}">${pillEstadoTxt}</span>
-                  <i id="ico-coleccion-aprendiz-${c.id}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 dark:text-slate-300 transition-transform duration-200" style="${estaAbierta ? 'transform: rotate(180deg);' : ''}"></i>
+            <div class="corp-card p-6 flex flex-col justify-between bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-[10px] font-bold text-cyan-700 dark:text-sky-400 uppercase tracking-wider">${escapeHtml(c.tipo_material || 'Colección Microsoft Learn')}</span>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${pillEstadoCls}">${pillEstadoTxt}</span>
                 </div>
-              </button>
+                <h3 class="text-base font-bold text-[#0F172A] dark:text-white mb-3 leading-snug">${escapeHtml(c.titulo)}</h3>
 
-              <!-- Contenido Completo Desplegable al Clic -->
-              <div id="cuerpo-coleccion-aprendiz-${c.id}" class="${estaAbierta ? '' : 'hidden '}px-5 pb-5 pt-3 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
-                <div>
-                  <!-- Barra de Progreso del Alumno -->
-                  <div class="progress-track-cyan mb-2">
-                    <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
-                  </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-3">
-                    <span>Progreso en Ruta: <strong class="text-[#0F172A] dark:text-white">${avance}%</strong> (${modComp}/${totMod} módulos)</span>
-                    <span>${c.tiempo_dedicado_minutos || 0} min dedicados</span>
-                  </div>
-
-                  <!-- Módulos Desplegables con Subida de Certificado PDF -->
-                  <div class="p-3 bg-slate-50 dark:bg-[#08080A] rounded-xl border border-slate-200/80 dark:border-[#1E2028] space-y-2">
-                    <div class="flex items-center justify-between text-[11px]">
-                      <span class="font-bold text-slate-700 dark:text-white">Módulos y Certificados PDF (${totMod}):</span>
-                      <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Despliega un módulo para cargar tu PDF</span>
-                    </div>
-                    <div class="space-y-1.5 pt-0.5">
-                      ${modulosAcordeonHtml}
-                    </div>
-                  </div>
+                <!-- Barra de Progreso del Alumno -->
+                <div class="progress-track-cyan mb-2">
+                  <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-3">
+                  <span>Progreso en Ruta: <strong class="text-[#0F172A] dark:text-white">${avance}%</strong> (${modComp}/${totMod} módulos)</span>
+                  <span>${c.tiempo_dedicado_minutos || 0} min dedicados</span>
                 </div>
 
-                <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] flex flex-col sm:flex-row items-center gap-2">
-                  <a href="${c.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" onclick="notificarAperturaMicrosoft('${escapeHtml(c.titulo)}')" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
-                    <span>Ir a los módulos de aprendizaje</span>
-                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                  </a>
+                <!-- Módulos Desplegables con Subida de Certificado PDF -->
+                <div class="p-3 bg-slate-50 dark:bg-[#08080A] rounded-xl border border-slate-200/80 dark:border-[#1E2028] mb-2 space-y-2">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-bold text-slate-700 dark:text-white">Módulos y Certificados PDF (${totMod}):</span>
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Despliega un módulo para cargar tu PDF</span>
+                  </div>
+                  <div class="space-y-1.5 pt-0.5">
+                    ${modulosAcordeonHtml}
+                  </div>
                 </div>
+              </div>
+
+              <div class="pt-3 border-t border-slate-100 dark:border-[#1E2028] mt-2 flex flex-col sm:flex-row items-center gap-2">
+                <a href="${c.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" onclick="notificarAperturaMicrosoft('${escapeHtml(c.titulo)}')" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                  <span>Ir a los módulos de aprendizaje</span>
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                </a>
               </div>
             </div>
           `;
@@ -6526,10 +6676,9 @@ async function cargarMetricasYGraficasMentor() {
       if (chartMentorRendimiento) chartMentorRendimiento.destroy();
       const esOscuroBarMentor = (
         document.documentElement.getAttribute('data-theme') === 'dark' ||
-        document.documentElement.classList.contains('dark') ||
-        document.body.classList.contains('tema-oscuro')
+        document.documentElement.classList.contains('dark')
       );
-      const tickColorMentor = esOscuroBarMentor ? '#FFFFFF' : '#334155';
+      const tickColorMentor = esOscuroBarMentor ? '#FFFFFF' : '#0F172A';
       const gridColorMentor = esOscuroBarMentor ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
       chartMentorRendimiento = new Chart(ctxBar, {
         type: 'bar',
@@ -6580,8 +6729,7 @@ async function cargarMetricasYGraficasMentor() {
       const totalDist = dist.aprobados + dist.no_aprobados + dist.pendientes;
       const esTemaOscuroPie = (
         document.documentElement.getAttribute('data-theme') === 'dark' ||
-        document.documentElement.classList.contains('dark') ||
-        document.body.classList.contains('tema-oscuro')
+        document.documentElement.classList.contains('dark')
       );
       const coloresPie = esTemaOscuroPie
         ? (totalDist > 0 ? ['#10B981', '#8B5CF6', '#222634'] : ['#222634'])
@@ -6607,7 +6755,7 @@ async function cargarMetricasYGraficasMentor() {
             legend: {
               position: 'bottom',
               labels: {
-                color: esTemaOscuroPie ? '#E4E4E7' : '#334155',
+                color: esTemaOscuroPie ? '#FFFFFF' : '#0F172A',
                 usePointStyle: true,
                 padding: 14,
                 font: { size: 11, weight: '600' }
@@ -6954,16 +7102,14 @@ async function cargarCapacitacionesMentor(mentorId) {
           : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#121318] dark:text-slate-300 dark:border-[#27272A]');
 
       return `
-        <div class="coleccion-colapsable-card rounded-2xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all overflow-hidden">
-          <button type="button" onclick="toggleColeccionMentorCap(${m.id})" class="coleccion-colapsable-header w-full px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
-            <h4 class="text-sm font-bold text-[#0F172A] dark:text-white leading-snug truncate">${escapeHtml(m.titulo)}</h4>
-            <div class="flex items-center gap-2 shrink-0">
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillCls}">${completado ? '100%' : (enProgreso ? `${avance}%` : 'Disponible')}</span>
-              <i id="ico-col-mentor-${m.id}" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 dark:text-slate-300 transition-transform duration-200" style="${estaAbierta ? 'transform: rotate(180deg);' : ''}"></i>
+        <div class="corp-card p-5 flex flex-col justify-between bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028] transition-all space-y-3">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider">${escapeHtml(m.tipo_material || 'Formación Docente')}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${pillCls}">${completado ? 'Completado (100%)' : (enProgreso ? `En Progreso (${avance}%)` : 'Disponible')}</span>
             </div>
-          </button>
-          <div id="cuerpo-col-mentor-${m.id}" class="${estaAbierta ? '' : 'hidden '}px-5 pb-5 pt-3 border-t border-slate-100 dark:border-[#1E2028] space-y-3">
-            <div class="progress-track-cyan mb-1.5">
+            <h4 class="text-sm font-bold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(m.titulo)}</h4>
+            <div class="progress-track-cyan mb-1">
               <div class="progress-bar-cyan" style="width: ${avance}%;"></div>
             </div>
             <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium">
@@ -6973,12 +7119,12 @@ async function cargarCapacitacionesMentor(mentorId) {
               <span class="text-[11px] font-bold text-slate-700 dark:text-white block">Certificados PDF por Módulo (${totMod}):</span>
               ${modsHtml}
             </div>
-            <div class="pt-2 border-t border-slate-100 dark:border-[#1E2028]">
-              <a href="${m.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
-                <span>Ir a los módulos de aprendizaje</span>
-                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              </a>
-            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-[#1E2028]">
+            <a href="${m.enlace_url || '#'}" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-xs font-bold flex items-center justify-center gap-2 transition-all">
+              <span>Ir a los módulos de aprendizaje</span>
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
           </div>
         </div>
       `;
@@ -7038,6 +7184,11 @@ function renderizarGraficaDona(dist) {
   }
 
   const ctx = canvas.getContext('2d');
+  const esOscuroDonaGen = (
+    document.documentElement.getAttribute('data-theme') === 'dark' ||
+    document.documentElement.classList.contains('dark') ||
+    document.body.classList.contains('tema-oscuro')
+  );
   chartDonaInstance = new Chart(ctx, {
     type: 'doughnut',
     data: {
@@ -7051,7 +7202,7 @@ function renderizarGraficaDona(dist) {
         ],
         backgroundColor: ['#00b4d8', '#38bdf8', '#f59e0b', '#cbd5e1'],
         borderWidth: 2,
-        borderColor: '#ffffff'
+        borderColor: esOscuroDonaGen ? '#0D0E12' : '#ffffff'
       }]
     },
     options: {
@@ -7062,7 +7213,8 @@ function renderizarGraficaDona(dist) {
           position: 'bottom',
           labels: {
             boxWidth: 12,
-            font: { size: 11, family: 'Plus Jakarta Sans' }
+            color: esOscuroDonaGen ? '#FFFFFF' : '#0F172A',
+            font: { size: 11, family: 'Plus Jakarta Sans', weight: '600' }
           }
         }
       }
@@ -8060,10 +8212,9 @@ async function cargarMetricasPrivadasAprendiz() {
 
     const esOscuroAprPriv = (
       document.documentElement.getAttribute('data-theme') === 'dark' ||
-      document.documentElement.classList.contains('dark') ||
-      document.body.classList.contains('tema-oscuro')
+      document.documentElement.classList.contains('dark')
     );
-    const tickColorAprPriv = esOscuroAprPriv ? '#FFFFFF' : '#334155';
+    const tickColorAprPriv = esOscuroAprPriv ? '#FFFFFF' : '#0F172A';
     const gridColorAprPriv = esOscuroAprPriv ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
 
     // Gráfica 1: Avance por Curso (MI AVANCE POR COLECCIÓN MICROSOFT)
@@ -8571,7 +8722,10 @@ async function cargarQuizzesParaMentoresAdmin(orgId) {
       if (_chartAdminQuizzesMentoresInstance) {
         try { _chartAdminQuizzesMentoresInstance.destroy(); } catch (_) {}
       }
-      const esOscuro = document.documentElement.classList.contains('dark') || document.body.classList.contains('tema-oscuro');
+      const esOscuro = (
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.documentElement.classList.contains('dark')
+      );
       const labels = resultados.length > 0 ? resultados.map(r => (r.nombre || 'Mentor').split(' ')[0]) : ['Sin mentores'];
       const vals = resultados.length > 0 ? resultados.map(r => Math.round(r.promedio_calificacion || 0)) : [0];
       _chartAdminQuizzesMentoresInstance = new Chart(canvas.getContext('2d'), {
@@ -8594,11 +8748,11 @@ async function cargarQuizzesParaMentoresAdmin(orgId) {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: esOscuro ? '#FFFFFF' : '#475569', font: { size: 11, weight: '600' }, callback: v => v + '%' },
-              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }
+              ticks: { color: esOscuro ? '#FFFFFF' : '#0F172A', font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }
             },
             x: {
-              ticks: { color: esOscuro ? '#FFFFFF' : '#334155', font: { size: 11, weight: 'bold' } },
+              ticks: { color: esOscuro ? '#FFFFFF' : '#0F172A', font: { size: 11, weight: 'bold' } },
               grid: { display: false }
             }
           }
@@ -8988,10 +9142,9 @@ function renderizarGraficasOrganizacion(data) {
     if (chartOrgColeccionesInstance) chartOrgColeccionesInstance.destroy();
     const esModoOscuroBarras = (
       document.documentElement.getAttribute('data-theme') === 'dark' ||
-      document.documentElement.classList.contains('dark') ||
-      document.body.classList.contains('tema-oscuro')
+      document.documentElement.classList.contains('dark')
     );
-    const colorEjesBarras = esModoOscuroBarras ? '#FFFFFF' : '#334155';
+    const colorEjesBarras = esModoOscuroBarras ? '#FFFFFF' : '#0F172A';
     const colorGridBarras = esModoOscuroBarras ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
 
     if (esGlobal && instComparativa.length > 0) {
@@ -11309,7 +11462,7 @@ async function abrirExpedienteUsuario(usuarioId) {
 
     cuerpo.innerHTML = `
       <!-- 1. Cabecera de Métricas Clave -->
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+      <div class="pt-1 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
         <div class="p-3 rounded-xl bg-white dark:bg-[#0D0E12] border border-[#E2E8F0] dark:border-[#1E2028]">
           <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Avance Cursos</span>
           <p class="text-xl font-black text-sky-700 dark:text-sky-400">${promedioAvance}%</p>
@@ -11420,7 +11573,10 @@ async function abrirExpedienteUsuario(usuarioId) {
       if (_chartExpedienteUsuarioInstance) {
         try { _chartExpedienteUsuarioInstance.destroy(); } catch (_) {}
       }
-      const esOscuro = document.documentElement.classList.contains('dark') || document.body.classList.contains('tema-oscuro');
+      const esOscuro = (
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.documentElement.classList.contains('dark')
+      );
       const labelsGraf = [];
       const valuesGraf = [];
       const colorsGraf = [];
@@ -11461,11 +11617,11 @@ async function abrirExpedienteUsuario(usuarioId) {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: esOscuro ? '#FFFFFF' : '#475569', font: { size: 11, weight: '600' }, callback: v => v + '%' },
-              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }
+              ticks: { color: esOscuro ? '#FFFFFF' : '#0F172A', font: { size: 11, weight: '600' }, callback: v => v + '%' },
+              grid: { color: esOscuro ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }
             },
             x: {
-              ticks: { color: esOscuro ? '#FFFFFF' : '#334155', font: { size: 11, weight: 'bold' } },
+              ticks: { color: esOscuro ? '#FFFFFF' : '#0F172A', font: { size: 11, weight: 'bold' } },
               grid: { display: false }
             }
           }

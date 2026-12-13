@@ -358,9 +358,18 @@ def asignar_coleccion_rapida(org_id: int, material_id: int):
 
     ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.execute_query("""
-        INSERT INTO asignacion_material (material_id, organizacion_id, destinatario_tipo, etiqueta_destino, fecha_asignacion)
-        VALUES (?, ?, 'Institución', 'Para Todos', ?)
-    """, (material_id, org_id, ahora_str), commit=True)
+        INSERT INTO asignacion_material (
+            material_id, organizacion_id, destinatario_tipo, etiqueta_destino, fecha_asignacion,
+            titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+        )
+        VALUES (?, ?, 'Institución', 'Para Todos', ?, ?, ?, ?, ?)
+    """, (
+        material_id, org_id, ahora_str,
+        mat_nom,
+        (mat.get("enlace_url") if mat else None),
+        (mat.get("total_modulos") if mat else 3) or 3,
+        (mat.get("tipo_material") if mat else "Colección Microsoft") or "Colección Microsoft",
+    ), commit=True)
 
     for tabla_hist in ("historial_envios_colecciones", "envios_colecciones"):
         try:
@@ -745,8 +754,11 @@ def obtener_datos_convenio_admin(organizacion_id: int):
     cursos_completados_gral = sum(a["cursos_aprobados"] for a in aprendices)
 
     colecciones_recibidas = db.execute_query("""
-        SELECT m.id, m.titulo, m.tipo_material, m.enlace_url,
-               COALESCE(m.total_modulos, 3) as total_modulos,
+        SELECT m.id,
+               COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+               COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material) as tipo_material,
+               COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+               COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
                MAX(a.fecha_asignacion) as fecha_asignacion,
                MAX(a.mensaje_superadmin) as mensaje_superadmin,
                MAX(COALESCE(a.etiqueta_destino, 'Para Todos')) as etiqueta_destino,
@@ -1220,6 +1232,9 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
     mensaje_superadmin = (datos.mensaje_superadmin or "").strip() or None
     ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     titulo_mat = (mat.get("titulo") or "").strip()
+    url_mat = (mat.get("enlace_url") or "").strip()
+    mod_mat = int(mat.get("total_modulos") or 3)
+    tipo_mat = (mat.get("tipo_material") or "Colección Microsoft").strip()
 
     def _buscar_envio_previo(tipo_dest: str, id_dest: Optional[int] = None):
         """Busca en asignacion_material, historial_envios_colecciones y envios_colecciones si la colección ya fue enviada antes y devuelve la fecha/hora exacta"""
@@ -1227,7 +1242,7 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
             organizacion_id=datos.organizacion_id,
             material_id=datos.material_id,
             titulo_mat=titulo_mat,
-            enlace_url=(mat.get("enlace_url") or ""),
+            enlace_url=url_mat,
             tipo_dest=tipo_dest,
             id_dest=id_dest,
         )
@@ -1243,9 +1258,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
         db.execute_query(
             """INSERT INTO asignacion_material (
                    material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                   etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-               ) VALUES (?, ?, 'Institución', NULL, ?, ?, ?, ?, ?)""",
-            (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                   etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                   titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+               ) VALUES (?, ?, 'Institución', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
             commit=True
         )
         mensaje_resp = f"✓ Colección '{mat['titulo']}' enviada con éxito a {org['nombre']} [Etiqueta: {etiqueta_destino}]."
@@ -1265,9 +1281,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
             db.execute_query(
                 """INSERT INTO asignacion_material (
                        material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-                   ) VALUES (?, ?, 'Mentores', ?, ?, ?, ?, ?, ?)""",
-                (datos.material_id, datos.organizacion_id, dest_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                       titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+                   ) VALUES (?, ?, 'Mentores', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (datos.material_id, datos.organizacion_id, dest_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
                 commit=True
             )
             existe_p = db.execute_query("SELECT id FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?", (dest_id, datos.material_id), fetchone=True)
@@ -1288,9 +1305,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
             db.execute_query(
                 """INSERT INTO asignacion_material (
                        material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-                   ) VALUES (?, ?, 'Mentores', NULL, ?, ?, ?, ?, ?)""",
-                (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                       titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+                   ) VALUES (?, ?, 'Mentores', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
                 commit=True
             )
             mentores = db.execute_query("SELECT id FROM usuarios WHERE organizacion_id = ? AND rol = 'Mentor'", (datos.organizacion_id,), fetchall=True) or []
@@ -1315,9 +1333,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
         db.execute_query(
             """INSERT INTO asignacion_material (
                    material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                   etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-               ) VALUES (?, ?, 'Todos', NULL, 'Para Todos', ?, ?, ?, ?)""",
-            (datos.material_id, datos.organizacion_id, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                   etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                   titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+               ) VALUES (?, ?, 'Todos', NULL, 'Para Todos', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (datos.material_id, datos.organizacion_id, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
             commit=True
         )
         integrantes = db.execute_query(
@@ -1350,9 +1369,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
             db.execute_query(
                 """INSERT INTO asignacion_material (
                        material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-                   ) VALUES (?, ?, 'Aprendices', ?, ?, ?, ?, ?, ?)""",
-                (datos.material_id, datos.organizacion_id, dest_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                       titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+                   ) VALUES (?, ?, 'Aprendices', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (datos.material_id, datos.organizacion_id, dest_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
                 commit=True
             )
             existe_p = db.execute_query("SELECT id FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?", (dest_id, datos.material_id), fetchone=True)
@@ -1373,9 +1393,10 @@ def enviar_coleccion_a_organizacion(datos: EnviarColeccionOrgReq):
             db.execute_query(
                 """INSERT INTO asignacion_material (
                        material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-                   ) VALUES (?, ?, 'Aprendices', NULL, ?, ?, ?, ?, ?)""",
-                (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str),
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                       titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+                   ) VALUES (?, ?, 'Aprendices', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (datos.material_id, datos.organizacion_id, etiqueta_destino, mensaje_superadmin, datos.remitente_id, datos.remitente_rol, ahora_str, titulo_mat, url_mat, mod_mat, tipo_mat),
                 commit=True
             )
             aprendices = db.execute_query("SELECT id FROM usuarios WHERE organizacion_id = ? AND rol = 'Aprendiz'", (datos.organizacion_id,), fetchall=True) or []
@@ -1718,8 +1739,12 @@ def obtener_analitica_colecciones_organizacion(
         prom_general = comp_org["porcentaje_avance"] if comp_org else 0.0
 
         colecciones_raw = db.execute_query("""
-            SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino,
-                   COALESCE(m.total_modulos, 3) as total_modulos,
+            SELECT m.id,
+                   COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+                   COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material) as tipo_material,
+                   COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+                   m.rol_destino,
+                   COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
                    MAX(a.fecha_asignacion) as fecha_asignacion,
                    MAX(COALESCE(a.etiqueta_destino, 'Para Todos')) as etiqueta_destino,
                    MAX(a.mensaje_superadmin) as mensaje_superadmin
@@ -2375,8 +2400,9 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
             db.execute_query(
                 """INSERT INTO asignacion_material (
                        material_id, organizacion_id, destinatario_tipo, destinatario_id,
-                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion
-                   ) VALUES (?, ?, 'Institución', NULL, 'Para Todos', ?, ?, ?, ?)""",
+                       etiqueta_destino, mensaje_superadmin, asignado_por_id, asignado_por_rol, fecha_asignacion,
+                       titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+                   ) VALUES (?, ?, 'Institución', NULL, 'Para Todos', ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     coleccion_adjunta["id"],
                     od["id"],
@@ -2384,6 +2410,10 @@ def enviar_comunicado_oficial(datos: EnviarComunicadoReq):
                     datos.remitente_id,
                     rol_req,
                     ahora_str,
+                    coleccion_adjunta.get("titulo"),
+                    coleccion_adjunta.get("enlace_url") or enlace_ev,
+                    int(coleccion_adjunta.get("total_modulos") or 3),
+                    coleccion_adjunta.get("tipo_material") or "Colección Microsoft",
                 ),
                 commit=True,
             )
@@ -2566,4 +2596,148 @@ def marcar_todos_comunicados_leidos(datos: MarcarComunicadoLeidoReq):
         except Exception:
             pass
     return {"status": "success", "marcados": len(pendientes)}
+
+
+@router.get("/api/organizaciones/{org_id}/colecciones-enviadas")
+def listar_colecciones_enviadas_por_organizacion(org_id: int):
+    """Lista las colecciones enviadas a una institución específica usando su instantánea (snapshot) independiente en Azure SQL."""
+    org = db.execute_query("SELECT id, nombre FROM organizaciones WHERE id = ?", (org_id,), fetchone=True)
+    if not org:
+        raise HTTPException(status_code=404, detail="Institución no encontrada.")
+
+    filas = db.execute_query(
+        """SELECT a.material_id,
+                  MIN(a.id) as asignacion_id,
+                  COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+                  COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+                  COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
+                  COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material, 'Colección Microsoft') as tipo_material,
+                  MAX(COALESCE(a.etiqueta_destino, 'Para Todos')) as etiqueta_destino,
+                  MAX(a.mensaje_superadmin) as mensaje_superadmin,
+                  MIN(a.fecha_asignacion) as fecha_envio
+           FROM asignacion_material a
+           LEFT JOIN material_capacitacion m ON m.id = a.material_id
+           WHERE a.organizacion_id = ?
+           GROUP BY a.material_id, m.titulo, m.enlace_url, m.total_modulos, m.tipo_material
+           ORDER BY MIN(a.id) DESC""",
+        (org_id,),
+        fetchall=True,
+    ) or []
+    return {
+        "status": "success",
+        "organizacion": org,
+        "data": filas,
+    }
+
+
+@router.put("/api/organizaciones/{org_id}/colecciones-enviadas/{material_id}")
+def editar_coleccion_para_institucion(org_id: int, material_id: int, datos: EditarColeccionInstitucionReq):
+    """
+    Edita el título, enlace, cantidad de módulos o mensaje de una colección EXCLUSIVAMENTE para una institución específica
+    (sin alterar el Catálogo Maestro ni las colecciones enviadas a otras instituciones).
+    """
+    org = db.execute_query("SELECT id, nombre FROM organizaciones WHERE id = ?", (org_id,), fetchone=True)
+    if not org:
+        raise HTTPException(status_code=404, detail="Institución no encontrada.")
+
+    existe = db.execute_query(
+        "SELECT id FROM asignacion_material WHERE organizacion_id = ? AND material_id = ? LIMIT 1",
+        (org_id, material_id),
+        fetchone=True,
+    )
+    if not existe:
+        raise HTTPException(status_code=404, detail="Esta colección no se encuentra enviada a la institución seleccionada.")
+
+    titulo_limpio = (datos.titulo or "").strip()
+    url_limpia = (datos.enlace_url or "").strip()
+    if not titulo_limpio or not url_limpia:
+        raise HTTPException(status_code=400, detail="El título y el enlace de la colección son obligatorios.")
+    total_mod = max(1, min(30, int(datos.total_modulos or 3)))
+    tipo_limpio = (datos.tipo_material or "Colección Microsoft").strip()
+    msg_limpio = (datos.mensaje_superadmin or "").strip() if datos.mensaje_superadmin is not None else None
+
+    # 1. Actualizar instantánea EXCLUSIVAMENTE para esta institución en asignacion_material
+    if msg_limpio is not None:
+        db.execute_query(
+            """UPDATE asignacion_material
+               SET titulo_snapshot = ?, enlace_url_snapshot = ?, total_modulos_snapshot = ?,
+                   tipo_material_snapshot = ?, mensaje_superadmin = ?
+               WHERE organizacion_id = ? AND material_id = ?""",
+            (titulo_limpio, url_limpia, total_mod, tipo_limpio, msg_limpio or None, org_id, material_id),
+            commit=True,
+        )
+    else:
+        db.execute_query(
+            """UPDATE asignacion_material
+               SET titulo_snapshot = ?, enlace_url_snapshot = ?, total_modulos_snapshot = ?,
+                   tipo_material_snapshot = ?
+               WHERE organizacion_id = ? AND material_id = ?""",
+            (titulo_limpio, url_limpia, total_mod, tipo_limpio, org_id, material_id),
+            commit=True,
+        )
+
+    # 2. Actualizar registro histórico de envío SOLO para esta institución
+    for tabla_hist in ("envios_colecciones", "historial_envios_colecciones"):
+        try:
+            db.execute_query(
+                f"""UPDATE {tabla_hist}
+                    SET titulo_coleccion = ?, enlace_url = ?, total_modulos = ?, tipo_material = ?
+                    WHERE organizacion_id = ? AND material_id = ?""",
+                (titulo_limpio, url_limpia, total_mod, tipo_limpio, org_id, material_id),
+                commit=True,
+            )
+        except Exception:
+            pass
+
+    # 3. Recalcular porcentajes de progreso de los usuarios de ESTA institución para esta colección
+    progs_org = db.execute_query(
+        """SELECT p.id, p.modulos_completados
+           FROM progreso_cursos p
+           JOIN usuarios u ON u.id = p.usuario_id
+           WHERE u.organizacion_id = ? AND p.curso_id = ?""",
+        (org_id, material_id),
+        fetchall=True,
+    ) or []
+    for po in progs_org:
+        mc_val = min(total_mod, int(po.get("modulos_completados") or 0))
+        pct_new = min(100.0, round((mc_val / total_mod) * 100.0, 1))
+        est_new = "Completado" if pct_new >= 100.0 else ("En Progreso" if mc_val > 0 else "No Iniciado")
+        db.execute_query(
+            "UPDATE progreso_cursos SET modulos_completados = ?, porcentaje_avance = ?, estado = ? WHERE id = ?",
+            (mc_val, pct_new, est_new, po["id"]),
+            commit=True,
+        )
+
+    invalidar_cache_metricas()
+    try:
+        VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
+        replicador_azure.sincronizar_inmediato([
+            "asignacion_material",
+            "envios_colecciones",
+            "historial_envios_colecciones",
+            "progreso_cursos",
+        ])
+    except Exception:
+        pass
+
+    registrar_movimiento(
+        "SuperAdmin",
+        "Colecciones",
+        "Editar_Coleccion_Institucion",
+        "EXITO",
+        f"Institución '{org['nombre']}' · Colección #{material_id} actualizada a '{titulo_limpio}' ({total_mod} módulos)"
+    )
+    return {
+        "status": "success",
+        "mensaje": f"✓ Colección actualizada exclusivamente para '{org['nombre']}' ({total_mod} módulos) y sincronizada en Azure SQL.",
+        "data": {
+            "organizacion_id": org_id,
+            "material_id": material_id,
+            "titulo": titulo_limpio,
+            "enlace_url": url_limpia,
+            "total_modulos": total_mod,
+            "tipo_material": tipo_limpio,
+            "mensaje_superadmin": msg_limpio,
+        }
+    }
 

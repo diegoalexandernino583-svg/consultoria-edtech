@@ -69,7 +69,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261212_expediente_pdf_v47">
+  <link rel="stylesheet" href="/static/styles.css?v=20261212_snapshot_v48">
   <style>
     /* Ocultar el icono nativo de revelar contraseña de Edge / Windows para evitar doble ojito */
     input::-ms-reveal,
@@ -674,7 +674,7 @@
           </div>
 
           <!-- Paso 2: Botones Desplegables / Secciones Interactivas -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="barra-secciones-estructura">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="barra-secciones-estructura">
             <button type="button" id="btn-estructura-sec-grupos" onclick="abrirSeccionEstructura('grupos')" class="corp-card p-4 border border-slate-200 dark:border-[#1E2028] hover:border-cyan-500 dark:hover:border-[#0EA5E9] text-left transition-all flex items-center justify-between gap-3 cursor-pointer group">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center justify-center shrink-0">
@@ -713,6 +713,38 @@
               </div>
               <i id="icono-estructura-table" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0"></i>
             </button>
+
+            <button type="button" id="btn-estructura-sec-colecciones" onclick="abrirSeccionEstructura('colecciones')" class="corp-card p-4 border border-slate-200 dark:border-[#1E2028] hover:border-cyan-500 dark:hover:border-[#0EA5E9] text-left transition-all flex items-center justify-between gap-3 cursor-pointer group">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#121216] border border-slate-200 dark:border-[#22222A] flex items-center justify-center shrink-0">
+                  <i data-lucide="layers" class="w-4 h-4 text-cyan-600 dark:text-sky-400"></i>
+                </div>
+                <div class="min-w-0">
+                  <span class="block text-xs font-bold text-[#0a192f] dark:text-white truncate">Colecciones Enviadas</span>
+                  <span class="block text-[11px] text-slate-500 dark:text-slate-400 truncate">Edición por Institución</span>
+                </div>
+              </div>
+              <i id="icono-estructura-colecciones" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0"></i>
+            </button>
+          </div>
+
+          <!-- ===============================================================
+               SECCIÓN 4: COLECCIONES ENVIADAS A LA INSTITUCIÓN SELECCIONADA
+               =============================================================== -->
+          <div id="contenedor-colecciones-enviadas-estructura" class="hidden corp-card p-5 border border-[#E2E8F0] dark:border-[#1E2028] space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1E2028]">
+              <div>
+                <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <i data-lucide="layers" class="w-4 h-4 text-sky-600 dark:text-sky-400"></i>
+                  <span>Colecciones Enviadas · <span id="lbl-org-colecciones-enviadas">Selecciona una institución</span></span>
+                </h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Las modificaciones realizadas aquí aplican exclusivamente a la institución seleccionada sin alterar el Catálogo Maestro ni otras entidades.</p>
+              </div>
+              <span id="badge-total-colecciones-enviadas-org" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-[#121318] border border-slate-200 dark:border-[#27272A] text-slate-700 dark:text-white shrink-0">0 colecciones</span>
+            </div>
+            <div id="lista-colecciones-enviadas-estructura" class="space-y-3">
+              <div class="p-6 text-center text-xs text-slate-400">Selecciona una institución en el Paso 1 para visualizar y editar sus colecciones enviadas.</div>
+            </div>
           </div>
 
           <!-- ===============================================================
@@ -4474,7 +4506,7 @@
   <!-- MODAL: EXPEDIENTE DETALLADO DE ACTIVIDAD POR USUARIO (AZURE SQL) -->
   <div id="modal-expediente-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/75 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
     <div class="bg-white dark:bg-[#08080A] rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl border border-[#E2E8F0] dark:border-[#1E2028] flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F4F4F6]">
-      <div class="p-5 border-b border-[#E2E8F0] dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] flex items-center justify-between">
+      <div class="shrink-0 p-5 border-b border-[#E2E8F0] dark:border-[#1E2028] bg-white dark:bg-[#0D0E12] flex items-center justify-between">
         <div>
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400">Expediente Individual · Azure SQL</span>
           <h3 id="exp-usr-nombre" class="text-lg font-extrabold text-[#0F172A] dark:text-white">Cargando...</h3>
@@ -4484,9 +4516,56 @@
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <div id="exp-usr-cuerpo" class="p-5 overflow-y-auto space-y-5 flex-1 bg-white dark:bg-[#08080A]">
+      <div id="exp-usr-cuerpo" class="pt-6 px-5 pb-6 overflow-y-auto space-y-5 flex-1 min-h-0 bg-white dark:bg-[#08080A]">
         <div class="p-8 text-center text-slate-400 text-xs">Consultando expediente en tiempo real...</div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR COLECCIÓN EXCLUSIVAMENTE PARA UNA INSTITUCIÓN (SNAPSHOT AISLADO) -->
+  <div id="modal-editar-coleccion-institucion" class="hidden fixed inset-0 z-50 bg-slate-900/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-[#08080A] p-6 sm:p-7 rounded-2xl max-w-lg w-full shadow-2xl border border-[#E2E8F0] dark:border-[#1E2028] text-[#0F172A] dark:text-[#F4F4F6]">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-[#1E2028]">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Edición Aislada por Institución</span>
+          <h3 class="text-base font-extrabold text-[#0F172A] dark:text-white">Editar Colección para esta Institución</h3>
+          <p id="subtitulo-modal-edit-col-inst" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="cerrarModal('modal-editar-coleccion-institucion')" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="guardarEdicionColeccionInstitucion(event)" class="space-y-3.5">
+        <input type="hidden" id="edit-col-inst-org-id">
+        <input type="hidden" id="edit-col-inst-mat-id">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Título de la Colección (Solo esta institución) *</label>
+          <input id="edit-col-inst-titulo" type="text" required class="corp-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Enlace URL de la Colección *</label>
+            <input id="edit-col-inst-url" type="url" required class="corp-input w-full px-3 py-2 rounded-xl text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Módulos *</label>
+            <input id="edit-col-inst-modulos" type="number" min="1" max="30" required class="corp-input w-full px-3 py-2 rounded-xl text-xs font-bold">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">Mensaje / Indicación para esta Institución (Opcional)</label>
+          <textarea id="edit-col-inst-mensaje" rows="2" class="corp-input w-full px-3 py-2 rounded-xl text-xs resize-none"></textarea>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0D0E12] border border-slate-200 dark:border-[#1E2028] text-[11px] text-slate-600 dark:text-slate-300">
+          Este cambio se guarda únicamente para esta institución en Azure SQL y <strong>no modifica</strong> tu Catálogo Maestro ni las colecciones enviadas a otras instituciones.
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="cerrarModal('modal-editar-coleccion-institucion')" class="btn-admin-blanco px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">Cancelar</button>
+          <button type="submit" id="btn-guardar-edit-col-inst" class="btn-admin-blanco px-5 py-2 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#0EA5E9] text-xs font-bold cursor-pointer">
+            Guardar solo para esta Institución
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -5733,6 +5812,6 @@
 
   <!-- CLIENT SCRIPT -->
   <script src="/static/i18n_auto.js?v=20261208_logo_v12"></script>
-  <script src="/static/app.js?v=20261212_expediente_pdf_v47"></script>
+  <script src="/static/app.js?v=20261212_snapshot_v48"></script>
 </body>
 </html>

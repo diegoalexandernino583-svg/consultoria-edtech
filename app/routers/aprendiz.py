@@ -15,6 +15,31 @@ def obtener_test_coleccion(curso_id: int):
 
 @router.get("/api/material/catalogo")
 def obtener_catalogo_completo(organizacion_id: Optional[int] = None, incluir_ocultos: Optional[bool] = False):
+    if organizacion_id:
+        query = """
+            SELECT m.id,
+                   COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+                   COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material) as tipo_material,
+                   COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+                   m.rol_destino, m.fecha_publicacion,
+                   COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
+                   m.descripcion_modulos,
+                   COALESCE(m.oculto_catalogo_global, 0) as oculto_catalogo_global,
+                   COUNT(DISTINCT CASE WHEN a.organizacion_id IS NOT NULL THEN a.organizacion_id END) as total_instituciones_enviadas,
+                   MAX(a.fecha_asignacion) as ultima_fecha_envio,
+                   MAX(COALESCE(a.etiqueta_destino, 'Para Todos')) as etiqueta_destino,
+                   MAX(a.mensaje_superadmin) as mensaje_superadmin,
+                   MAX(o.nombre) as organizacion_nombre
+            FROM material_capacitacion m
+            JOIN asignacion_material a ON m.id = a.material_id
+            LEFT JOIN organizaciones o ON a.organizacion_id = o.id
+            WHERE (a.organizacion_id = ? OR a.organizacion_id IS NULL)
+            GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion, m.total_modulos, m.descripcion_modulos, m.oculto_catalogo_global
+            ORDER BY MAX(a.id) DESC
+        """
+        materiales = db.execute_query(query, (organizacion_id,), fetchall=True)
+        return {"status": "success", "data": materiales or []}
+
     query = """
         SELECT m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion,
                COALESCE(m.total_modulos, 3) as total_modulos,
@@ -33,10 +58,7 @@ def obtener_catalogo_completo(organizacion_id: Optional[int] = None, incluir_ocu
         WHERE 1=1
     """
     params = []
-    if organizacion_id:
-        query += " AND (a.organizacion_id = ? OR (a.id IS NOT NULL AND a.organizacion_id IS NULL))"
-        params.append(organizacion_id)
-    elif not incluir_ocultos:
+    if not incluir_ocultos:
         query += " AND COALESCE(m.oculto_catalogo_global, 0) = 0"
         
     query += " GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.rol_destino, m.fecha_publicacion, m.total_modulos, m.descripcion_modulos, m.oculto_catalogo_global ORDER BY m.id DESC"
@@ -63,21 +85,24 @@ def obtener_progreso_aprendiz(usuario_id: int):
     org_id = u["organizacion_id"] if u and u.get("organizacion_id") else 1
 
     query = """
-        SELECT m.id, m.titulo, m.tipo_material, m.enlace_url,
-               COALESCE(m.total_modulos, 3) as total_modulos,
+        SELECT m.id,
+               COALESCE(MAX(a.titulo_snapshot), m.titulo) as titulo,
+               COALESCE(MAX(a.tipo_material_snapshot), m.tipo_material) as tipo_material,
+               COALESCE(MAX(a.enlace_url_snapshot), m.enlace_url) as enlace_url,
+               COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos,
                COALESCE(p.modulos_completados, 0) as modulos_completados,
                COALESCE(p.porcentaje_avance, 0) as porcentaje_avance,
                COALESCE(p.tiempo_dedicado_minutos, 0) as tiempo_dedicado_minutos,
                COALESCE(p.estado, 'No Iniciado') as estado
         FROM material_capacitacion m
-        LEFT JOIN asignacion_material a ON m.id = a.material_id
+        LEFT JOIN asignacion_material a ON m.id = a.material_id AND (a.organizacion_id = ? OR a.organizacion_id IS NULL)
         LEFT JOIN progreso_cursos p ON p.curso_id = m.id AND p.usuario_id = ?
-        WHERE (a.organizacion_id = ? OR a.organizacion_id IS NULL)
+        WHERE a.id IS NOT NULL
           AND (m.rol_destino != 'Mentor' OR m.rol_destino IS NULL)
         GROUP BY m.id, m.titulo, m.tipo_material, m.enlace_url, m.total_modulos, p.modulos_completados, p.porcentaje_avance, p.tiempo_dedicado_minutos, p.estado
         ORDER BY m.id DESC
     """
-    cursos = db.execute_query(query, (usuario_id, org_id), fetchall=True) or []
+    cursos = db.execute_query(query, (org_id, usuario_id), fetchall=True) or []
     certs_rows = db.execute_query(
         """SELECT id, coleccion_id, modulo_numero, archivo_pdf_nombre,
                   COALESCE(estado_validacion, 'Subido') as estado_validacion,
@@ -920,9 +945,11 @@ def crear_material(datos: CrearMaterialReq):
         etiqueta_val = etiqueta_map.get(rol_dest, "Para Todos")
         ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         db.execute_query(
-            """INSERT INTO asignacion_material (material_id, organizacion_id, destinatario_tipo, etiqueta_destino, fecha_asignacion)
-               VALUES (?, ?, 'Institución', ?, ?)""",
-            (mat_id, org_id_val, etiqueta_val, ahora_str),
+            """INSERT INTO asignacion_material (
+                   material_id, organizacion_id, destinatario_tipo, etiqueta_destino, fecha_asignacion,
+                   titulo_snapshot, enlace_url_snapshot, total_modulos_snapshot, tipo_material_snapshot
+               ) VALUES (?, ?, 'Institución', ?, ?, ?, ?, ?, ?)""",
+            (mat_id, org_id_val, etiqueta_val, ahora_str, titulo_limpio, enlace_limpio, t_mod, datos.tipo_material),
             commit=True
         )
         org_row = db.execute_query("SELECT nombre FROM organizaciones WHERE id = ?", (org_id_val,), fetchone=True)
@@ -986,34 +1013,18 @@ def actualizar_material(material_id: int, datos: ActualizarMaterialReq):
         commit=True
     )
 
-    try:
-        db.execute_query(
-            """UPDATE historial_envios_colecciones
-               SET titulo_coleccion = ?, enlace_url = ?, tipo_material = ?, total_modulos = ?
-               WHERE material_id = ?""",
-            (titulo_limpio, enlace_limpio, tipo_limpio, t_mod, material_id),
-            commit=True
-        )
-        db.execute_query(
-            """UPDATE envios_colecciones
-               SET titulo_coleccion = ?, enlace_url = ?, tipo_material = ?, total_modulos = ?
-               WHERE material_id = ?""",
-            (titulo_limpio, enlace_limpio, tipo_limpio, t_mod, material_id),
-            commit=True
-        )
-    except Exception:
-        pass
-
+    # Aislamiento por Instantánea (Snapshot): editar en el Catálogo Maestro NO altera retroactivamente
+    # las colecciones ya enviadas a instituciones (asignacion_material / envios_colecciones / historial_envios_colecciones).
     try:
         VERSION_CAMBIOS["global"] = int(VERSION_CAMBIOS.get("global", 1)) + 1
-        replicador_azure.sincronizar_inmediato(["material_capacitacion", "historial_envios_colecciones", "envios_colecciones"])
+        replicador_azure.sincronizar_inmediato(["material_capacitacion"])
     except Exception:
         pass
 
-    registrar_movimiento("SuperAdmin", "Material", "Editar_Material", "EXITO", f"Colección editada #{material_id}: {titulo_limpio} ({t_mod} módulos)")
+    registrar_movimiento("SuperAdmin", "Material", "Editar_Material", "EXITO", f"Colección maestra editada #{material_id}: {titulo_limpio} ({t_mod} módulos)")
     return {
         "status": "success",
-        "mensaje": f"✓ Colección '{titulo_limpio}' actualizada y sincronizada en tiempo real con Azure SQL.",
+        "mensaje": f"✓ Colección '{titulo_limpio}' actualizada únicamente en el Catálogo Maestro (los envíos previos a instituciones permanecen intactos).",
         "id": material_id
     }
 
@@ -1280,13 +1291,24 @@ def obtener_desglose_cursos_aprendiz(usuario_id: int):
 
 
 def _recalcular_progreso_desde_certificados(usuario_id: int, coleccion_id: int):
-    """Recalcula modulos_completados y porcentaje_avance en progreso_cursos basado en los certificados PDF subidos/validados."""
-    mat = db.execute_query(
-        "SELECT id, COALESCE(total_modulos, 3) as total_modulos FROM material_capacitacion WHERE id = ?",
-        (coleccion_id,),
-        fetchone=True,
-    )
-    tot_mod = max(1, int((mat or {}).get("total_modulos") or 3))
+    """Recalcula modulos_completados y porcentaje_avance en progreso_cursos respetando total_modulos_snapshot de la institución del usuario."""
+    u_org = db.execute_query("SELECT organizacion_id FROM usuarios WHERE id = ?", (usuario_id,), fetchone=True) or {}
+    org_id_u = u_org.get("organizacion_id")
+    tot_mod = 3
+    if org_id_u:
+        asig_snap = db.execute_query(
+            "SELECT MAX(total_modulos_snapshot) as tm FROM asignacion_material WHERE material_id = ? AND organizacion_id = ?",
+            (coleccion_id, org_id_u),
+            fetchone=True,
+        )
+        if asig_snap and asig_snap.get("tm"):
+            tot_mod = max(1, int(asig_snap["tm"]))
+        else:
+            mat = db.execute_query("SELECT COALESCE(total_modulos, 3) as total_modulos FROM material_capacitacion WHERE id = ?", (coleccion_id,), fetchone=True)
+            tot_mod = max(1, int((mat or {}).get("total_modulos") or 3))
+    else:
+        mat = db.execute_query("SELECT COALESCE(total_modulos, 3) as total_modulos FROM material_capacitacion WHERE id = ?", (coleccion_id,), fetchone=True)
+        tot_mod = max(1, int((mat or {}).get("total_modulos") or 3))
     filas = db.execute_query(
         """SELECT DISTINCT modulo_numero
            FROM certificados_modulos
