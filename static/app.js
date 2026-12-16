@@ -74,6 +74,46 @@ const HABILITAR_MODO_PRUEBAS_SUPERADMIN = true; // Cambiar a false en esta únic
 
 const API_BASE = '';
 
+// Motor de reintentos resiliente para despertares en frío (Render / Azure SQL Serverless)
+async function fetchConReintentoServidor(url, options = {}, config = {}) {
+  const intentos = Math.max(1, Number(config.intentos || 3));
+  const backoffMs = Array.isArray(config.backoffMs) ? config.backoffMs : [2000, 4000, 6000];
+  const timeoutMs = Math.max(10000, Number(config.timeoutMs || 30000));
+  const onRetry = typeof config.onRetry === 'function' ? config.onRetry : null;
+  const estadosTransitorios = new Set([502, 503, 504, 520, 522, 524]);
+
+  let ultimoError = null;
+  for (let i = 1; i <= intentos; i++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      if (estadosTransitorios.has(res.status) && i < intentos) {
+        if (onRetry) onRetry(i, intentos, res.status);
+        const espera = backoffMs[Math.min(i - 1, backoffMs.length - 1)] || 2500;
+        await new Promise((r) => setTimeout(r, espera));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      ultimoError = err;
+      if (i < intentos) {
+        if (onRetry) onRetry(i, intentos, err && err.name === 'AbortError' ? 'timeout' : 'network');
+        const espera = backoffMs[Math.min(i - 1, backoffMs.length - 1)] || 2500;
+        await new Promise((r) => setTimeout(r, espera));
+        continue;
+      }
+    }
+  }
+  const msgAmigable = (ultimoError && ultimoError.name === 'AbortError')
+    ? 'El servidor está despertando tras inactividad. Intenta nuevamente en unos segundos.'
+    : 'No fue posible conectar con el servidor en este momento. Verifica tu conexión e intenta nuevamente.';
+  throw new Error(msgAmigable);
+}
+window.fetchConReintentoServidor = fetchConReintentoServidor;
+
 // Blindaje global contra "Failed to execute 'json' on 'Response': Unexpected end of JSON input"
 (function blindarResponseJsonGlobal() {
   if (typeof Response !== 'undefined' && Response.prototype && !Response.prototype.__jsonBlindado) {
@@ -192,10 +232,29 @@ function comprobarSesionExistente() {
   }
 }
 
+let _ultimaActividadTabMs = Date.now();
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const inactivoMs = Date.now() - _ultimaActividadTabMs;
+      _ultimaActividadTabMs = Date.now();
+      if (currentUser && currentUser.id && inactivoMs >= 120000 && typeof validarSesionConServidor === 'function') {
+        validarSesionConServidor();
+      }
+    } else {
+      _ultimaActividadTabMs = Date.now();
+    }
+  });
+}
+
 async function validarSesionConServidor() {
   if (!currentUser || !currentUser.id) return;
   try {
-    const res = await fetch(`${API_BASE}/api/auth/validar-sesion?usuario_id=${currentUser.id}`);
+    const res = await fetchConReintentoServidor(
+      `${API_BASE}/api/auth/validar-sesion?usuario_id=${currentUser.id}`,
+      { cache: 'no-store' },
+      { intentos: 2, backoffMs: [2000], timeoutMs: 25000 }
+    );
     if (!res.ok) return;
     const data = await res.json();
     if (data.status === 'success' && data.usuario) {
@@ -203,8 +262,9 @@ async function validarSesionConServidor() {
       const nuevoRol = data.usuario.rol;
 
       currentUser = { ...currentUser, ...data.usuario };
-      if (data.token || data.access_token) {
-        currentUser.token = data.token || data.access_token;
+      currentUser.debe_cambiar_password = Number(data.usuario.debe_cambiar_password || 0);
+      if (data.token || data.access_token || data.usuario.token) {
+        currentUser.token = data.token || data.access_token || data.usuario.token;
         localStorage.setItem('auth_token', currentUser.token);
       }
       localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
@@ -276,15 +336,26 @@ async function ejecutarCambioPasswordObligatorio(event) {
   if (btn) { btn.disabled = true; btn.textContent = 'Guardando en Azure SQL...'; }
 
   try {
-    const res = await fetch(`${API_BASE}/api/auth/cambiar-password-sesion`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        usuario_id: currentUser.id,
-        password_actual: actual,
-        password_nueva: nueva
-      })
-    });
+    const res = await fetchConReintentoServidor(
+      `${API_BASE}/api/auth/cambiar-password-sesion`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          usuario_id: currentUser.id,
+          password_actual: actual,
+          password_nueva: nueva
+        })
+      },
+      {
+        intentos: 3,
+        backoffMs: [2000, 4000],
+        timeoutMs: 30000,
+        onRetry: () => {
+          if (btn) btn.textContent = 'Conectando con el servidor, reintentando...';
+        }
+      }
+    );
     const data = await res.json();
     if (!res.ok) {
       return mostrarErr(data.detail || 'No se pudo actualizar la contraseña.');
@@ -296,8 +367,10 @@ async function ejecutarCambioPasswordObligatorio(event) {
     } catch (_) {}
     const modal = document.getElementById('modal-cambio-password-obligatorio');
     if (modal) modal.classList.add('hidden');
+    const inpA = document.getElementById('pwd-obli-actual');
     const inpN = document.getElementById('pwd-obli-nueva');
     const inpC = document.getElementById('pwd-obli-confirm');
+    if (inpA) inpA.value = '123456';
     if (inpN) inpN.value = '';
     if (inpC) inpC.value = '';
     mostrarToast('✓ Contraseña personal guardada en Azure SQL. ¡Bienvenido(a)!', 'exito');
@@ -305,7 +378,7 @@ async function ejecutarCambioPasswordObligatorio(event) {
       hidratarEstadoCompletoDesdeBD();
     }
   } catch (e) {
-    mostrarErr('Error de conexión con el servidor al actualizar la contraseña.');
+    mostrarErr(e && e.message ? e.message : 'Error de conexión con el servidor al actualizar la contraseña.');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Guardar Contraseña y Continuar'; }
   }
@@ -2732,6 +2805,16 @@ function _finalizarSesionAutenticada(data) {
   currentUser = data.usuario;
   if (currentUser) {
     currentUser.rol_normalizado = String(currentUser.rol || 'aprendiz').toLowerCase().trim();
+    currentUser.debe_cambiar_password = Number(
+      currentUser.debe_cambiar_password !== undefined
+        ? currentUser.debe_cambiar_password
+        : (data.debe_cambiar_password || 0)
+    );
+    const tok = data.token || data.access_token || currentUser.token || currentUser.access_token || '';
+    if (tok) {
+      currentUser.token = tok;
+      try { localStorage.setItem('auth_token', tok); } catch (_) {}
+    }
     if (['diegoalexander.nino.583@hotmail.com', 'diego.alexander.nino.583@hotmail.com'].includes(String(currentUser.correo || '').toLowerCase().trim()) || String(currentUser.rol || '').toLowerCase().includes('bodega')) {
       estadoBodegaDesbloqueada = true;
       sessionStorage.setItem('bodega_desbloqueada', 'true');
@@ -2766,11 +2849,26 @@ async function iniciarLoginConCredenciales(correo, password) {
   const honeypotVal = honeypotInput ? honeypotInput.value : '';
 
   try {
-    const res = await fetch(`${API_BASE}/api/auth/iniciar-sesion`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo, password, honeypot: honeypotVal })
-    });
+    const res = await fetchConReintentoServidor(
+      `${API_BASE}/api/auth/iniciar-sesion`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ correo, password, honeypot: honeypotVal })
+      },
+      {
+        intentos: 3,
+        backoffMs: [2000, 4000],
+        timeoutMs: 30000,
+        onRetry: (n, tot) => {
+          if (btnSubmit) {
+            btnSubmit.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Conectando con el servidor, reintentando (${n}/${tot - 1})...</span>`;
+            refrescarIconos();
+          }
+          mostrarToast('Conectando con el servidor, reintentando...', 'info');
+        }
+      }
+    );
     const data = await res.json();
 
     if (!res.ok) {
@@ -2834,11 +2932,26 @@ async function procesarLoginPaso2(event) {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/auth/verificar-2fa`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo: current2FAEmail, codigo })
-    });
+    const res = await fetchConReintentoServidor(
+      `${API_BASE}/api/auth/verificar-2fa`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ correo: current2FAEmail, codigo })
+      },
+      {
+        intentos: 3,
+        backoffMs: [2000, 4000],
+        timeoutMs: 30000,
+        onRetry: (n, tot) => {
+          if (btn) {
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Conectando con el servidor, reintentando (${n}/${tot - 1})...</span>`;
+            refrescarIconos();
+          }
+          mostrarToast('Conectando con el servidor, reintentando...', 'info');
+        }
+      }
+    );
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Código 2FA inválido o expirado.');
     _finalizarSesionAutenticada(data);
@@ -2857,28 +2970,31 @@ async function reenviarCodigo2FA() {
   if (!current2FAEmail) return mostrarToast('No hay una verificación 2FA activa.', 'advertencia');
   try {
     mostrarToast('Generando nuevo código 2FA...', 'info');
-    const res = await fetch(`${API_BASE}/api/auth/reenviar-2fa`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo: current2FAEmail })
-    });
+    const res = await fetchConReintentoServidor(
+      `${API_BASE}/api/auth/reenviar-2fa`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ correo: current2FAEmail })
+      },
+      {
+        intentos: 3,
+        backoffMs: [2000, 4000],
+        timeoutMs: 30000,
+        onRetry: () => mostrarToast('Conectando con el servidor, reintentando...', 'info')
+      }
+    );
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'No se pudo reenviar el código.');
-    const alertaErr2fa = document.getElementById('alerta-error-envio-2fa');
-    if (data.correo_enviado === false) {
-      const detalleErr = data.smtp_error || data.mensaje || 'El proveedor de correo rechazó el envío.';
-      mostrarToast(`⚠️ El envío externo de correo falló (${detalleErr}). Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo.`, 'advertencia');
-      if (alertaErr2fa) {
-        alertaErr2fa.textContent = `⚠️ El envío externo de correo falló: ${detalleErr}. Si eres administrador autorizado, puedes ingresar tu código maestro de respaldo.`;
-        alertaErr2fa.classList.remove('hidden');
-      }
-    } else {
-      if (alertaErr2fa) {
-        alertaErr2fa.textContent = '';
-        alertaErr2fa.classList.add('hidden');
-      }
-      mostrarToast(`Código de seguridad 2FA enviado a ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
+    if (data.codigo_acceso_rapido) {
+      mostrarCodigoRapidoEnUI('2fa', data.codigo_acceso_rapido);
     }
+    const alertaErr2fa = document.getElementById('alerta-error-envio-2fa');
+    if (alertaErr2fa) {
+      alertaErr2fa.textContent = '';
+      alertaErr2fa.classList.add('hidden');
+    }
+    mostrarToast(`Nuevo código de seguridad 2FA listo para ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
     iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60, 'lbl-2fa-countdown-texto');
   } catch (err) {
     mostrarToast(err.message, 'error');

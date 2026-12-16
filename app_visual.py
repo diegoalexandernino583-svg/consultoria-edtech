@@ -147,8 +147,12 @@ def health_check():
     if core.SERVER and core.DATABASE and core.USERNAME and core.PASSWORD:
         t_az = time.time()
         try:
-            import pyodbc as _pyodbc
-            c_test = _pyodbc.connect(core.AZURE_CONN_STR, timeout=5)
+            c_test = core.conectar_azure_con_reintentos(
+                intentos=2,
+                backoff=(2,),
+                timeout=max(30, core.AZURE_CONN_TIMEOUT),
+                autocommit=True,
+            )
             try:
                 cur_test = c_test.cursor()
                 cur_test.execute("SELECT 1")

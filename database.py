@@ -5,6 +5,7 @@ motor transaccional con fast_executemany=True y migraciones seguras automáticas
 """
 import os
 import sys
+import time
 import urllib.parse
 from typing import Generator
 from sqlalchemy import create_engine, text, event
@@ -20,34 +21,50 @@ from app.core import (
     USERNAME,
     PASSWORD,
     DRIVER,
+    AZURE_CONN_TIMEOUT,
     db as core_db,
     replicador_azure
 )
 
 Base = declarative_base()
 
-# Construcción de URL para SQLAlchemy
+# Construcción de URL para SQLAlchemy con reintentos progresivos (2s, 4s, 6s) y timeout >= 30s para Azure SQL Serverless
 engine = None
 if SERVER and DATABASE and USERNAME and PASSWORD and os.getenv("MODO_ALTA_VELOCIDAD", "true").lower() not in ("1", "true", "yes"):
     params = urllib.parse.quote_plus(
         f"Driver={DRIVER};Server=tcp:{SERVER},1433;Database={DATABASE};"
         f"Uid={USERNAME};Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
+        f"Connection Timeout={AZURE_CONN_TIMEOUT};"
     )
     SQLALCHEMY_DATABASE_URL = f"mssql+pyodbc:///?odbc_connect={params}"
-    try:
-        azure_engine = create_engine(
-            SQLALCHEMY_DATABASE_URL,
-            fast_executemany=True,
-            pool_pre_ping=True,
-            pool_size=10,
-            max_overflow=20
-        )
-        with azure_engine.connect() as az_test_conn:
-            az_test_conn.execute(text("SELECT 1"))
-        engine = azure_engine
-        print(">> [SQLALCHEMY] Motor conectado exitosamente a Azure SQL Database.")
-    except Exception as e_eng:
-        print(f">> [SQLALCHEMY] Azure SQL operando en modo asíncrono ({e_eng}). Motor principal en SQLite resiliente.")
+    backoff_segundos = (2, 4, 6)
+    for intento_eng in range(1, 4):
+        try:
+            azure_engine = create_engine(
+                SQLALCHEMY_DATABASE_URL,
+                fast_executemany=True,
+                pool_pre_ping=True,
+                pool_recycle=180,
+                pool_size=10,
+                max_overflow=20,
+                connect_args={"timeout": AZURE_CONN_TIMEOUT},
+            )
+            with azure_engine.connect() as az_test_conn:
+                az_test_conn.execute(text("SELECT 1"))
+            engine = azure_engine
+            print(f">> [SQLALCHEMY] Motor conectado exitosamente a Azure SQL Database (intento {intento_eng}/3).")
+            break
+        except Exception as e_eng:
+            msg_eng = str(e_eng)
+            if "not allowed to access the server" in msg_eng or "Login failed for user" in msg_eng:
+                print(f">> [SQLALCHEMY] Azure SQL rechazó conexión ({msg_eng[:140]}). Motor principal en SQLite resiliente.")
+                break
+            if intento_eng < 3:
+                espera = backoff_segundos[intento_eng - 1]
+                print(f">> [SQLALCHEMY-RETRY] Intento {intento_eng}/3 falló ({msg_eng[:100]}). Reintentando en {espera}s...")
+                time.sleep(espera)
+            else:
+                print(f">> [SQLALCHEMY] Azure SQL operando en modo asíncrono ({msg_eng[:140]}). Motor principal en SQLite resiliente.")
 
 if engine is None:
     SQLALCHEMY_DATABASE_URL = f"sqlite:///{SQLITE_DB}"

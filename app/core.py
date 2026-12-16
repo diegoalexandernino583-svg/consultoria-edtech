@@ -108,10 +108,56 @@ PASSWORD = (os.getenv("DB_PASSWORD") or os.getenv("AZURE_SQL_PASSWORD") or os.ge
 
 DRIVER = os.getenv("DB_DRIVER") or "{ODBC Driver 18 for SQL Server}"
 
+AZURE_CONN_TIMEOUT = max(30, int(os.getenv("AZURE_SQL_TIMEOUT", "30") or "30"))
+
 AZURE_CONN_STR = (
     f"Driver={DRIVER};Server=tcp:{SERVER},1433;Database={DATABASE};Uid={USERNAME};"
-    f"Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
+    f"Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;Connection Timeout={AZURE_CONN_TIMEOUT};"
 ) if (SERVER and DATABASE and USERNAME and PASSWORD) else ""
+
+TRANSIENT_AZURE_SQL_CODES = ("40613", "40197", "40501", "49918", "08001", "08S01", "HYT00", "HYT01", "Communication link", "Timeout", "timeout", "not currently available")
+
+
+def es_error_transitorio_azure(exc: Exception) -> bool:
+    """Identifica errores transitorios de Azure SQL Serverless (cold start, timeout, corte de red)."""
+    msg = str(exc or "")
+    if isinstance(exc, pyodbc.OperationalError):
+        return True
+    return any(tok in msg for tok in TRANSIENT_AZURE_SQL_CODES)
+
+
+def conectar_azure_con_reintentos(
+    intentos: int = 3,
+    backoff: tuple = (2, 4, 6),
+    timeout: int = 30,
+    autocommit: bool = False,
+):
+    """Conecta a Azure SQL con timeout >= 30s y reintentos con espera progresiva (2s, 4s, 6s) para despertar Azure SQL Serverless."""
+    if not (SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR):
+        raise RuntimeError("Credenciales de Azure SQL no configuradas en variables de entorno (DB_SERVER/DB_NAME/DB_USER/DB_PASSWORD).")
+    timeout_eff = max(30, int(timeout or 30))
+    conn_str_eff = re.sub(r"Connection Timeout=\d+", f"Connection Timeout={timeout_eff}", AZURE_CONN_STR)
+    ultimo_err = None
+    total_int = max(1, int(intentos or 3))
+    for intento in range(1, total_int + 1):
+        try:
+            conn = pyodbc.connect(conn_str_eff, timeout=timeout_eff, autocommit=autocommit)
+            return conn
+        except Exception as e_conn:
+            ultimo_err = e_conn
+            msg_e = str(e_conn)
+            # Si es un bloqueo explícito de firewall o credenciales inválidas (18456), no esperar en vano
+            if "not allowed to access the server" in msg_e or "Login failed for user" in msg_e:
+                raise
+            if intento < total_int:
+                espera = backoff[min(intento - 1, len(backoff) - 1)] if backoff else 2 * intento
+                print(
+                    f">> [AZURE-RETRY] Intento {intento}/{total_int} falló ({type(e_conn).__name__}: {msg_e[:120]}). "
+                    f"Reintentando en {espera}s (despertando Azure SQL Serverless)...",
+                    flush=True,
+                )
+                time.sleep(espera)
+    raise ultimo_err
 
 def obtener_config_email_api() -> Dict[str, Any]:
     """Lee la configuración de API HTTP transaccional (Resend / Brevo por HTTPS 443) desde variables de entorno."""
@@ -237,7 +283,7 @@ def _obtener_alias_correo(correo: str) -> set:
 
 
 def invalidar_codigo_2fa_persistente(correo: str):
-    """Invalida cualquier código 2FA / recuperación anterior en dbo.cola_correos_recuperacion (esquema real)."""
+    """Invalida cualquier código 2FA / recuperación anterior en memoria, SQLite y dbo.cola_correos_recuperacion (UTC)."""
     alias = _obtener_alias_correo(correo)
     for c_eq in alias:
         codigos_recuperacion.pop(c_eq, None)
@@ -253,19 +299,39 @@ def invalidar_codigo_2fa_persistente(correo: str):
         conn.close()
     except Exception as e_inv:
         print(f">> [2FA-DB] Aviso invalidando códigos previos para {correo}: {e_inv}", flush=True)
+    # Invalidar también en Azure SQL para consistencia multi-instancia en Render
+    if SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR:
+        try:
+            c_az = conectar_azure_con_reintentos(intentos=1, backoff=(), timeout=30, autocommit=True)
+            try:
+                cur_az = c_az.cursor()
+                for c_eq in alias:
+                    cur_az.execute(
+                        "UPDATE [dbo].[cola_correos_recuperacion] SET [expira_ts] = 0 WHERE LOWER(LTRIM(RTRIM([correo]))) = ?",
+                        (c_eq,),
+                    )
+                cur_az.close()
+            finally:
+                c_az.close()
+        except Exception:
+            pass
 
 
-def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
-    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (5 min, UTC) en cola_correos_recuperacion."""
+def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5, nombre: str = "Usuario", enviado_smtp: int = 1):
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (UTC estricto) en SQLite y Azure SQL."""
     correo_l = (correo or "").strip().lower()
     ahora_utc = datetime.now(timezone.utc)
     expira_utc = ahora_utc + timedelta(minutes=minutos)
-    expira_dt = datetime.now() + timedelta(minutes=minutos)
     expira_ts_val = expira_utc.timestamp()
     cod_str = str(codigo).strip()
     invalidar_codigo_2fa_persistente(correo_l)
-    codigos_recuperacion[correo_l] = {"codigo": cod_str, "expira": expira_dt, "expira_utc": expira_utc.isoformat()}
-    codigos_2fa_activos[correo_l] = {"codigo": cod_str, "expira": expira_dt, "expira_utc": expira_utc.isoformat()}
+    registro_mem = {
+        "codigo": cod_str,
+        "expira_ts": expira_ts_val,
+        "expira_utc": expira_utc.isoformat(),
+    }
+    codigos_recuperacion[correo_l] = registro_mem
+    codigos_2fa_activos[correo_l] = registro_mem
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         conn.execute("""
@@ -280,8 +346,8 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
             )
         """)
         conn.execute(
-            "INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud) VALUES (?, ?, ?, ?, 1, DATETIME('now', 'localtime'))",
-            (correo_l, "Usuario", cod_str, expira_ts_val)
+            "INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud) VALUES (?, ?, ?, ?, ?, ?)",
+            (correo_l, str(nombre or "Usuario")[:120], cod_str, expira_ts_val, int(enviado_smtp), ahora_utc.strftime("%Y-%m-%d %H:%M:%S"))
         )
         conn.commit()
         conn.close()
@@ -294,27 +360,26 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
 
 
 def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True) -> bool:
-    """Valida el código vigente (5 min) contra caché y dbo.cola_correos_recuperacion y lo invalida si consumir=True."""
+    """Valida el código vigente en UTC estricto contra memoria, SQLite local y Azure SQL (resiliente a multi-instancia y cold starts)."""
     correo_l = (correo or "").strip().lower()
     cod_l = str(codigo or "").strip()
     if not correo_l or not cod_l:
         return False
     alias_equivalentes = _obtener_alias_correo(correo_l)
-    ahora_dt = datetime.now()
-    ahora_ts = time.time()
+    ahora_utc_ts = datetime.now(timezone.utc).timestamp()
 
-    # 1. Validar en caché en memoria (solo el último código activo)
+    # 1. Validar en caché en memoria (comparación estricta en epoch UTC)
     for c_eq in alias_equivalentes:
         for cache_dic in (codigos_2fa_activos, codigos_recuperacion):
             info = cache_dic.get(c_eq)
             if isinstance(info, dict) and str(info.get("codigo", "")).strip() == cod_l:
-                exp_dt = info.get("expira")
-                if exp_dt and exp_dt >= ahora_dt:
+                exp_ts = info.get("expira_ts")
+                if exp_ts is not None and float(exp_ts) >= ahora_utc_ts:
                     if consumir:
                         invalidar_codigo_2fa_persistente(correo_l)
                     return True
 
-    # 2. Validar contra el registro más reciente (no expirado) de dbo.cola_correos_recuperacion
+    # 2. Validar contra el registro más reciente (no expirado en UTC) de dbo.cola_correos_recuperacion en SQLite local
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         for c_eq in alias_equivalentes:
@@ -323,7 +388,7 @@ def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = Tr
                 (c_eq,)
             )
             f2 = cur2.fetchone()
-            if f2 and str(f2[1]).strip() == cod_l and float(f2[2]) >= ahora_ts:
+            if f2 and str(f2[1]).strip() == cod_l and float(f2[2]) >= ahora_utc_ts:
                 conn.close()
                 if consumir:
                     invalidar_codigo_2fa_persistente(correo_l)
@@ -331,6 +396,33 @@ def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = Tr
         conn.close()
     except Exception:
         pass
+
+    # 3. Fallback directo a Azure SQL (resuelve escenarios multi-worker en Render o reinicio en frío entre paso 1 y paso 2)
+    if SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR:
+        try:
+            c_az = conectar_azure_con_reintentos(intentos=2, backoff=(2,), timeout=30, autocommit=True)
+            try:
+                cur_az = c_az.cursor()
+                for c_eq in alias_equivalentes:
+                    cur_az.execute(
+                        "SELECT TOP 1 [id], [codigo], [expira_ts] FROM [dbo].[cola_correos_recuperacion] WHERE LOWER(LTRIM(RTRIM([correo]))) = ? ORDER BY [id] DESC",
+                        (c_eq,),
+                    )
+                    row_az = cur_az.fetchone()
+                    if row_az and str(row_az[1]).strip() == cod_l and float(row_az[2] or 0) >= ahora_utc_ts:
+                        cur_az.close()
+                        c_az.close()
+                        if consumir:
+                            invalidar_codigo_2fa_persistente(correo_l)
+                        return True
+                cur_az.close()
+            finally:
+                try:
+                    c_az.close()
+                except Exception:
+                    pass
+        except Exception as e_az2fa:
+            print(f">> [2FA-AZURE-FALLBACK] Aviso consultando Azure SQL: {e_az2fa}", flush=True)
     return False
 
 _cache_auth_bcrypt: set = set()
@@ -728,14 +820,19 @@ class ReplicadorAzure:
 
     def _conectar(self) -> bool:
         if not (SERVER and DATABASE and USERNAME and PASSWORD):
-            self.ultimo_error = "Credenciales de Azure SQL incompletas en .env"
+            self.ultimo_error = "Credenciales de Azure SQL incompletas en variables de entorno"
             return False
         ahora = time.time()
-        if ahora - self._ultimo_intento_conexion < 10:
+        if ahora - self._ultimo_intento_conexion < 5:
             return False
         self._ultimo_intento_conexion = ahora
         try:
-            self.conn = pyodbc.connect(AZURE_CONN_STR.replace("Connection Timeout=8", "Connection Timeout=30"), timeout=30, autocommit=False)
+            self.conn = conectar_azure_con_reintentos(
+                intentos=3,
+                backoff=(2, 4, 6),
+                timeout=max(30, AZURE_CONN_TIMEOUT),
+                autocommit=False,
+            )
             self._limpiar_restricciones_legadas_azure()
             self.conectado = True
             self.ultimo_error = ""
@@ -939,7 +1036,7 @@ class ReplicadorAzure:
                             self.conn.rollback()
                         except Exception:
                             pass
-                        if "08S01" in str(e) or "Communication link" in str(e) or "08001" in str(e):
+                        if es_error_transitorio_azure(e):
                             raise
                         self.cache.pop(tabla, None)
                         self.columnas_azure.pop(tabla, None)
@@ -958,17 +1055,38 @@ class ReplicadorAzure:
                 if total:
                     print(f">> [AZURE] {total} fila(s) sincronizadas ({', '.join(objetivo[:6])}{'...' if len(objetivo) > 6 else ''})")
             except Exception as e:
-                print(f">> [AZURE] Conexión perdida ({str(e)[:120]}). Reintentando en segundo plano...")
+                print(f">> [AZURE] Conexión transitoria perdida ({str(e)[:120]}). Reconectando automáticamente...")
                 self.conectado = False
                 db.use_azure = False
                 self.ultimo_error = str(e)[:300]
                 try:
-                    self.conn.close()
+                    if self.conn:
+                        self.conn.close()
                 except Exception:
                     pass
                 self.conn = None
-                with self._lock:
-                    self.pendientes |= pendientes
+                self._ultimo_intento_conexion = 0.0
+                # Reintento inmediato automático si fue un corte transitorio
+                if es_error_transitorio_azure(e) and self._conectar():
+                    try:
+                        total_rec = 0
+                        todas_rec = self._tablas_locales(sl)
+                        obj_rec = todas_rec if "*" in pendientes else [t for t in todas_rec if t in pendientes]
+                        for tabla_r in obj_rec:
+                            cur_r = self.conn.cursor()
+                            try:
+                                total_rec += self._sincronizar_tabla(cur_r, sl, tabla_r)
+                            finally:
+                                cur_r.close()
+                        self.filas_enviadas += total_rec
+                        self.ultima_sync = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        print(f">> [AZURE-RECOVERY] Reconexión exitosa y {total_rec} fila(s) sincronizadas.")
+                        pendientes = set()
+                    except Exception as e_rec:
+                        print(f">> [AZURE-RECOVERY] Fallo en reintento: {str(e_rec)[:120]}")
+                if pendientes:
+                    with self._lock:
+                        self.pendientes |= pendientes
             finally:
                 sl.close()
 
@@ -2179,14 +2297,19 @@ class DatabaseManager:
         return False
 
     def test_azure_force(self):
-        """Fuerza conexión a Azure SQL y asegura tablas requeridas"""
+        """Fuerza conexión a Azure SQL con reintentos progresivos (2s, 4s, 6s) y timeout 30s."""
         if not SERVER or not DATABASE or not USERNAME or not PASSWORD:
             self.use_azure = False
-            self.last_error = "Credenciales de Azure SQL incompletas en .env"
+            self.last_error = "Credenciales de Azure SQL incompletas en variables de entorno"
             return False
             
         try:
-            conn = pyodbc.connect(AZURE_CONN_STR)
+            conn = conectar_azure_con_reintentos(
+                intentos=3,
+                backoff=(2, 4, 6),
+                timeout=max(30, AZURE_CONN_TIMEOUT),
+                autocommit=False,
+            )
             cursor = conn.cursor()
             cursor.execute("SELECT 1")
             cursor.fetchone()
@@ -3582,8 +3705,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                 break
             try:
                 if modo == "SSL":
-                    print(f">> [SMTP-SSL-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual}...", flush=True)
-                    with smtplib.SMTP_SSL(smtp_server, puerto_actual, timeout=8) as smtp:
+                    print(f">> [SMTP-SSL-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual} (timeout=15s)...", flush=True)
+                    with smtplib.SMTP_SSL(smtp_server, puerto_actual, timeout=15) as smtp:
                         ehlo_code, _ = smtp.ehlo()
                         print(f">> [SMTP-EHLO] {smtp_server}:{puerto_actual} -> {ehlo_code}", flush=True)
                         smtp.login(smtp_username, CLAVE_APP)
@@ -3591,8 +3714,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                         smtp.send_message(msg)
                         print(f">> [SMTP-SENDMAIL] Mensaje entregado a {destinatario_smtp}", flush=True)
                 else:
-                    print(f">> [SMTP-STARTTLS-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual}...", flush=True)
-                    with smtplib.SMTP(smtp_server, puerto_actual, timeout=8) as smtp:
+                    print(f">> [SMTP-STARTTLS-{puerto_actual}] Conectando a {smtp_server}:{puerto_actual} (timeout=15s)...", flush=True)
+                    with smtplib.SMTP(smtp_server, puerto_actual, timeout=15) as smtp:
                         ehlo_code, _ = smtp.ehlo()
                         print(f">> [SMTP-EHLO] {smtp_server}:{puerto_actual} -> {ehlo_code}", flush=True)
                         tls_code, _ = smtp.starttls()
@@ -3607,13 +3730,37 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
                 ultimo_canal_envio = f"SMTP_{modo}_{puerto_actual}"
                 ultimo_http_status = 250
                 print(f">> [SMTP-{modo}-{puerto_actual}] Correo entregado exitosamente a {destinatario_smtp}", flush=True)
+                registrar_audit_log_real(
+                    tenant_id=0,
+                    usuario_afectado=destinatario_smtp,
+                    accion="SMTP_ENVIO_OK",
+                    detalles=f"Canal=SMTP_{modo}_{puerto_actual} | Remitente={CORREO_APP} | Asunto={asunto[:80]}",
+                    origen="SMTP_MAILER",
+                    sincronizar=False,
+                )
             except smtplib.SMTPAuthenticationError as e_auth:
-                ultimo_error_smtp = f"Autenticación SMTP rechazada ({modo} {puerto_actual}): Verifica SMTP_EMAIL y la App Password de Google en SMTP_PASSWORD ({e_auth})"
+                ultimo_error_smtp = f"Autenticación SMTP rechazada ({modo} {puerto_actual}): Verifica EMAIL_APP y EMAIL_PASS ({e_auth})"
                 print(f">> [SMTP-{modo}-{puerto_actual}-AUTH-ERROR] {ultimo_error_smtp}", flush=True)
+                registrar_audit_log_real(
+                    tenant_id=0,
+                    usuario_afectado=destinatario_smtp,
+                    accion="SMTP_ENVIO_ERROR",
+                    detalles=ultimo_error_smtp[:300],
+                    origen="SMTP_MAILER",
+                    sincronizar=False,
+                )
                 break
             except Exception as e_smtp:
                 ultimo_error_smtp = f"{modo} {puerto_actual}: {type(e_smtp).__name__}: {e_smtp}"
                 print(f">> [SMTP-{modo}-{puerto_actual}-WARN] Fallo para {destinatario_smtp}: {ultimo_error_smtp}", flush=True)
+                registrar_audit_log_real(
+                    tenant_id=0,
+                    usuario_afectado=destinatario_smtp,
+                    accion="SMTP_ENVIO_ERROR",
+                    detalles=ultimo_error_smtp[:300],
+                    origen="SMTP_MAILER",
+                    sincronizar=False,
+                )
 
         if not enviado and not evitar_relay:
             try:
