@@ -71,8 +71,8 @@ def obtener_progreso_aprendiz(usuario_id: int):
     """Permite al estudiante ver sus cursos asignados con su porcentaje de progreso real, mentor asignado, institución y racha"""
     u = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.mentor_id, u.foto_perfil,
-               COALESCE(u.racha_semanas, 5) as racha_semanas,
-               COALESCE(u.minutos_dedicados_totales, 180) as minutos_dedicados_totales,
+               COALESCE(u.racha_semanas, 0) as racha_semanas,
+               COALESCE(u.minutos_dedicados_totales, 0) as minutos_dedicados_totales,
                COALESCE(u.tema_decorativo, 'estandar') as tema_decorativo,
                u.fondo_personalizado, u.colores_personalizados, u.disenos_personalizados_json,
                o.nombre as organizacion_nombre,
@@ -82,6 +82,17 @@ def obtener_progreso_aprendiz(usuario_id: int):
         LEFT JOIN usuarios m ON m.id = u.mentor_id
         WHERE u.id = ?
     """, (usuario_id,), fetchone=True)
+    if u:
+        row_rat_apr = db.execute_query(
+            "SELECT COALESCE(SUM(duracion_minutos), 0) as mins FROM registro_actividad_tiempo WHERE usuario_id = ?",
+            (usuario_id,),
+            fetchone=True,
+        )
+        mins_reales_apr = int(round(max(
+            float((row_rat_apr or {}).get("mins") or 0),
+            float(u.get("minutos_dedicados_totales") or 0)
+        )))
+        u["minutos_dedicados_totales"] = mins_reales_apr
     org_id = u["organizacion_id"] if u and u.get("organizacion_id") else 1
 
     query = """
@@ -810,6 +821,11 @@ def actualizar_racha_aprendiz(usuario_id: int):
         msg = f"Tu racha para esta semana está al día ({nueva_racha} semanas acumuladas)."
         
     desbloqueado = (nueva_racha >= 5) or (u.get("rol") in ("Mentor", "Administrador", "Super Administrador"))
+    registrar_audit_log_real(tenant_id=0, usuario_afectado=u["nombre"], accion="ACTUALIZAR_RACHA", detalles=f"Racha={nueva_racha} semanas ({current_week})", origen="APRENDIZ", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+    except Exception:
+        pass
     registrar_movimiento(u["nombre"], "Academico", "Actualizar_Racha_Semanal", "EXITO", f"Racha: {nueva_racha} semanas (Semana {current_week})")
     
     return {
@@ -1036,11 +1052,16 @@ def actualizar_progreso_modulos(datos: ActualizarProgresoModulosReq):
     if not mat:
         raise HTTPException(status_code=404, detail="Colección no encontrada.")
 
-    usr = db.execute_query("SELECT id, nombre, organizacion_id FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
+    usr = db.execute_query("SELECT id, nombre, correo, rol, organizacion_id FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
     if not usr:
         raise HTTPException(status_code=404, detail="Usuario aprendiz no encontrado.")
 
-    t_mod = mat["total_modulos"]
+    snap_tot = db.execute_query(
+        "SELECT MAX(total_modulos_snapshot) as tot FROM asignacion_material WHERE material_id = ? AND organizacion_id = ?",
+        (datos.curso_id, usr.get("organizacion_id") or 0),
+        fetchone=True,
+    )
+    t_mod = int((snap_tot or {}).get("tot") or mat["total_modulos"] or 3)
     m_comp = max(0, min(datos.modulos_completados, t_mod))
     pct = round((m_comp / max(1, t_mod)) * 100, 1)
 
@@ -1051,9 +1072,10 @@ def actualizar_progreso_modulos(datos: ActualizarProgresoModulosReq):
     else:
         estado = "En Progreso"
 
+    mins_add = int(datos.tiempo_dedicado_minutos or 15)
     existe = db.execute_query("SELECT id, tiempo_dedicado_minutos FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?", (datos.usuario_id, datos.curso_id), fetchone=True)
     if existe:
-        nuevo_tiempo = (existe.get("tiempo_dedicado_minutos") or 0) + (datos.tiempo_dedicado_minutos or 15)
+        nuevo_tiempo = (existe.get("tiempo_dedicado_minutos") or 0) + mins_add
         db.execute_query("""
             UPDATE progreso_cursos 
             SET modulos_completados = ?, porcentaje_avance = ?, tiempo_dedicado_minutos = ?, estado = ?, fecha_actualizacion = DATETIME('now', 'localtime')
@@ -1063,7 +1085,30 @@ def actualizar_progreso_modulos(datos: ActualizarProgresoModulosReq):
         db.execute_query("""
             INSERT INTO progreso_cursos (usuario_id, curso_id, modulos_completados, porcentaje_avance, tiempo_dedicado_minutos, estado, fecha_actualizacion)
             VALUES (?, ?, ?, ?, ?, ?, DATETIME('now', 'localtime'))
-        """, (datos.usuario_id, datos.curso_id, m_comp, pct, datos.tiempo_dedicado_minutos or 15, estado), commit=True)
+        """, (datos.usuario_id, datos.curso_id, m_comp, pct, mins_add, estado), commit=True)
+
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.execute_query(
+        """INSERT INTO registro_actividad_tiempo
+           (usuario_id, organizacion_id, correo, rol, tipo_evento, detalle, hora_entrada, hora_salida, duracion_minutos, ip_origen, estado)
+           VALUES (?, ?, ?, ?, 'MODULO_COMPLETADO', ?, ?, ?, ?, '127.0.0.1', 'FINALIZADO')""",
+        (datos.usuario_id, usr.get("organizacion_id"), usr.get("correo") or "", usr.get("rol") or "Aprendiz",
+         f"Avance en {mat['titulo']}: {m_comp}/{t_mod} módulos ({pct}%)", ahora_str, ahora_str, float(mins_add)),
+        commit=True,
+    )
+    registrar_audit_log_real(
+        tenant_id=usr.get("organizacion_id"),
+        usuario_afectado=usr.get("correo") or usr["nombre"],
+        accion="ACTUALIZAR_PROGRESO_MODULOS",
+        detalles=f"{mat['titulo']}: {m_comp}/{t_mod} ({pct}%)",
+        origen="APRENDIZ_PROGRESO",
+        sincronizar=False,
+    )
+    invalidar_cache_metricas()
+    try:
+        replicador_azure.sincronizar_inmediato(["progreso_cursos", "registro_actividad_tiempo", "audit_logs"])
+    except Exception:
+        pass
 
     registrar_movimiento(
         "SuperAdmin", "Progreso_Modulos", "Actualizar_Avance", "EXITO",

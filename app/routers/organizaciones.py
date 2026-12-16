@@ -36,6 +36,11 @@ def guardar_colores_organizacion(org_id: int, datos: ColorimetriaReq):
         SET color_primario = ?, color_secundario = ?, color_acento = ?, color_personalizado = ?
         WHERE id = ?
     """, (datos.color_primario, datos.color_secundario, datos.color_acento, 1 if datos.color_personalizado else 0, org_id), commit=True)
+    registrar_audit_log_real(tenant_id=org_id, usuario_afectado=org["nombre"], accion="COLORIMETRIA_GUARDADA", detalles=f"Primario={datos.color_primario}", origen="ORGANIZACIONES", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["organizaciones", "audit_logs"])
+    except Exception:
+        pass
     registrar_movimiento("Admin", "Organizaciones", "Colorimetria_Guardada", "EXITO", f"Colores asignados a {org['nombre']}: Primario={datos.color_primario}")
     return {"status": "success", "mensaje": f"Colores de '{org['nombre']}' aplicados y guardados exitosamente."}
 
@@ -803,7 +808,9 @@ def obtener_metricas_graficas(organizacion_id: Optional[int] = None):
     query_aprendices = f"""
         SELECT u.id, u.nombre, u.correo, o.nombre as organizacion_nombre,
                COALESCE(AVG(p.porcentaje_avance), 0) as promedio_avance,
-               COALESCE(SUM(p.tiempo_dedicado_minutos), 0) as total_minutos,
+               COALESCE((SELECT COUNT(*) FROM certificados_modulos cm WHERE cm.usuario_id = u.id), 0) as certificados_subidos,
+               COALESCE((SELECT AVG(pq.calificacion) FROM progreso_quizzes pq WHERE pq.aprendiz_id = u.id), 0) as promedio_quizzes,
+               COALESCE((SELECT SUM(COALESCE(rat.duracion_minutos, 0)) FROM registro_actividad_tiempo rat WHERE rat.usuario_id = u.id), SUM(p.tiempo_dedicado_minutos), 0) as total_minutos,
                COUNT(p.id) as cursos_iniciados
         FROM usuarios u
         LEFT JOIN organizaciones o ON u.organizacion_id = o.id
@@ -875,20 +882,25 @@ def auto_repartir_aprendices(organizacion_id: int, repartir_todos: bool = False)
         db.execute_query("UPDATE usuarios SET mentor_id = ? WHERE id = ?", (m_id, apr["id"]), commit=True)
         
     tipo = "Balanceo Total" if repartir_todos else "Reparto de Pendientes"
+    registrar_audit_log_real(tenant_id=organizacion_id, usuario_afectado="Sistema", accion="AUTO_REPARTIR_APRENDICES", detalles=f"{len(aprendices)} aprendices repartidos ({tipo})", origen="ORGANIZACIONES", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+    except Exception:
+        pass
     registrar_movimiento("SuperAdmin", "Grupos", f"Reparto_Automatico_{tipo}", "EXITO", f"{len(aprendices)} aprendices asignados entre {len(mentor_ids)} mentores")
     return {"status": "success", "mensaje": f"{len(aprendices)} aprendices fueron repartidos equitativamente entre {len(mentor_ids)} mentores ({tipo})."}
 
 
 @router.get("/api/admin/convenio/{organizacion_id}/mentores-rendimiento")
 def obtener_mentores_rendimiento_admin(organizacion_id: int):
-    """Retorna el listado exclusivo de mentores con su avance en capacitaciones docentes y rendimiento"""
+    """Retorna el listado exclusivo de mentores con su avance real desde certificados_modulos, progreso_quizzes y registro_actividad_tiempo."""
     org = db.execute_query("SELECT id, nombre, dominio_permitido FROM organizaciones WHERE id = ?", (organizacion_id,), fetchone=True)
     if not org:
         raise HTTPException(status_code=404, detail="Institución / Convenio no encontrado.")
 
     mentores = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.foto_perfil,
-               COALESCE(u.minutos_dedicados_totales, 240) as minutos_totales
+               COALESCE(u.minutos_dedicados_totales, 0) as minutos_totales
         FROM usuarios u
         WHERE u.organizacion_id = ? AND u.rol = 'Mentor'
         ORDER BY u.id ASC
@@ -944,7 +956,16 @@ def obtener_mentores_rendimiento_admin(organizacion_id: int):
 
         total_cd = len(cursos_detalle)
         prom_formacion = round(sum(c["porcentaje_avance"] for c in cursos_detalle) / total_cd, 1) if total_cd > 0 else 0.0
-        minutos_formacion = sum(c["tiempo_minutos"] for c in cursos_detalle)
+        row_rat_m = db.execute_query(
+            "SELECT COALESCE(SUM(duracion_minutos), 0) as mins FROM registro_actividad_tiempo WHERE usuario_id = ?",
+            (m_id,),
+            fetchone=True,
+        )
+        minutos_formacion = int(round(max(
+            float((row_rat_m or {}).get("mins") or 0),
+            float(m.get("minutos_totales") or 0),
+            float(sum(c["tiempo_minutos"] for c in cursos_detalle))
+        )))
         horas_formacion = round(minutos_formacion / 60, 1)
         cursos_completados = sum(1 for c in cursos_detalle if c["porcentaje_avance"] >= 80)
 
@@ -1543,24 +1564,40 @@ def listar_todas_las_asignaciones_colecciones():
 @router.delete("/api/superadmin/colecciones/desvincular-organizacion/{material_id}/{organizacion_id}")
 def desvincular_coleccion_organizacion(material_id: int, organizacion_id: int):
     """Permite al SuperAdmin revocar una colección asignada a una organización"""
+    filas_del = db.execute_query(
+        "SELECT id FROM asignacion_material WHERE material_id = ? AND organizacion_id = ?",
+        (material_id, organizacion_id),
+        fetchall=True
+    ) or []
     db.execute_query(
         "DELETE FROM asignacion_material WHERE material_id = ? AND organizacion_id = ?",
         (material_id, organizacion_id),
         commit=True
     )
+    for fd in filas_del:
+        try:
+            replicador_azure.registrar_borrado("asignacion_material", fd["id"])
+        except Exception:
+            pass
+    registrar_audit_log_real(tenant_id=organizacion_id, usuario_afectado="SuperAdmin", accion="DESVINCULAR_COLECCION", detalles=f"Colección ID {material_id} revocada", origen="COLECCIONES", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["asignacion_material", "audit_logs"])
+    except Exception:
+        pass
+    invalidar_cache_metricas()
     registrar_movimiento("SuperAdmin", "Colecciones", "Desvincular_Coleccion", "EXITO", f"Colección ID {material_id} desvinculada de Org ID {organizacion_id}")
     return {"status": "success", "mensaje": "Colección desvinculada de la organización exitosamente."}
 
 
 def _construir_comparativa_instituciones():
-    """Construye la comparativa de todas las instituciones activas en O(1) usando consultas SQL agregadas (SUM/COUNT/AVG/GROUP BY) y caché 30s."""
+    """Construye la comparativa real de instituciones desde certificados_modulos, progreso_quizzes, progreso_cursos y registro_actividad_tiempo."""
     cached = cache_metricas_obtener("comparativa_instituciones")
     if cached is not None:
         return cached
 
     orgs_all = db.execute_query("""
         SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas,
-               porcentaje_avance_manual, color_primario, color_acento, logo_url, logo_light_url, logo_dark_url
+               color_primario, color_acento, logo_url, logo_light_url, logo_dark_url
         FROM organizaciones
         ORDER BY id ASC
     """, fetchall=True) or []
@@ -1582,20 +1619,22 @@ def _construir_comparativa_instituciones():
         if rol_u in bucket:
             bucket[rol_u] += int(r.get("c") or 0)
 
-    # 2. Colecciones y módulos asignados por institución en 1 sola consulta agregada
+    # 2. Colecciones y módulos asignados por institución (respetando total_modulos_snapshot)
     cols_agg = db.execute_query("""
         SELECT t.organizacion_id, COUNT(*) as total_cols, COALESCE(SUM(t.total_modulos), 0) as sum_mods
         FROM (
-            SELECT DISTINCT a.organizacion_id, m.id as material_id, COALESCE(m.total_modulos, 3) as total_modulos
+            SELECT a.organizacion_id, a.material_id,
+                   COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos
             FROM asignacion_material a
             JOIN material_capacitacion m ON m.id = a.material_id
             WHERE a.organizacion_id IS NOT NULL
+            GROUP BY a.organizacion_id, a.material_id, m.total_modulos
         ) t
         GROUP BY t.organizacion_id
     """, fetchall=True) or []
     mapa_cols = {c["organizacion_id"]: (int(c["total_cols"] or 0), int(c["sum_mods"] or 0)) for c in cols_agg}
 
-    # 3. Progreso académico agregado por institución en 1 sola consulta agregada
+    # 3. Progreso académico real agregado por institución (progreso_cursos + certificados_modulos + progreso_quizzes + registro_actividad_tiempo)
     progs_agg = db.execute_query("""
         SELECT u.organizacion_id,
                COALESCE(SUM(COALESCE(p.modulos_completados, 0)), 0) as mods_comp,
@@ -1608,6 +1647,36 @@ def _construir_comparativa_instituciones():
     """, fetchall=True) or []
     mapa_progs = {p["organizacion_id"]: p for p in progs_agg}
 
+    certs_agg = db.execute_query("""
+        SELECT u.organizacion_id, COUNT(*) as total_certs
+        FROM certificados_modulos cm
+        JOIN usuarios u ON u.id = cm.usuario_id
+        WHERE u.organizacion_id IS NOT NULL
+        GROUP BY u.organizacion_id
+    """, fetchall=True) or []
+    mapa_certs = {r["organizacion_id"]: int(r.get("total_certs") or 0) for r in certs_agg}
+
+    quizzes_agg = db.execute_query("""
+        SELECT u.organizacion_id,
+               COALESCE(AVG(CAST(COALESCE(pq.calificacion, 0) AS REAL)), 0.0) as prom_qz,
+               COUNT(pq.id) as total_qz
+        FROM progreso_quizzes pq
+        JOIN usuarios u ON u.id = pq.aprendiz_id
+        WHERE u.organizacion_id IS NOT NULL
+        GROUP BY u.organizacion_id
+    """, fetchall=True) or []
+    mapa_quizzes = {r["organizacion_id"]: r for r in quizzes_agg}
+
+    tiempo_agg = db.execute_query("""
+        SELECT COALESCE(rat.organizacion_id, u.organizacion_id) as org_id,
+               COALESCE(SUM(COALESCE(rat.duracion_minutos, 0)), 0) as mins_sesion
+        FROM registro_actividad_tiempo rat
+        LEFT JOIN usuarios u ON u.id = rat.usuario_id
+        WHERE COALESCE(rat.organizacion_id, u.organizacion_id) IS NOT NULL
+        GROUP BY COALESCE(rat.organizacion_id, u.organizacion_id)
+    """, fetchall=True) or []
+    mapa_tiempo = {r["org_id"]: float(r.get("mins_sesion") or 0.0) for r in tiempo_agg}
+
     comparativa = []
     for o in orgs_all:
         oid = o["id"]
@@ -1617,12 +1686,13 @@ def _construir_comparativa_instituciones():
         c_apr = rc["Aprendiz"]
         total_cols, sum_mods_col = mapa_cols.get(oid, (0, 0))
         pg = mapa_progs.get(oid, {})
-        mods_comp = int(pg.get("mods_comp") or 0)
-        mins_tot = int(pg.get("mins_tot") or 0)
-        prom_real = round(float(pg.get("prom_real") or 0.0), 1)
+        qz = mapa_quizzes.get(oid, {})
+        certs_org = mapa_certs.get(oid, 0)
+        mods_comp = max(int(pg.get("mods_comp") or 0), certs_org)
+        mins_tot = max(float(pg.get("mins_tot") or 0.0), mapa_tiempo.get(oid, 0.0))
         mods_asig = c_apr * sum_mods_col
-        manual_val = o.get("porcentaje_avance_manual")
-        pct_final = round(float(manual_val), 1) if manual_val is not None else prom_real
+        prom_por_mods = round(min(100.0, (mods_comp / max(1, mods_asig)) * 100.0), 1) if mods_asig > 0 else 0.0
+        prom_real = round(max(float(pg.get("prom_real") or 0.0), prom_por_mods), 1)
 
         comparativa.append({
             "id": oid,
@@ -1640,13 +1710,16 @@ def _construir_comparativa_instituciones():
             "total_aprendices": c_apr,
             "total_integrantes": c_admin + c_men + c_apr,
             "total_colecciones": total_cols,
+            "certificados_modulos": certs_org,
+            "promedio_quizzes": round(float(qz.get("prom_qz") or 0.0), 1),
+            "total_quizzes_resueltos": int(qz.get("total_qz") or 0),
             "modulos_completados": mods_comp,
             "modulos_asignados": mods_asig,
             "horas_estudio": round(mins_tot / 60.0, 1),
             "promedio_real": prom_real,
-            "porcentaje_avance_manual": round(float(manual_val), 1) if manual_val is not None else None,
-            "porcentaje_avance": pct_final,
-            "es_manual": manual_val is not None
+            "porcentaje_avance_manual": None,
+            "porcentaje_avance": prom_real,
+            "es_manual": False
         })
 
     cache_metricas_guardar("comparativa_instituciones", comparativa, ttl=30.0)
@@ -1781,8 +1854,6 @@ def obtener_analitica_colecciones_organizacion(
         prog_c = int(agg.get("en_progreso") or 0)
         no_ini_c = max(0, total_aprendices - comp_c - prog_c)
         prom_c = round(float(agg.get("prom_pct") or 0.0), 1)
-        if org_id != 0 and org_info.get("porcentaje_avance_manual") is not None and not agg:
-            prom_c = round(float(org_info["porcentaje_avance_manual"]), 1)
         colecciones_analitica.append({
             **dict(c),
             "total_aprendices_matriculados": total_aprendices,
@@ -1810,8 +1881,16 @@ def obtener_analitica_colecciones_organizacion(
         SELECT u.id, u.nombre, u.correo, u.organizacion_id, o.nombre as organizacion_nombre,
                u.mentor_id, m.nombre as mentor_nombre,
                COALESCE((SELECT AVG(CAST(COALESCE(p.porcentaje_avance, 0) AS REAL)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0.0) as promedio_avance,
-               COALESCE((SELECT SUM(COALESCE(p.modulos_completados, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0) as total_modulos_completados,
-               COALESCE((SELECT SUM(COALESCE(p.tiempo_dedicado_minutos, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0) as tiempo_dedicado_minutos
+               MAX(
+                   COALESCE((SELECT SUM(COALESCE(p.modulos_completados, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0),
+                   COALESCE((SELECT COUNT(*) FROM certificados_modulos cm WHERE cm.usuario_id = u.id), 0)
+               ) as total_modulos_completados,
+               COALESCE((SELECT AVG(CAST(COALESCE(pq.calificacion, 0) AS REAL)) FROM progreso_quizzes pq WHERE pq.aprendiz_id = u.id), 0.0) as promedio_quizzes,
+               MAX(
+                   COALESCE((SELECT SUM(COALESCE(rat.duracion_minutos, 0)) FROM registro_actividad_tiempo rat WHERE rat.usuario_id = u.id), 0),
+                   COALESCE((SELECT SUM(COALESCE(p.tiempo_dedicado_minutos, 0)) FROM progreso_cursos p WHERE p.usuario_id = u.id), 0),
+                   COALESCE(u.minutos_dedicados_totales, 0)
+               ) as tiempo_dedicado_minutos
         FROM usuarios u
         LEFT JOIN organizaciones o ON u.organizacion_id = o.id
         LEFT JOIN usuarios m ON u.mentor_id = m.id
@@ -1865,7 +1944,7 @@ def obtener_analitica_colecciones_organizacion(
         mentores_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Mentor' AND organizacion_id = ? ORDER BY nombre ASC LIMIT 50", (org_id,), fetchall=True) or []
         admins_res = db.execute_query("SELECT id, nombre, correo, organizacion_id FROM usuarios WHERE rol = 'Administrador' AND organizacion_id = ? ORDER BY nombre ASC LIMIT 50", (org_id,), fetchall=True) or []
 
-    tasa_finalizacion = prom_general if (org_id != 0 and org_info.get("porcentaje_avance_manual") is not None) else (
+    tasa_finalizacion = (
         round((modulos_completados_tot / max(1, modulos_posibles_tot)) * 100, 1) if modulos_posibles_tot > 0 else prom_general
     )
 

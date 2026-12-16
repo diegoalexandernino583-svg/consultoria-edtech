@@ -91,34 +91,35 @@ PUERTO_ACTUAL = 8080
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-load_dotenv(os.path.join(BASE_DIR, ".env"), override=True)
+load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
 
 CSV_AUDITORIA = os.path.join(BASE_DIR, "auditoria_transacciones.csv")
 
 SQLITE_DB = os.path.join(BASE_DIR, "consultoria_local.db")
 
-SERVER = os.getenv("DB_SERVER") or os.getenv("SERVIDOR_BD") or "servidor-consultoria-diego.database.windows.net"
+# Credenciales de Azure SQL leídas EXCLUSIVAMENTE desde variables de entorno (sin secretos quemados)
+SERVER = (os.getenv("DB_SERVER") or os.getenv("AZURE_SQL_SERVER") or os.getenv("SERVIDOR_BD") or "").strip()
 
-DATABASE = os.getenv("DB_NAME") or os.getenv("NOMBRE_BD") or "ConsultoriaDB"
+DATABASE = (os.getenv("DB_NAME") or os.getenv("AZURE_SQL_DATABASE") or os.getenv("NOMBRE_BD") or "").strip()
 
-USERNAME = os.getenv("DB_USER") or os.getenv("USUARIO_BD") or "admin_diego"
+USERNAME = (os.getenv("DB_USER") or os.getenv("AZURE_SQL_USER") or os.getenv("USUARIO_BD") or "").strip()
 
-PASSWORD = os.getenv("DB_PASSWORD") or os.getenv("CLAVE_BD") or "Salsa.03"
+PASSWORD = (os.getenv("DB_PASSWORD") or os.getenv("AZURE_SQL_PASSWORD") or os.getenv("CLAVE_BD") or "").strip()
 
-DRIVER = '{ODBC Driver 18 for SQL Server}'
+DRIVER = os.getenv("DB_DRIVER") or "{ODBC Driver 18 for SQL Server}"
 
 AZURE_CONN_STR = (
     f"Driver={DRIVER};Server=tcp:{SERVER},1433;Database={DATABASE};Uid={USERNAME};"
     f"Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
-)
+) if (SERVER and DATABASE and USERNAME and PASSWORD) else ""
 
 def obtener_config_email_api() -> Dict[str, Any]:
     """Lee la configuración de API HTTP transaccional (Resend / Brevo por HTTPS 443) desde variables de entorno."""
     api_key = (os.getenv("EMAIL_API_KEY") or "").strip()
     email_from = (
-        os.getenv("EMAIL_FROM")
+        os.getenv("EMAIL_APP")
+        or os.getenv("EMAIL_FROM")
         or os.getenv("SMTP_EMAIL")
-        or os.getenv("EMAIL_APP")
         or "alexander.nino.583@gmail.com"
     ).strip()
     provider = (os.getenv("EMAIL_PROVIDER") or "").strip().lower()
@@ -159,16 +160,16 @@ def obtener_config_smtp() -> Dict[str, Any]:
     except ValueError:
         port = 587
     email = (
-        os.getenv("EMAIL_FROM")
+        os.getenv("EMAIL_APP")
+        or os.getenv("EMAIL_FROM")
         or os.getenv("SMTP_EMAIL")
-        or os.getenv("EMAIL_APP")
         or os.getenv("CORREO_APP")
         or "alexander.nino.583@gmail.com"
     ).strip()
-    username = (os.getenv("SMTP_USERNAME") or os.getenv("SMTP_EMAIL") or email).strip()
+    username = (os.getenv("EMAIL_APP") or os.getenv("SMTP_USERNAME") or os.getenv("SMTP_EMAIL") or email).strip()
     password = (
-        os.getenv("SMTP_PASSWORD")
-        or os.getenv("EMAIL_PASS")
+        os.getenv("EMAIL_PASS")
+        or os.getenv("SMTP_PASSWORD")
         or os.getenv("CLAVE_APP")
         or ""
     ).replace(" ", "").strip()
@@ -236,7 +237,7 @@ def _obtener_alias_correo(correo: str) -> set:
 
 
 def invalidar_codigo_2fa_persistente(correo: str):
-    """Invalida cualquier código 2FA / recuperación anterior para el correo y sus alias."""
+    """Invalida cualquier código 2FA / recuperación anterior en dbo.cola_correos_recuperacion (esquema real)."""
     alias = _obtener_alias_correo(correo)
     for c_eq in alias:
         codigos_recuperacion.pop(c_eq, None)
@@ -244,7 +245,6 @@ def invalidar_codigo_2fa_persistente(correo: str):
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         for c_eq in alias:
-            conn.execute("DELETE FROM codigos_2fa_persistentes WHERE correo = ?", (c_eq,))
             try:
                 conn.execute("UPDATE cola_correos_recuperacion SET expira_ts = 0 WHERE LOWER(TRIM(correo)) = ?", (c_eq,))
             except Exception:
@@ -256,7 +256,7 @@ def invalidar_codigo_2fa_persistente(correo: str):
 
 
 def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
-    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (5 min, UTC) en BD local y Azure SQL."""
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (5 min, UTC) en cola_correos_recuperacion."""
     correo_l = (correo or "").strip().lower()
     ahora_utc = datetime.now(timezone.utc)
     expira_utc = ahora_utc + timedelta(minutes=minutos)
@@ -269,22 +269,6 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS codigos_2fa_persistentes (
-                correo TEXT PRIMARY KEY,
-                codigo TEXT NOT NULL,
-                expira_ts REAL NOT NULL
-            )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS codigos_2fa (
-                correo TEXT PRIMARY KEY,
-                codigo TEXT NOT NULL,
-                creado_utc TEXT NOT NULL,
-                expira_utc TEXT NOT NULL,
-                expira_ts REAL NOT NULL
-            )
-        """)
-        conn.execute("""
             CREATE TABLE IF NOT EXISTS cola_correos_recuperacion (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 correo TEXT NOT NULL,
@@ -296,17 +280,13 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
             )
         """)
         conn.execute(
-            "INSERT OR REPLACE INTO codigos_2fa_persistentes (correo, codigo, expira_ts) VALUES (?, ?, ?)",
-            (correo_l, cod_str, expira_ts_val)
-        )
-        conn.execute(
-            "INSERT OR REPLACE INTO codigos_2fa (correo, codigo, creado_utc, expira_utc, expira_ts) VALUES (?, ?, ?, ?, ?)",
-            (correo_l, cod_str, ahora_utc.isoformat(), expira_utc.isoformat(), expira_ts_val)
+            "INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud) VALUES (?, ?, ?, ?, 1, DATETIME('now', 'localtime'))",
+            (correo_l, "Usuario", cod_str, expira_ts_val)
         )
         conn.commit()
         conn.close()
         try:
-            replicador_azure.sincronizar_inmediato(["codigos_2fa"])
+            replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
         except Exception:
             pass
     except Exception as e_p:
@@ -314,7 +294,7 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5):
 
 
 def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True) -> bool:
-    """Valida el código vigente (5 min) contra caché/BD local/Azure SQL y lo invalida si consumir=True."""
+    """Valida el código vigente (5 min) contra caché y dbo.cola_correos_recuperacion y lo invalida si consumir=True."""
     correo_l = (correo or "").strip().lower()
     cod_l = str(codigo or "").strip()
     if not correo_l or not cod_l:
@@ -334,21 +314,9 @@ def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = Tr
                         invalidar_codigo_2fa_persistente(correo_l)
                     return True
 
-    # 2. Validar en tabla persistente SQLite
+    # 2. Validar contra el registro más reciente (no expirado) de dbo.cola_correos_recuperacion
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
-        for c_eq in alias_equivalentes:
-            cur = conn.execute(
-                "SELECT codigo, expira_ts FROM codigos_2fa_persistentes WHERE correo = ?",
-                (c_eq,)
-            )
-            fila = cur.fetchone()
-            if fila and str(fila[0]).strip() == cod_l and float(fila[1]) >= ahora_ts:
-                conn.close()
-                if consumir:
-                    invalidar_codigo_2fa_persistente(correo_l)
-                return True
-        # 3. Revisar únicamente el registro más reciente (no expirado) de la cola sincronizada
         for c_eq in alias_equivalentes:
             cur2 = conn.execute(
                 "SELECT id, codigo, expira_ts FROM cola_correos_recuperacion WHERE LOWER(TRIM(correo)) = ? ORDER BY id DESC LIMIT 1",
@@ -497,6 +465,44 @@ def registrar_movimiento(
     org_clean = _sanitizar_org_nombre(organizacion_nombre) if organizacion_nombre else None
     _cola_auditoria.put(("csv", fecha_hora_actual, correo, modulo, operacion, estado, detalles_error, organizacion_id, org_clean, usuario_rol))
 
+
+def registrar_audit_log_real(
+    tenant_id: Optional[int],
+    usuario_afectado: str,
+    accion: str,
+    detalles: str = "",
+    ip_origen: str = "127.0.0.1",
+    origen: str = "API_FASTAPI",
+    sincronizar: bool = True
+):
+    """Persiste auditoría real en dbo.audit_logs (esquema results_2.csv) con commit inmediato en Azure SQL."""
+    try:
+        tid = int(tenant_id) if tenant_id is not None and str(tenant_id).isdigit() else 0
+    except Exception:
+        tid = 0
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        db.execute_query(
+            """
+            INSERT INTO audit_logs (tenant_id, usuario_afectado, accion, detalles, ip_origen, origen, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tid,
+                str(usuario_afectado or "sistema")[:255],
+                str(accion or "EVENTO")[:120],
+                str(detalles or "")[:1000],
+                str(ip_origen or "127.0.0.1")[:64],
+                str(origen or "API_FASTAPI")[:80],
+                ts,
+            ),
+            commit=True,
+        )
+        if sincronizar:
+            replicador_azure.sincronizar_inmediato(["audit_logs"])
+    except Exception as e_al:
+        print(f">> [AUDIT_LOGS] Aviso persistiendo evento {accion}: {e_al}", flush=True)
+
 _sqlite_local = threading.local()
 
 _lock_version = threading.Lock()
@@ -508,7 +514,7 @@ RE_TABLA_ESCRITURA = re.compile(
     re.IGNORECASE
 )
 
-TABLAS_SIN_PULSO = {"logs_acceso", "ips_bloqueadas", "incidentes_seguridad", "codigos_2fa_persistentes"}
+TABLAS_SIN_PULSO = {"logs_acceso", "ips_bloqueadas", "incidentes_seguridad"}
 
 def notificar_escritura(sql: str):
     invalidar_cache_metricas()
@@ -615,25 +621,28 @@ class ReplicadorAzure:
     # ---------- Internos ----------
     def _tablas_locales(self, sl) -> List[str]:
         filas = [r[0] for r in sl.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('logs_acceso', 'codigos_2fa_persistentes')"
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('logs_acceso', 'codigos_2fa', 'codigos_2fa_persistentes')"
         )]
         prioridad = [
-            "progreso_cursos",
-            "progreso_quizzes",
-            "quizzes_evaluativos",
-            "registro_actividad_tiempo",
-            "codigos_2fa",
-            "asignacion_material",
-            "historial_envios_colecciones",
-            "envios_colecciones",
-            "comunicados_institucionales",
-            "comunicados_leidos",
-            "quizzes_evaluaciones",
-            "registro_actividades_tiempo",
-            "historial_nuevos_integrantes",
+            "organizaciones",
             "usuarios",
             "material_capacitacion",
-            "organizaciones",
+            "asignacion_material",
+            "envios_colecciones",
+            "historial_envios_colecciones",
+            "comunicados_institucionales",
+            "comunicados_leidos",
+            "certificados_modulos",
+            "quizzes_evaluaciones",
+            "progreso_quizzes",
+            "respuestas_quizzes",
+            "progreso_cursos",
+            "registro_actividad_tiempo",
+            "audit_logs",
+            "cola_correos_recuperacion",
+            "quizzes_evaluativos",
+            "registro_actividades_tiempo",
+            "historial_nuevos_integrantes",
             "configuracion_boveda_legal",
             "boveda_legal_registros",
             "boveda_legal_snapshots",
@@ -1229,6 +1238,12 @@ class DatabaseManager:
             except Exception:
                 pass
 
+        # Migración alineada al esquema real dbo.usuarios.debe_cambiar_password (bit)
+        try:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN debe_cambiar_password INTEGER DEFAULT 0")
+        except Exception:
+            pass
+
         # Tabla de Papelera y Respaldo de Integrantes Eliminados
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS usuarios_eliminados_papelera (
@@ -1316,7 +1331,7 @@ class DatabaseManager:
         except Exception:
             pass
         try:
-            cursor.execute("ALTER TABLE usuarios ADD COLUMN racha_semanas INTEGER DEFAULT 5")
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN racha_semanas INTEGER DEFAULT 0")
         except Exception:
             pass
         try:
@@ -1324,7 +1339,7 @@ class DatabaseManager:
         except Exception:
             pass
         try:
-            cursor.execute("ALTER TABLE usuarios ADD COLUMN minutos_dedicados_totales INTEGER DEFAULT 180")
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN minutos_dedicados_totales INTEGER DEFAULT 0")
         except Exception:
             pass
         try:
@@ -1788,10 +1803,14 @@ class DatabaseManager:
             """, (men_id, men_org, q1_preguntas, men_id, men_org, q2_preguntas))
 
         cursor.execute("""
-            CREATE TABLE IF NOT EXISTS codigos_2fa_persistentes (
+            CREATE TABLE IF NOT EXISTS cola_correos_recuperacion (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 correo TEXT NOT NULL,
+                nombre TEXT DEFAULT 'Usuario',
                 codigo TEXT NOT NULL,
-                expira_ts REAL NOT NULL
+                expira_ts REAL NOT NULL,
+                enviado_smtp INTEGER DEFAULT 0,
+                fecha_solicitud TEXT DEFAULT (DATETIME('now', 'localtime'))
             );
         """)
 
@@ -1915,7 +1934,10 @@ class DatabaseManager:
             "CREATE INDEX IF NOT EXISTS idx_progreso_quiz_apr ON progreso_quizzes(aprendiz_id, quiz_id);",
             "CREATE INDEX IF NOT EXISTS idx_logs_acceso_fecha ON logs_acceso(fecha_hora DESC);",
             "CREATE INDEX IF NOT EXISTS idx_historial_int_org ON historial_nuevos_integrantes(organizacion_id, fecha_dia);",
-            "CREATE INDEX IF NOT EXISTS idx_codigos_2fa_correo ON codigos_2fa_persistentes(correo);",
+            "CREATE INDEX IF NOT EXISTS idx_cola_rec_correo ON cola_correos_recuperacion(correo);",
+            "CREATE INDEX IF NOT EXISTS idx_certificados_usr_col ON certificados_modulos(usuario_id, coleccion_id);",
+            "CREATE INDEX IF NOT EXISTS idx_respuestas_quiz_usr ON respuestas_quizzes(quiz_id, usuario_id);",
+            "CREATE INDEX IF NOT EXISTS idx_reg_act_tiempo_usr ON registro_actividad_tiempo(usuario_id, organizacion_id);",
             "CREATE INDEX IF NOT EXISTS idx_boveda_reg_cat ON boveda_legal_registros(categoria, fecha_hora DESC);",
             "CREATE INDEX IF NOT EXISTS idx_boveda_snap_fecha ON boveda_legal_snapshots(fecha_hora DESC);"
         ]
@@ -4739,7 +4761,7 @@ def construir_libro_excel_completo(organizacion_id=None):
     params_org = (organizacion_id,) if organizacion_id else ()
 
     orgs = db.execute_query(f"SELECT id, nombre, tipo_organizacion, dominio_permitido, licencias_asignadas FROM organizaciones{filtro_org_sql}", params_org, fetchall=True) or []
-    users = db.execute_query(f"SELECT id, nombre, correo, rol, organizacion_id, mentor_id, COALESCE(racha_semanas, 5) as racha, COALESCE(minutos_dedicados_totales, 180) as minutos FROM usuarios{filtro_org_u_sql}", params_org, fetchall=True) or []
+    users = db.execute_query(f"SELECT id, nombre, correo, rol, organizacion_id, mentor_id, COALESCE(racha_semanas, 0) as racha, COALESCE(minutos_dedicados_totales, 0) as minutos FROM usuarios{filtro_org_u_sql}", params_org, fetchall=True) or []
     aprendices = [u for u in users if u.get("rol") in ("Aprendiz", "Estudiante")]
     mentores = [u for u in users if u.get("rol") == "Mentor"]
     cursos = db.execute_query("SELECT id, titulo, tipo_material, COALESCE(total_modulos, 3) as total_modulos, enlace_url FROM material_capacitacion", fetchall=True) or []

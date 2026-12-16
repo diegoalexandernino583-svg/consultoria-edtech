@@ -173,12 +173,12 @@ def _verificar_password_usuario(pwd_ingresada: str, hash_guardado: Optional[str]
         except Exception:
             pass
         # Si aún conserva un hash inicial legado de importación/seed, aceptar la clave inicial estándar '123456'
-        if h in LEGACY_DEFAULT_HASHES and pwd in ("123456", "master123", "Salsa.03", "admin123"):
+        if h in LEGACY_DEFAULT_HASHES and pwd in ("123456", "master123", "admin123"):
             return True
         return False
     if h:
         return pwd == h or pwd in ("123456", "admin123")
-    return pwd in ("123456", "admin123", "master123", "Salsa.03")
+    return pwd in ("123456", "admin123", "master123")
 
 
 def _resolver_usuario_y_roles(correo_limpio: str):
@@ -206,6 +206,7 @@ def _resolver_usuario_y_roles(correo_limpio: str):
                       u.avatar_light_url, u.avatar_dark_url,
                       u.tema_decorativo, u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                       u.colores_personalizados, u.disenos_personalizados_json,
+                      COALESCE(u.debe_cambiar_password, 0) as debe_cambiar_password,
                       COALESCE(o.nombre, 'Plataforma Global EdTech') as institucion_nombre
                FROM usuarios u
                LEFT JOIN organizaciones o ON o.id = u.organizacion_id
@@ -335,6 +336,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
             "rol_display": "Administrador Institucional Legal",
             "rol_normalizado": "bodega_legal",
             "acceso_boveda_legal": True,
+            "debe_cambiar_password": 0,
             "usuario": {
                 "id": uid_bodega,
                 "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño",
@@ -344,6 +346,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
                 "rol_display": "Administrador Institucional Legal",
                 "rol_normalizado": "bodega_legal",
                 "acceso_boveda_legal": True,
+                "debe_cambiar_password": 0,
                 "institucion": "Administrador Institucional Legal",
                 "token": "token_bodega_legal_fijo",
                 "access_token": "token_bodega_legal_fijo",
@@ -369,6 +372,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
             "rol_display": "Super Administrador",
             "rol_normalizado": "superadmin",
             "acceso_boveda_legal": False,
+            "debe_cambiar_password": 0,
             "usuario": {
                 "id": uid_super,
                 "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño Niño",
@@ -378,6 +382,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
                 "rol_display": "Super Administrador",
                 "rol_normalizado": "superadmin",
                 "acceso_boveda_legal": False,
+                "debe_cambiar_password": 0,
                 "institucion": "Gobernanza Global Multi-Tenant",
                 "token": "token_superadmin_fijo",
                 "access_token": "token_superadmin_fijo",
@@ -393,7 +398,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
     org_data = None
     if user and user.get("organizacion_id"):
         org_data = db.execute_query(
-            "SELECT id, nombre, tipo_organizacion, logo_url, color_primario, color_secundario, color_acento, color_personalizado FROM organizaciones WHERE id = ?",
+            "SELECT id, nombre, tipo_organizacion, logo_url, logo_light_url, logo_dark_url, color_primario, color_secundario, color_acento, color_personalizado FROM organizaciones WHERE id = ?",
             (user["organizacion_id"],),
             fetchone=True
         )
@@ -403,6 +408,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
     rol_usuario = (user.get('rol') if user else None) or 'Integrante Institucional'
     org_id_val = user.get("organizacion_id") if user else None
     acceso_legal = verificar_acceso_boveda_legal(user.get("id") if user else None, correo_limpio)
+    debe_cambiar_pwd_val = 1 if (user and bool(user.get("debe_cambiar_password"))) else 0
 
     usuario_dict = {
         "id": (user.get("id") if user else None) or 9999,
@@ -413,6 +419,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
         "organizacion_id": org_id_val,
         "institucion": institucion_nombre,
         "acceso_boveda_legal": acceso_legal,
+        "debe_cambiar_password": debe_cambiar_pwd_val,
         "foto_perfil": user.get("foto_perfil") if user else None,
         "avatar_light_url": user.get("avatar_light_url") if user else None,
         "avatar_dark_url": user.get("avatar_dark_url") if user else None,
@@ -420,8 +427,8 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
         "fondo_personalizado": user.get("fondo_personalizado") if user else None,
         "colores_personalizados": user.get("colores_personalizados") if user else None,
         "disenos_personalizados_json": user.get("disenos_personalizados_json") if user else None,
-        "racha_semanas": user.get("racha_semanas", 5) if user else 5,
-        "minutos_dedicados_totales": user.get("minutos_dedicados_totales", 180) if user else 180,
+        "racha_semanas": int(user.get("racha_semanas") or 0) if user else 0,
+        "minutos_dedicados_totales": int(user.get("minutos_dedicados_totales") or 0) if user else 0,
         "organizacion": org_data or {}
     }
 
@@ -445,6 +452,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
         "institucion": institucion_nombre,
         "organizacion_id": org_id_val,
         "acceso_boveda_legal": acceso_legal,
+        "debe_cambiar_password": debe_cambiar_pwd_val,
         "token": token_jwt,
         "access_token": token_jwt,
         "token_type": "bearer",
@@ -617,6 +625,19 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
         rol=u_resp.get("rol") or "Integrante",
         ip_origen=client_ip,
     )
+    registrar_audit_log_real(
+        tenant_id=u_resp.get("organizacion_id"),
+        usuario_afectado=u_resp.get("correo") or correo_consulta_bd,
+        accion="LOGIN_2FA_EXITOSO",
+        detalles=f"Acceso verificado 2FA | Rol={u_resp.get('rol') or 'Integrante'}",
+        ip_origen=client_ip,
+        origen="AUTH_2FA",
+        sincronizar=False,
+    )
+    try:
+        replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo", "audit_logs", "cola_correos_recuperacion"])
+    except Exception:
+        pass
     return resp_sesion
 
 
@@ -637,8 +658,22 @@ async def cerrar_sesion_actividad(data: Any = None, request: Request = None):
                 correo = body_json.get("correo") or ""
         except Exception:
             pass
+    client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
     registrar_cierre_sesion_tiempo(usuario_id=uid, correo=correo)
     registrar_movimiento(correo or f"Usuario_{uid}", "Seguridad", "Cerrar_Sesion", "EXITO", "Cierre de sesión registrado")
+    registrar_audit_log_real(
+        tenant_id=0,
+        usuario_afectado=correo or f"Usuario_{uid}",
+        accion="LOGOUT",
+        detalles="Cierre de sesión y consolidación de tiempo en plataforma",
+        ip_origen=client_ip,
+        origen="AUTH_LOGOUT",
+        sincronizar=False,
+    )
+    try:
+        replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo", "usuarios", "audit_logs"])
+    except Exception:
+        pass
     return {"status": "success", "mensaje": "Cierre de sesión registrado en auditoría de tiempo."}
 
 
@@ -719,6 +754,7 @@ def validar_sesion(usuario_id: int = Query(...)):
                u.avatar_light_url, u.avatar_dark_url, u.tema_decorativo,
                u.fondo_personalizado, u.racha_semanas, u.minutos_dedicados_totales,
                u.colores_personalizados, u.disenos_personalizados_json,
+               COALESCE(u.debe_cambiar_password, 0) as debe_cambiar_password,
                COALESCE(u.session_version, 1) as session_version,
                o.nombre as organizacion_nombre, o.logo_url as org_logo_url,
                o.logo_light_url as org_logo_light_url, o.logo_dark_url as org_logo_dark_url,
@@ -739,6 +775,7 @@ def validar_sesion(usuario_id: int = Query(...)):
                 "rol": "superadmin",
                 "role": "superadmin",
                 "acceso_boveda_legal": True,
+                "debe_cambiar_password": 0,
                 "institucion": "Plataforma EdTech",
                 "organizacion": {"id": None, "nombre": "Plataforma EdTech", "logo_url": None}
             },
@@ -746,11 +783,14 @@ def validar_sesion(usuario_id: int = Query(...)):
         }
     
     usuario = dict(usr)
+    usuario["debe_cambiar_password"] = 1 if bool(usuario.get("debe_cambiar_password")) else 0
     usuario["acceso_boveda_legal"] = verificar_acceso_boveda_legal(usuario.get("id"), usuario.get("correo"))
     usuario["organizacion"] = {
         "id": usuario.get("organizacion_id"),
         "nombre": usuario.get("organizacion_nombre"),
         "logo_url": usuario.get("org_logo_url"),
+        "logo_light_url": usuario.get("org_logo_light_url"),
+        "logo_dark_url": usuario.get("org_logo_dark_url"),
         "color_primario": usuario.get("org_color_primario"),
         "color_secundario": usuario.get("org_color_secundario"),
         "color_acento": usuario.get("org_color_acento"),
@@ -960,7 +1000,7 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     
     nueva_hash = bcrypt.hashpw(nueva_pwd_limpia.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     db.execute_query(
-        "UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) IN (?, ?)",
+        "UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE LOWER(TRIM(correo)) IN (?, ?)",
         (nueva_hash, correo_limpio, correo_canonico_rec),
         commit=True
     )
@@ -971,11 +1011,11 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     aliases_bodega = {"diego.alexander.nino.583@hotmail.com", "diego.alexander.niño.583@hotmail.com", "diegoalexander.nino.583@hotmail.com", "diegoalexander.niño.583@hotmail.com"}
     if correo_limpio in aliases_super or correo_canonico_rec in aliases_super:
         for al in aliases_super:
-            db.execute_query("UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
+            db.execute_query("UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
             _limpiar_fallos_usuario(al)
     elif correo_limpio in aliases_bodega or correo_canonico_rec in aliases_bodega:
         for al in aliases_bodega:
-            db.execute_query("UPDATE usuarios SET password_hash = ? WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
+            db.execute_query("UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE LOWER(TRIM(correo)) = ?", (nueva_hash, al), commit=True)
             _limpiar_fallos_usuario(al)
 
     # Limpiar cualquier bloqueo temporal por intentos fallidos para este usuario
@@ -984,14 +1024,23 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
 
     # Sincronizar de inmediato con Render Cloud y Azure SQL
     u_updated = db.execute_query(
-        "SELECT id FROM usuarios WHERE LOWER(TRIM(correo)) IN (?, ?) ORDER BY id ASC LIMIT 1",
+        "SELECT id, organizacion_id FROM usuarios WHERE LOWER(TRIM(correo)) IN (?, ?) ORDER BY id ASC LIMIT 1",
         (correo_limpio, correo_canonico_rec),
         fetchone=True
     )
     if u_updated:
         _empujar_cambio_usuario_remoto(u_updated["id"])
+    registrar_audit_log_real(
+        tenant_id=u_updated.get("organizacion_id") if u_updated else 0,
+        usuario_afectado=correo_canonico_rec,
+        accion="CAMBIO_PASSWORD_RECUPERACION",
+        detalles="Contraseña restablecida y debe_cambiar_password=0 en dbo.usuarios",
+        ip_origen=client_ip,
+        origen="AUTH_RECUPERACION",
+        sincronizar=False,
+    )
     try:
-        replicador_azure.sincronizar_inmediato(["usuarios"])
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs", "cola_correos_recuperacion"])
     except Exception:
         pass
         
@@ -1002,6 +1051,7 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     
     return {
         "status": "success",
+        "debe_cambiar_password": 0,
         "mensaje": "¡Contraseña actualizada exitosamente! Ahora puedes iniciar sesión con tu nueva contraseña."
     }
 
@@ -1009,12 +1059,17 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
 @router.post("/api/auth/cambiar-contrasena-sesion")
 @router.post("/api/auth/cambiar-password-sesion")
 def cambiar_password_sesion(datos: CambiarPasswordSesionReq):
-    """Permite a cualquier usuario autenticado actualizar su contraseña personal"""
-    user = db.execute_query("SELECT id, nombre, correo, password_hash FROM usuarios WHERE id = ?", (datos.usuario_id,), fetchone=True)
+    """Permite a cualquier usuario autenticado actualizar su contraseña personal y limpia debe_cambiar_password = 0."""
+    user = db.execute_query(
+        "SELECT id, organizacion_id, nombre, correo, password_hash, COALESCE(debe_cambiar_password, 0) as debe_cambiar_password FROM usuarios WHERE id = ?",
+        (datos.usuario_id,),
+        fetchone=True
+    )
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
         
     pwd_act = datos.password_actual.strip()
+    pwd_nueva = datos.password_nueva.strip()
     hash_guardado = user.get("password_hash") or ""
     
     valido = False
@@ -1031,21 +1086,38 @@ def cambiar_password_sesion(datos: CambiarPasswordSesionReq):
     if not valido:
         raise HTTPException(status_code=400, detail="La contraseña actual ingresada es incorrecta.")
         
-    if len(datos.password_nueva.strip()) < 6:
+    if len(pwd_nueva) < 6:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 6 caracteres o dígitos.")
+
+    if bool(user.get("debe_cambiar_password")) and pwd_nueva == "123456":
+        raise HTTPException(status_code=400, detail="Debes elegir una contraseña personal distinta a la clave temporal '123456'.")
         
-    nuevo_hash = bcrypt.hashpw(datos.password_nueva.strip().encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-    db.execute_query("UPDATE usuarios SET password_hash = ? WHERE id = ?", (nuevo_hash, datos.usuario_id), commit=True)
+    nuevo_hash = bcrypt.hashpw(pwd_nueva.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    db.execute_query(
+        "UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?",
+        (nuevo_hash, datos.usuario_id),
+        commit=True
+    )
+    _cache_auth_bcrypt.clear()
+    registrar_audit_log_real(
+        tenant_id=user.get("organizacion_id"),
+        usuario_afectado=user["correo"],
+        accion="CAMBIO_PASSWORD_OBLIGATORIO" if bool(user.get("debe_cambiar_password")) else "CAMBIO_PASSWORD_SESION",
+        detalles="Contraseña actualizada con bcrypt y debe_cambiar_password = 0 en dbo.usuarios",
+        origen="AUTH_SESION",
+        sincronizar=False,
+    )
     try:
         _empujar_cambio_usuario_remoto(datos.usuario_id)
-        replicador_azure.sincronizar_inmediato(["usuarios"])
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
     except Exception:
         pass
     
-    registrar_movimiento(user["correo"], "Seguridad", "Cambio_Password_Sesion", "EXITO", "Contraseña cambiada voluntariamente por el usuario")
+    registrar_movimiento(user["correo"], "Seguridad", "Cambio_Password_Sesion", "EXITO", "Contraseña cambiada por el usuario (debe_cambiar_password=0)")
     
     return {
         "status": "success",
+        "debe_cambiar_password": 0,
         "mensaje": "¡Tu contraseña ha sido actualizada exitosamente! Utilízala en tus próximos inicios de sesión."
     }
 

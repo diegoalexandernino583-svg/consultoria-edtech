@@ -43,14 +43,29 @@ app = FastAPI(
     version="3.0.0",
 )
 
-# Configuración de CORS con disponibilidad total (sin bloqueos de origen)
-ALLOWED_ORIGINS = ["*"]
+# Configuración de CORS compatible con credenciales (especificación Fetch/W3C)
+ALLOWED_ORIGINS = [
+    "https://consultoria-edtech.onrender.com",
+    "https://consultoria-edtech-web.onrender.com",
+    "https://consultoria-edtech-visual.onrender.com",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080",
+]
+_extra_origins = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+for _orig in _extra_origins:
+    if _orig not in ALLOWED_ORIGINS:
+        ALLOWED_ORIGINS.append(_orig)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https://([a-z0-9-]+\.)?onrender\.com$|^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
@@ -113,7 +128,55 @@ async def security_and_waf_middleware(request: Request, call_next):
 
     return response
 
-    return response
+
+@app.get("/health", tags=["Salud & Conectividad"])
+@app.get("/api/health", tags=["Salud & Conectividad"])
+def health_check():
+    """Verificación rápida de disponibilidad del servicio y conexión activa con Azure SQL Database."""
+    t0 = time.time()
+    azure_ok = False
+    azure_msg = "Credenciales de Azure SQL no configuradas en variables de entorno"
+    azure_ms = None
+
+    if core.SERVER and core.DATABASE and core.USERNAME and core.PASSWORD:
+        t_az = time.time()
+        try:
+            import pyodbc as _pyodbc
+            c_test = _pyodbc.connect(core.AZURE_CONN_STR, timeout=5)
+            try:
+                cur_test = c_test.cursor()
+                cur_test.execute("SELECT 1")
+                cur_test.fetchone()
+                cur_test.close()
+            finally:
+                c_test.close()
+            azure_ok = True
+            azure_msg = "Conexión activa verificada en Azure SQL (SELECT 1)"
+            azure_ms = round((time.time() - t_az) * 1000, 1)
+        except Exception as e_az:
+            azure_ok = False
+            azure_msg = f"Sin conexión directa a Azure SQL ({str(e_az)[:140]})"
+            azure_ms = round((time.time() - t_az) * 1000, 1)
+
+    local_ok = False
+    try:
+        chk = db.execute_query("SELECT 1 as ok", fetchone=True)
+        local_ok = bool(chk and chk.get("ok") == 1)
+    except Exception:
+        local_ok = False
+
+    return {
+        "status": "ok",
+        "service": "Consultoria Education Technology API",
+        "azure_sql": {
+            "connected": azure_ok,
+            "database": core.DATABASE or None,
+            "latency_ms": azure_ms,
+            "detail": azure_msg,
+        },
+        "local_engine_ok": local_ok,
+        "response_ms": round((time.time() - t0) * 1000, 1),
+    }
 
 
 # Registro de Routers Modulares

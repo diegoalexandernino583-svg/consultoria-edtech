@@ -181,9 +181,10 @@ def crear_integrante_manual(datos: CrearIntegranteManualReq, background_tasks: B
             if mentor_def:
                 mentor_id_val = mentor_def["id"]
             
+    debe_cambiar_val = 1 if pwd_raw == "123456" else 0
     db.execute_query(
-        "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id) VALUES (?, ?, ?, ?, ?, ?)",
-        (datos.nombre.strip(), correo_limpio, pwd_hash, rol_normalizado, org_id_real, mentor_id_val),
+        "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)",
+        (datos.nombre.strip(), correo_limpio, pwd_hash, rol_normalizado, org_id_real, mentor_id_val, debe_cambiar_val),
         commit=True
     )
     
@@ -223,6 +224,18 @@ def crear_integrante_manual(datos: CrearIntegranteManualReq, background_tasks: B
     )
     
     # Sincronizar de inmediato entre Local, Azure SQL y Render Cloud
+    registrar_audit_log_real(
+        tenant_id=org_id_real,
+        usuario_afectado=correo_limpio,
+        accion="CREAR_USUARIO_MANUAL",
+        detalles=f"Rol={rol_normalizado} | Org={org['nombre']} | debe_cambiar_password={debe_cambiar_val}",
+        origen="USUARIOS_MANUAL",
+        sincronizar=False,
+    )
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "progreso_cursos", "historial_nuevos_integrantes", "audit_logs"])
+    except Exception:
+        pass
     if u_id_val:
         _empujar_cambio_usuario_remoto(u_id_val)
     else:
@@ -323,6 +336,18 @@ def cambiar_cargo_usuario_tiempo_real(usuario_id: int, datos: CambiarCargoTiempo
     except Exception:
         pass
 
+    registrar_audit_log_real(
+        tenant_id=org_id,
+        usuario_afectado=u["correo"],
+        accion="CAMBIO_CARGO",
+        detalles=f"{u['rol']} -> {nuevo_rol}",
+        origen="USUARIOS_CARGO",
+        sincronizar=False,
+    )
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "historial_nuevos_integrantes", "audit_logs"])
+    except Exception:
+        pass
     _empujar_cambio_usuario_remoto(usuario_id)
     registrar_movimiento("Administrador", "Usuarios", "Cambio_Cargo_Tiempo_Real", "EXITO", f"Usuario #{usuario_id} ({u['correo']}): {u['rol']} -> {nuevo_rol}")
 
@@ -783,14 +808,23 @@ def cambiar_password_perfil(datos: PerfilPasswordReq):
             raise HTTPException(status_code=400, detail="La contraseña actual no es correcta.")
 
     hash_nuevo = bcrypt.hashpw(datos.password_nueva.strip().encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-    db.execute_query("UPDATE usuarios SET password_hash = ? WHERE id = ?", (hash_nuevo, datos.usuario_id), commit=True)
+    db.execute_query("UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?", (hash_nuevo, datos.usuario_id), commit=True)
+    _cache_auth_bcrypt.clear()
     _empujar_cambio_usuario_remoto(datos.usuario_id)
+    registrar_audit_log_real(
+        tenant_id=0,
+        usuario_afectado=u["correo"],
+        accion="CAMBIO_PASSWORD_PERFIL",
+        detalles="Contraseña actualizada desde perfil (debe_cambiar_password=0)",
+        origen="USUARIOS_PERFIL",
+        sincronizar=False,
+    )
     try:
-        replicador_azure.sincronizar_inmediato(["usuarios"])
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
     except Exception:
         pass
     registrar_movimiento(u["correo"], "Seguridad", "Cambiar_Password_Perfil", "EXITO", "Contraseña actualizada desde panel de cuenta")
-    return {"status": "success", "mensaje": "¡Contraseña actualizada con éxito y sincronizada en Azure SQL y en la Nube!"}
+    return {"status": "success", "debe_cambiar_password": 0, "mensaje": "¡Contraseña actualizada con éxito y sincronizada en Azure SQL y en la Nube!"}
 
 
 @router.get("/api/usuarios/jerarquia")
@@ -1211,7 +1245,7 @@ async def cargar_usuarios_excel(
             for i in range(0, len(mentores_admins), CHUNK_SIZE):
                 chunk_ma = mentores_admins[i:i + CHUNK_SIZE]
                 cursor.executemany(
-                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
                     [(u[0], u[1], u[2], u[3], u[4], None) for u in chunk_ma]
                 )
             conn.commit()
@@ -1271,7 +1305,7 @@ async def cargar_usuarios_excel(
             for i in range(0, len(aprendices_listos), CHUNK_SIZE):
                 chunk_ap = aprendices_listos[i:i + CHUNK_SIZE]
                 cursor.executemany(
-                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
                     chunk_ap
                 )
             conn.commit()
@@ -1385,14 +1419,24 @@ async def cargar_usuarios_excel(
         }
     )
 
-    if registrados > 0:
+    if registrados > 0 or actualizados > 0:
+        registrar_audit_log_real(
+            tenant_id=final_org_id,
+            usuario_afectado=correo_autor,
+            accion="ONBOARDING_EXCEL_MASIVO",
+            detalles=f"Archivo={archivo.filename} | Nuevos={registrados} (debe_cambiar_password=1, bcrypt 123456) | Actualizados={actualizados}",
+            ip_origen=ip_cliente,
+            origen="EXCEL_ONBOARDING",
+            sincronizar=False,
+        )
         try:
             replicador_azure.sincronizar_inmediato([
                 "usuarios",
                 "progreso_cursos",
                 "historial_nuevos_integrantes",
                 "boveda_legal_registros",
-                "boveda_legal_snapshots"
+                "boveda_legal_snapshots",
+                "audit_logs"
             ])
         except Exception:
             pass
@@ -1474,20 +1518,28 @@ def obtener_capacitaciones_mentor(mentor_id: int):
 
 @router.get("/api/mentores/progreso-aprendices/{mentor_id}")
 def obtener_progreso_alumnos_mentor(mentor_id: int):
-    """Permite al mentor supervisar el progreso real y tiempo de estudio de los estudiantes a su cargo"""
+    """Permite al mentor supervisar el progreso real (certificados_modulos, progreso_quizzes y registro_actividad_tiempo) de sus aprendices"""
     query = """
         SELECT u.id, u.nombre, u.correo, u.organizacion_id,
+               COALESCE(u.minutos_dedicados_totales, 0) as minutos_usuario,
+               COALESCE((SELECT SUM(COALESCE(rat.duracion_minutos, 0)) FROM registro_actividad_tiempo rat WHERE rat.usuario_id = u.id), 0) as minutos_sesiones,
+               COALESCE((SELECT COUNT(*) FROM certificados_modulos cm WHERE cm.usuario_id = u.id), 0) as certificados_subidos,
+               COALESCE((SELECT AVG(pq.calificacion) FROM progreso_quizzes pq WHERE pq.aprendiz_id = u.id), 0) as promedio_quizzes,
                COALESCE(AVG(p.porcentaje_avance), 0) as promedio_avance,
-               COALESCE(SUM(p.tiempo_dedicado_minutos), 0) as total_minutos,
+               COALESCE(SUM(p.tiempo_dedicado_minutos), 0) as total_minutos_cursos,
                COUNT(p.id) as cursos_iniciados
         FROM usuarios u
         LEFT JOIN progreso_cursos p ON p.usuario_id = u.id
         WHERE u.mentor_id = ? AND u.rol = 'Aprendiz'
-        GROUP BY u.id, u.nombre, u.correo, u.organizacion_id
+        GROUP BY u.id, u.nombre, u.correo, u.organizacion_id, u.minutos_dedicados_totales
         ORDER BY u.nombre ASC
     """
-    alumnos = db.execute_query(query, (mentor_id,), fetchall=True)
-    return {"status": "success", "data": alumnos or []}
+    alumnos = db.execute_query(query, (mentor_id,), fetchall=True) or []
+    for a in alumnos:
+        a["promedio_avance"] = round(float(a.get("promedio_avance") or 0.0), 1)
+        a["promedio_quizzes"] = round(float(a.get("promedio_quizzes") or 0.0), 1)
+        a["total_minutos"] = int(round(max(float(a.get("minutos_sesiones") or 0), float(a.get("minutos_usuario") or 0), float(a.get("total_minutos_cursos") or 0))))
+    return {"status": "success", "data": alumnos}
 
 
 @router.get("/api/superadmin/mentores/{mentor_id}/descargar-plantilla-excel")
@@ -1638,7 +1690,12 @@ async def cargar_aprendices_mentor_excel(
             db.execute_query("UPDATE usuarios SET mentor_id = ?, organizacion_id = COALESCE(organizacion_id, ?), rol = 'Aprendiz' WHERE id = ?", (mentor_id, org_id, u_id), commit=True)
             total_reasignados += 1
         else:
-            u_id = db.execute_query("INSERT INTO usuarios (nombre, correo, rol, organizacion_id, mentor_id, password_hash) VALUES (?, ?, 'Aprendiz', ?, ?, ?)", (nombre_est, correo_est, org_id, mentor_id, hash_defecto))
+            u_id = db.execute_query(
+                "INSERT INTO usuarios (nombre, correo, rol, organizacion_id, mentor_id, password_hash, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, 'Aprendiz', ?, ?, ?, 1, 0, 0)",
+                (nombre_est, correo_est, org_id, mentor_id, hash_defecto),
+                commit=True,
+                return_id=True
+            )
             total_nuevos += 1
             nuevos_para_correo.append((nombre_est, correo_est))
             
@@ -1651,7 +1708,7 @@ async def cargar_aprendices_mentor_excel(
                 u_id, nombre_est, correo_est, org_id, 
                 org_nombre, f"📊 Excel Asignado a Mentor: {mentor['nombre']}",
                 fecha_actual_str, dia_actual_str
-            ))
+            ), commit=True)
             
         for mat_id in colecciones_ids:
             prog = db.execute_query("SELECT id FROM progreso_cursos WHERE usuario_id = ? AND curso_id = ?", (u_id, mat_id), fetchone=True)
@@ -1688,8 +1745,17 @@ async def cargar_aprendices_mentor_excel(
         }
     )
 
+    registrar_audit_log_real(
+        tenant_id=org_id,
+        usuario_afectado=correo_autor,
+        accion="ONBOARDING_EXCEL_MENTOR",
+        detalles=f"Mentor={mentor['nombre']} | Nuevos={total_nuevos} (debe_cambiar_password=1) | Reasignados={total_reasignados}",
+        ip_origen=ip_cliente,
+        origen="EXCEL_MENTOR",
+        sincronizar=False,
+    )
     try:
-        replicador_azure.sincronizar_inmediato(['usuarios', 'progreso_cursos', 'historial_nuevos_integrantes', 'boveda_legal_registros'])
+        replicador_azure.sincronizar_inmediato(['usuarios', 'progreso_cursos', 'historial_nuevos_integrantes', 'boveda_legal_registros', 'audit_logs'])
     except Exception:
         pass
     _disparar_sync_usuarios_nube()
@@ -1857,10 +1923,20 @@ def reasignar_aprendiz_grupo(datos: ReasignarAprendizReq):
             raise HTTPException(status_code=400, detail="El mentor de destino especificado no es válido.")
 
         db.execute_query("UPDATE usuarios SET mentor_id = ? WHERE id = ?", (datos.mentor_id, datos.aprendiz_id), commit=True)
+        registrar_audit_log_real(tenant_id=0, usuario_afectado=aprendiz['nombre'], accion="REASIGNAR_GRUPO", detalles=f"Asignado a mentor {mentor['nombre']}", origen="GRUPOS", sincronizar=False)
+        try:
+            replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+        except Exception:
+            pass
         registrar_movimiento("SuperAdmin", "Grupos", "Reasignar_Aprendiz", "EXITO", f"Aprendiz {aprendiz['nombre']} asignado a {mentor['nombre']}")
         return {"status": "success", "mensaje": f"{aprendiz['nombre']} fue asignado a {mentor['nombre']} exitosamente."}
     else:
         db.execute_query("UPDATE usuarios SET mentor_id = NULL WHERE id = ?", (datos.aprendiz_id,), commit=True)
+        registrar_audit_log_real(tenant_id=0, usuario_afectado=aprendiz['nombre'], accion="DESVINCULAR_GRUPO", detalles="Pasado a banco sin mentor", origen="GRUPOS", sincronizar=False)
+        try:
+            replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+        except Exception:
+            pass
         registrar_movimiento("SuperAdmin", "Grupos", "Desvincular_Aprendiz", "EXITO", f"Aprendiz {aprendiz['nombre']} pasado a banco sin mentor.")
         return {"status": "success", "mensaje": f"{aprendiz['nombre']} ahora está en la bandeja de aprendices sin mentor."}
 
@@ -1871,6 +1947,11 @@ def desvincular_aprendiz_grupo(aprendiz_id: int):
     if not aprendiz or aprendiz["rol"] != "Aprendiz":
         raise HTTPException(status_code=404, detail="Aprendiz no encontrado.")
     db.execute_query("UPDATE usuarios SET mentor_id = NULL WHERE id = ?", (aprendiz_id,), commit=True)
+    registrar_audit_log_real(tenant_id=0, usuario_afectado=aprendiz['nombre'], accion="DESVINCULAR_GRUPO", detalles="Desvinculado de su grupo", origen="GRUPOS", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+    except Exception:
+        pass
     registrar_movimiento("SuperAdmin", "Grupos", "Desvincular_Aprendiz", "EXITO", f"Aprendiz {aprendiz['nombre']} desvinculado de su grupo.")
     return {"status": "success", "mensaje": f"{aprendiz['nombre']} desvinculado del mentor exitosamente."}
 
@@ -1886,29 +1967,39 @@ def asignar_lote_grupo(datos: AsignarLoteGrupoReq):
     for a_id in datos.aprendices_ids:
         db.execute_query("UPDATE usuarios SET mentor_id = ? WHERE id = ? AND rol = 'Aprendiz'", (datos.mentor_id, a_id), commit=True)
 
+    registrar_audit_log_real(tenant_id=0, usuario_afectado=mentor['nombre'], accion="ASIGNACION_LOTE_GRUPO", detalles=f"{len(datos.aprendices_ids)} aprendices asignados", origen="GRUPOS", sincronizar=False)
+    try:
+        replicador_azure.sincronizar_inmediato(["usuarios", "audit_logs"])
+    except Exception:
+        pass
     registrar_movimiento("SuperAdmin", "Grupos", "Asignacion_Lote", "EXITO", f"{len(datos.aprendices_ids)} aprendices asignados a {mentor['nombre']}")
     return {"status": "success", "mensaje": f"{len(datos.aprendices_ids)} aprendices asignados al mentor {mentor['nombre']} exitosamente."}
 
 
 @router.get("/api/usuarios/{usuario_id}/espacio-trabajo")
 def obtener_espacio_trabajo(usuario_id: int):
-    """Retorna el tema decorativo, racha semanal, colores y opciones de diseño del usuario"""
+    """Retorna el tema decorativo, racha semanal, colores y opciones de diseño del usuario con tiempo real de registro_actividad_tiempo."""
     u = db.execute_query("""
         SELECT id, nombre, rol, foto_perfil,
                COALESCE(tema_decorativo, 'estandar') as tema_decorativo,
                fondo_personalizado,
                colores_personalizados,
                disenos_personalizados_json,
-               COALESCE(racha_semanas, 5) as racha_semanas,
-               COALESCE(minutos_dedicados_totales, 180) as minutos_dedicados_totales
+               COALESCE(racha_semanas, 0) as racha_semanas,
+               COALESCE(minutos_dedicados_totales, 0) as minutos_dedicados_totales
         FROM usuarios WHERE id = ?
     """, (usuario_id,), fetchone=True)
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
 
-    # Desbloqueado si racha >= 5 o rol es Mentor, Administrador, Super Administrador
-    desbloqueado = (u.get("racha_semanas", 0) >= 5) or (u.get("rol") in ("Mentor", "Administrador", "Super Administrador"))
-    horas = round(u.get("minutos_dedicados_totales", 0) / 60, 1)
+    row_t = db.execute_query(
+        "SELECT COALESCE(SUM(duracion_minutos), 0) as mins FROM registro_actividad_tiempo WHERE usuario_id = ?",
+        (usuario_id,),
+        fetchone=True,
+    )
+    mins_reales = int(round(max(float((row_t or {}).get("mins") or 0), float(u.get("minutos_dedicados_totales") or 0))))
+    desbloqueado = (int(u.get("racha_semanas") or 0) >= 5) or (u.get("rol") in ("Mentor", "Administrador", "Super Administrador"))
+    horas = round(mins_reales / 60, 1)
 
     return {
         "status": "success",
@@ -1918,8 +2009,8 @@ def obtener_espacio_trabajo(usuario_id: int):
         "fondo_personalizado": u.get("fondo_personalizado"),
         "colores_personalizados": u.get("colores_personalizados"),
         "disenos_personalizados_json": u.get("disenos_personalizados_json"),
-        "racha_semanas": u.get("racha_semanas", 5),
-        "minutos_dedicados": u.get("minutos_dedicados_totales", 180),
+        "racha_semanas": int(u.get("racha_semanas") or 0),
+        "minutos_dedicados": mins_reales,
         "horas_dedicadas": horas,
         "desbloqueado": desbloqueado
     }
@@ -2005,8 +2096,12 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
     alumnos = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.rol, u.organizacion_id, u.foto_perfil,
                u.avatar_light_url, u.avatar_dark_url,
-               COALESCE(u.racha_semanas, 5) as racha_semanas,
-               COALESCE(u.minutos_dedicados_totales, 180) as minutos_dedicados_totales,
+               COALESCE(u.racha_semanas, 0) as racha_semanas,
+               COALESCE(
+                   (SELECT SUM(COALESCE(rat.duracion_minutos, 0)) FROM registro_actividad_tiempo rat WHERE rat.usuario_id = u.id),
+                   u.minutos_dedicados_totales,
+                   0
+               ) as minutos_dedicados_totales,
                COALESCE(u.tema_decorativo, 'estandar') as tema_decorativo,
                u.fondo_personalizado,
                o.nombre as organizacion_nombre
@@ -2030,7 +2125,7 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
             INNER JOIN quizzes_evaluaciones qe ON qe.id = pq.quiz_id AND qe.activo = 1
             WHERE pq.aprendiz_id = ?
         """, (a_id,), fetchall=True) or []
-        mins = int(a.get("minutos_dedicados_totales", 180))
+        mins = int(round(float(a.get("minutos_dedicados_totales") or 0)))
         horas = round(mins / 60, 1)
         prom_qz = round(sum(float(q.get("calificacion", 0)) for q in qz_hechos) / len(qz_hechos), 1) if qz_hechos else 0.0
 
@@ -2062,19 +2157,31 @@ def obtener_alumnos_detalle_mentor(mentor_id: int):
 
 @router.get("/api/mentor/{mentor_id}/metricas-clase")
 def obtener_metricas_clase_mentor(mentor_id: int):
-    """Calcula y retorna estadísticas y series de Chart.js para la clase del mentor"""
+    """Calcula estadísticas reales para la clase del mentor exclusivamente desde certificados_modulos, progreso_quizzes y registro_actividad_tiempo."""
     m = db.execute_query("SELECT id, nombre, organizacion_id FROM usuarios WHERE id = ?", (mentor_id,), fetchone=True)
     if not m:
         raise HTTPException(status_code=404, detail="Mentor no encontrado.")
 
+    org_id_m = m.get("organizacion_id")
     alumnos = db.execute_query("""
         SELECT u.id, u.nombre, u.correo, u.foto_perfil,
-               COALESCE(u.racha_semanas, 5) as racha_semanas,
-               COALESCE(u.minutos_dedicados_totales, 180) as minutos_dedicados_totales
+               COALESCE(u.racha_semanas, 0) as racha_semanas,
+               COALESCE(u.minutos_dedicados_totales, 0) as minutos_dedicados_totales
         FROM usuarios u
         WHERE u.mentor_id = ? AND u.rol = 'Aprendiz'
         ORDER BY u.id ASC
     """, (mentor_id,), fetchall=True) or []
+
+    # Colecciones asignadas a la organización con su total_modulos real (snapshot o catálogo)
+    cols_org = db.execute_query("""
+        SELECT a.material_id,
+               COALESCE(MAX(a.total_modulos_snapshot), m.total_modulos, 3) as total_modulos
+        FROM asignacion_material a
+        INNER JOIN material_capacitacion m ON m.id = a.material_id
+        WHERE a.organizacion_id = ?
+        GROUP BY a.material_id, m.total_modulos
+    """, (org_id_m,), fetchall=True) or []
+    mapa_tot_mod = {int(c["material_id"]): max(1, int(c.get("total_modulos") or 3)) for c in cols_org}
 
     # Quizzes activos creados por el mentor para aprendices
     quizzes_mentor = db.execute_query("""
@@ -2090,6 +2197,7 @@ def obtener_metricas_clase_mentor(mentor_id: int):
     total_quizzes_aprobados = 0
     total_quizzes_no_aprobados = 0
     total_quizzes_pendientes = 0
+    total_certificados_clase = 0
 
     for a in alumnos:
         a_id = a["id"]
@@ -2097,20 +2205,50 @@ def obtener_metricas_clase_mentor(mentor_id: int):
         nombre_corto = f"{partes[0]} {partes[1][0]}." if len(partes) > 1 else a["nombre"]
         labels.append(nombre_corto)
 
-        progs = db.execute_query("SELECT porcentaje_avance FROM progreso_cursos WHERE usuario_id = ?", (a_id,), fetchall=True) or []
-        prom_avance = round(sum(float(p.get("porcentaje_avance", 0)) for p in progs) / len(progs), 1) if progs else 0.0
+        # 1. Avance real de cursos desde certificados_modulos (y respaldo progreso_cursos)
+        certs_rows = db.execute_query("""
+            SELECT coleccion_id, COUNT(DISTINCT modulo_numero) as mods_cert
+            FROM certificados_modulos
+            WHERE usuario_id = ?
+            GROUP BY coleccion_id
+        """, (a_id,), fetchall=True) or []
+        mapa_certs_u = {int(r["coleccion_id"]): int(r.get("mods_cert") or 0) for r in certs_rows}
+        total_certificados_clase += sum(mapa_certs_u.values())
+
+        progs = db.execute_query("SELECT curso_id, porcentaje_avance FROM progreso_cursos WHERE usuario_id = ?", (a_id,), fetchall=True) or []
+        mapa_prog_u = {int(p["curso_id"]): float(p.get("porcentaje_avance") or 0.0) for p in progs}
+
+        colecciones_eval = set(mapa_tot_mod.keys()) | set(mapa_certs_u.keys()) | set(mapa_prog_u.keys())
+        if colecciones_eval:
+            pcts_col = []
+            for cid in colecciones_eval:
+                tot_m = mapa_tot_mod.get(cid, 3)
+                certs_c = mapa_certs_u.get(cid, 0)
+                pct_cert = min(100.0, round((certs_c / max(1, tot_m)) * 100.0, 1))
+                pct_pc = mapa_prog_u.get(cid, 0.0)
+                pcts_col.append(max(pct_cert, pct_pc))
+            prom_avance = round(sum(pcts_col) / len(pcts_col), 1)
+        else:
+            prom_avance = 0.0
         avances_cursos.append(prom_avance)
 
+        # 2. Calificaciones reales desde progreso_quizzes (cruce con respuestas_quizzes si aplica)
         qz_hechos = db.execute_query("""
-            SELECT pq.calificacion, pq.aprobado
+            SELECT pq.quiz_id, pq.calificacion, pq.aprobado
             FROM progreso_quizzes pq
             INNER JOIN quizzes_evaluaciones qe ON qe.id = pq.quiz_id AND qe.activo = 1
             WHERE pq.aprendiz_id = ? AND COALESCE(qe.destinatario_rol, 'Aprendiz') = 'Aprendiz'
         """, (a_id,), fetchall=True) or []
-        prom_qz = round(sum(float(q.get("calificacion", 0)) for q in qz_hechos) / len(qz_hechos), 1) if qz_hechos else 0.0
+        prom_qz = round(sum(float(q.get("calificacion") or 0) for q in qz_hechos) / len(qz_hechos), 1) if qz_hechos else 0.0
         califs_quizzes.append(prom_qz)
 
-        min_u = int(a.get("minutos_dedicados_totales") or 180)
+        # 3. Tiempo real acumulado desde registro_actividad_tiempo (y minutos_dedicados_totales)
+        row_rat = db.execute_query(
+            "SELECT COALESCE(SUM(duracion_minutos), 0) as mins FROM registro_actividad_tiempo WHERE usuario_id = ?",
+            (a_id,),
+            fetchone=True,
+        )
+        min_u = int(round(max(float((row_rat or {}).get("mins") or 0), float(a.get("minutos_dedicados_totales") or 0))))
         tiempos_mins.append(min_u)
 
         aprob = sum(1 for q in qz_hechos if q.get("aprobado"))
@@ -2131,6 +2269,7 @@ def obtener_metricas_clase_mentor(mentor_id: int):
         "status": "success",
         "mentor_nombre": m["nombre"],
         "total_alumnos": total_alumnos,
+        "total_certificados_modulos": total_certificados_clase,
         "promedio_avance_cursos": prom_general_cursos,
         "promedio_calif_quizzes": prom_general_quizzes,
         "tiempo_total_minutos": tiempo_total_min,
@@ -2184,8 +2323,12 @@ def descargar_reporte_excel_clase_mentor(mentor_id: int):
 
         alumnos = db.execute_query("""
             SELECT u.id, u.nombre, u.correo,
-                   COALESCE(u.racha_semanas, 5) as racha,
-                   COALESCE(u.minutos_dedicados_totales, 180) as minutos
+                   COALESCE(u.racha_semanas, 0) as racha,
+                   COALESCE(
+                       (SELECT SUM(COALESCE(rat.duracion_minutos, 0)) FROM registro_actividad_tiempo rat WHERE rat.usuario_id = u.id),
+                       u.minutos_dedicados_totales,
+                       0
+                   ) as minutos
             FROM usuarios u
             WHERE u.mentor_id = ? AND u.rol = 'Aprendiz'
             ORDER BY u.id ASC

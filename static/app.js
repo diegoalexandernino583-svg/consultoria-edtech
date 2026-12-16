@@ -72,7 +72,7 @@ const HABILITAR_MODO_PRUEBAS_SUPERADMIN = true; // Cambiar a false en esta únic
 // GOBERNANZA MULTI-ROL, JERARQUÍAS, CONTROL MANUAL DE AVANCE & DRILL-DOWN
 // =====================================================================
 
-const API_BASE = (window.location.protocol === 'file:') ? 'http://localhost:8080' : '';
+const API_BASE = '';
 
 // Blindaje global contra "Failed to execute 'json' on 'Response': Unexpected end of JSON input"
 (function blindarResponseJsonGlobal() {
@@ -216,16 +216,139 @@ async function validarSesionConServidor() {
 
       if (rolAnterior !== nuevoRol) {
         mostrarToast(`⚡ Tu perfil ha sido actualizado a ${nuevoRol}.`, 'info');
-        configurarVistasSegunRol();
+        configurarVistasSegunRol(true);
         actualizarPerfilSidebar();
       } else {
         actualizarBrandingOrganizacionUI();
+      }
+      verificarCambioPasswordObligatorio();
+      if (typeof hidratarEstadoCompletoDesdeBD === 'function') {
+        hidratarEstadoCompletoDesdeBD();
       }
     }
   } catch (e) {
     console.debug('Aviso validación sesión:', e);
   }
 }
+
+function verificarCambioPasswordObligatorio() {
+  const modal = document.getElementById('modal-cambio-password-obligatorio');
+  if (!modal) return false;
+  const debeCambiar = Boolean(currentUser && Number(currentUser.debe_cambiar_password) === 1);
+  if (debeCambiar) {
+    const sub = document.getElementById('subtitulo-pwd-obligatorio');
+    if (sub && currentUser && currentUser.correo) {
+      sub.innerHTML = `La cuenta <strong>${escapeHtml(currentUser.correo)}</strong> fue creada con la clave temporal <strong>123456</strong>. Por seguridad, crea tu contraseña personal para continuar.`;
+    }
+    const errEl = document.getElementById('msg-pwd-obli-error');
+    if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+    modal.classList.remove('hidden');
+    return true;
+  }
+  modal.classList.add('hidden');
+  return false;
+}
+window.verificarCambioPasswordObligatorio = verificarCambioPasswordObligatorio;
+
+async function ejecutarCambioPasswordObligatorio(event) {
+  event.preventDefault();
+  if (!currentUser || !currentUser.id) return;
+  const actual = (document.getElementById('pwd-obli-actual')?.value || '').trim();
+  const nueva = (document.getElementById('pwd-obli-nueva')?.value || '').trim();
+  const confirm = (document.getElementById('pwd-obli-confirm')?.value || '').trim();
+  const errEl = document.getElementById('msg-pwd-obli-error');
+  const btn = document.getElementById('btn-submit-pwd-obli');
+
+  const mostrarErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    } else {
+      mostrarToast(msg, 'error');
+    }
+  };
+
+  if (nueva.length < 6) return mostrarErr('La nueva contraseña debe tener al menos 6 caracteres.');
+  if (nueva === '123456') return mostrarErr('Debes elegir una contraseña personal distinta a 123456.');
+  if (nueva !== confirm) return mostrarErr('Las contraseñas nuevas no coinciden.');
+
+  if (errEl) errEl.classList.add('hidden');
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando en Azure SQL...'; }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/cambiar-password-sesion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        usuario_id: currentUser.id,
+        password_actual: actual,
+        password_nueva: nueva
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return mostrarErr(data.detail || 'No se pudo actualizar la contraseña.');
+    }
+    currentUser.debe_cambiar_password = 0;
+    try {
+      localStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
+      sessionStorage.setItem('edtech_usuario', JSON.stringify(currentUser));
+    } catch (_) {}
+    const modal = document.getElementById('modal-cambio-password-obligatorio');
+    if (modal) modal.classList.add('hidden');
+    const inpN = document.getElementById('pwd-obli-nueva');
+    const inpC = document.getElementById('pwd-obli-confirm');
+    if (inpN) inpN.value = '';
+    if (inpC) inpC.value = '';
+    mostrarToast('✓ Contraseña personal guardada en Azure SQL. ¡Bienvenido(a)!', 'exito');
+    if (typeof hidratarEstadoCompletoDesdeBD === 'function') {
+      hidratarEstadoCompletoDesdeBD();
+    }
+  } catch (e) {
+    mostrarErr('Error de conexión con el servidor al actualizar la contraseña.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Guardar Contraseña y Continuar'; }
+  }
+}
+window.ejecutarCambioPasswordObligatorio = ejecutarCambioPasswordObligatorio;
+
+let _hidratandoDesdeBD = false;
+async function hidratarEstadoCompletoDesdeBD() {
+  if (!currentUser || !currentUser.id || _hidratandoDesdeBD) return;
+  _hidratandoDesdeBD = true;
+  try {
+    // 1. Reconstruir catálogo de organizaciones desde Azure SQL
+    const resOrg = await fetch(`${API_BASE}/api/organizaciones/listar`, { cache: 'no-store' });
+    if (resOrg.ok) {
+      const jsonOrg = await resOrg.json();
+      allOrganizations = jsonOrg.data || [];
+      actualizarBrandingOrganizacionUI();
+    }
+    // 2. Actualizar buzón oficial de comunicados
+    if (typeof actualizarBadgeBuzonComunicados === 'function') {
+      actualizarBadgeBuzonComunicados();
+    }
+    // 3. Reconstruir el dashboard activo del rol con GET real
+    const rolL = String(currentUser.rol || '').toLowerCase();
+    if (rolL.includes('super')) {
+      if (typeof cargarNodosInstitucionales === 'function') await cargarNodosInstitucionales();
+    } else if (rolL.includes('bodega') || rolL.includes('legal')) {
+      if (typeof cargarBovedaLegal === 'function') await cargarBovedaLegal();
+    } else if (rolL.includes('admin')) {
+      if (typeof cargarVistaAdminConvenio === 'function') await cargarVistaAdminConvenio();
+    } else if (rolL.includes('mentor')) {
+      if (typeof cargarCapacitacionesMentor === 'function') await cargarCapacitacionesMentor();
+      if (typeof cargarClasesMentor === 'function') await cargarClasesMentor();
+    } else {
+      if (typeof cargarCursosAprendiz === 'function') await cargarCursosAprendiz();
+    }
+  } catch (err) {
+    console.debug('Aviso hidratación desde Azure SQL:', err);
+  } finally {
+    _hidratandoDesdeBD = false;
+  }
+}
+window.hidratarEstadoCompletoDesdeBD = hidratarEstadoCompletoDesdeBD;
 
 function iniciarPulsoTiempoReal() {
   if (intervaloPulsoTiempoReal) clearInterval(intervaloPulsoTiempoReal);
@@ -386,6 +509,7 @@ function mostrarDashboardPrincipal() {
   iniciarPulsoTiempoReal();
   actualizarEstiloModoDominio('modo-dominio-excel');
   actualizarEstiloModoDominio('modo-dominio-convenio');
+  verificarCambioPasswordObligatorio();
   refrescarIconos();
 }
 
@@ -405,6 +529,12 @@ function cerrarSesion() {
     } catch (e) {}
   }
   currentUser = null;
+  allOrganizations = [];
+  if (typeof analiticaOrgActual !== 'undefined') analiticaOrgActual = null;
+  window.mentorAlumnosActuales = [];
+  window.__ultimasInstitucionesComparativa = null;
+  const modalObli = document.getElementById('modal-cambio-password-obligatorio');
+  if (modalObli) modalObli.classList.add('hidden');
   estadoBodegaDesbloqueada = false;
   sessionStorage.removeItem('bodega_desbloqueada');
   localStorage.removeItem('edtech_usuario');
@@ -9674,7 +9804,7 @@ function descargarInformeExcelMetricas() {
 
 function copiarUrlLivePowerBI() {
   const orgId = document.getElementById('select-analitica-org')?.value;
-  const baseUrl = (window.location.protocol === 'file:') ? 'http://localhost:8080' : window.location.origin;
+  const baseUrl = window.location.origin;
   const url = orgId 
     ? `${baseUrl}/api/powerbi/metricas-organizaciones-json?organizacion_id=${orgId}`
     : `${baseUrl}/api/powerbi/metricas-organizaciones-json`;
@@ -9685,7 +9815,7 @@ function copiarUrlLivePowerBI() {
 
 function abrirModalGuiaPowerBI() {
   const orgId = document.getElementById('select-analitica-org')?.value;
-  const baseUrl = (window.location.protocol === 'file:') ? 'http://localhost:8080' : window.location.origin;
+  const baseUrl = window.location.origin;
   const url = orgId 
     ? `${baseUrl}/api/powerbi/metricas-organizaciones-json?organizacion_id=${orgId}`
     : `${baseUrl}/api/powerbi/metricas-organizaciones-json`;
@@ -12772,7 +12902,7 @@ async function cargarDatosConectividadConfiguracion() {
     const tInternet = document.getElementById('cfg-url-internet-text');
     const linkAbrir = document.getElementById('cfg-link-abrir-internet');
 
-    if (tLocal) tLocal.innerText = json.url_local || 'http://localhost:8080';
+    if (tLocal) tLocal.innerText = json.url_local || window.location.origin;
     if (tRed) tRed.innerText = json.url_red || '--';
     if (tInternet) tInternet.innerText = json.url_internet || 'Conectando túnel seguro...';
     if (linkAbrir && json.url_internet && json.url_internet.startsWith('http')) {

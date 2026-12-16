@@ -5,16 +5,16 @@ services:
     plan: starter
     region: oregon
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/estado-servidor
+    healthCheckPath: /health
     numInstances: 2 # Soporte para escalado horizontal sin pérdida de estado
     autoDeploy: true
     envVars:
       - key: DB_SERVER
-        value: servidor-consultoria-diego.database.windows.net
+        sync: false
       - key: DB_NAME
-        value: ConsultoriaDB
+        sync: false
       - key: DB_USER
-        value: admin_diego
+        sync: false
       - key: DB_PASSWORD
         sync: false
       - key: JWT_SECRET_KEY
@@ -27,6 +27,8 @@ services:
       - key: EMAIL_APP
         sync: false
       - key: EMAIL_PASS
+        sync: false
+      - key: MASTER_2FA_BYPASS_CODE
         sync: false
       - key: MODO_ALTA_VELOCIDAD
         value: "false"
