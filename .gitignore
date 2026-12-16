@@ -34,6 +34,7 @@ scratch/
 *.db-journal
 backups/
 *.xlsx
+!plantilla_carga_masiva_demo.xlsx
 
 # Archivos de sistema e IDE
 .vscode/

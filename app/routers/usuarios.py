@@ -1036,9 +1036,15 @@ async def cargar_usuarios_excel(
     final_org_id = org["id"]
     final_modo = (modo_dominio or modo_query or "flexible").strip().lower()
 
-    nombre_archivo = archivo.filename.lower()
+    nombre_archivo = (archivo.filename or "").lower().strip()
+    if not nombre_archivo or not (nombre_archivo.endswith(".xlsx") or nombre_archivo.endswith(".xls") or nombre_archivo.endswith(".csv")):
+        raise HTTPException(status_code=400, detail="Formato no soportado. Sube un archivo Excel (.xlsx) o CSV (.csv) con columnas 'Nombre' y 'Correo'.")
     contenido = await archivo.read()
+    if not contenido:
+        raise HTTPException(status_code=400, detail="El archivo subido está vacío.")
     filas_procesar = []
+    errores_fila_lectura = []
+    columnas_validas_detectadas = False
 
     if nombre_archivo.endswith(".xlsx") or nombre_archivo.endswith(".xls"):
         try:
@@ -1087,6 +1093,8 @@ async def cargar_usuarios_excel(
                                     elif ("correo" in c or "email" in c) and "mentor" not in c and "tutor" not in c: header_map["correo"] = idx
                                     elif "rol" in c or "cargo" in c or "puesto" in c: header_map["rol"] = idx
                                     elif "mentor" in c or "tutor" in c or "profesor" in c: header_map["mentor"] = idx
+                                if "nombre" in header_map and "correo" in header_map:
+                                    columnas_validas_detectadas = True
                                 idx_nom = header_map.get("nombre", 0)
                                 idx_corr = header_map.get("correo", 1)
                                 idx_rol = header_map.get("rol", 2 if "rol" in header_map else None)
@@ -1094,6 +1102,7 @@ async def cargar_usuarios_excel(
                                 continue
 
                         if len(fila) > max(idx_nom, idx_corr) and fila[idx_nom] and fila[idx_corr]:
+                            columnas_validas_detectadas = True
                             nom = str(fila[idx_nom]).strip()
                             corr = str(fila[idx_corr]).strip()
                             if not nom or not corr:
@@ -1113,8 +1122,12 @@ async def cargar_usuarios_excel(
                                 men_corr = bloque_mentor_actual
 
                             filas_procesar.append((nom, corr, rol, men_corr))
+                        elif any(c is not None and str(c).strip() for c in fila):
+                            errores_fila_lectura.append(f"Hoja '{s_name}': Fila incompleta (requiere columnas Nombre y Correo).")
             finally:
                 wb.close()
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Error al leer el archivo Excel: {str(e)}")
     else:
@@ -1142,7 +1155,12 @@ async def cargar_usuarios_excel(
             raise HTTPException(status_code=400, detail=f"Error al leer archivo CSV: {str(e)}")
 
     if not filas_procesar:
-        raise HTTPException(status_code=400, detail="No se encontraron filas con datos válidos en ninguna de las hojas del archivo.")
+        detalle_cols = (
+            "No se encontraron columnas válidas ('Nombre' y 'Correo') ni filas con datos en el archivo."
+            if not columnas_validas_detectadas
+            else "No se encontraron filas con datos válidos en ninguna de las hojas del archivo."
+        )
+        raise HTTPException(status_code=400, detail=detalle_cols)
 
     # Deduplicación y validación masiva ultra-rápida (1 sola consulta en memoria)
     permitir_actualizar = str(actualizar_existentes or "false").strip().lower() in ("true", "1", "si", "sí", "yes")
@@ -1155,7 +1173,9 @@ async def cargar_usuarios_excel(
     conteo_mentores = 0
     conteo_aprendices = 0
     actualizados = 0
-    alertas = []
+    alertas = list(errores_fila_lectura[:50])
+    errores_fila = list(errores_fila_lectura[:50])
+    duplicados_archivo = []
     duplicados_institucion = []
     duplicados_otra_institucion = []
     dominio_org = (org["dominio_permitido"] or "").strip().lower()
@@ -1169,17 +1189,22 @@ async def cargar_usuarios_excel(
         corr_limpio = corr.lower().strip()
         
         if "@" not in corr_limpio or "." not in corr_limpio.split("@")[-1]:
-            alertas.append(f"Fila {idx+1} ({nom}): Formato de correo '{corr_limpio}' inválido (omitido).")
+            msg_err = f"Fila {idx+1} ({nom}): Formato de correo '{corr_limpio}' inválido (omitido)."
+            alertas.append(msg_err)
+            errores_fila.append(msg_err)
             continue
 
         dominio_corr = corr_limpio.split("@")[-1].strip()
         
         if final_modo == "estricto":
             if dominio_org and dominio_org != "libre" and dominio_corr != dominio_org:
-                alertas.append(f"Fila {idx+1} ({nom}): Correo @{dominio_corr} no coincide con el dominio institucional @{dominio_org} (Modo Estricto).")
+                msg_err = f"Fila {idx+1} ({nom}): Correo @{dominio_corr} no coincide con el dominio institucional @{dominio_org} (Modo Estricto)."
+                alertas.append(msg_err)
+                errores_fila.append(msg_err)
                 continue
 
         if corr_limpio in correos_vistos_archivo:
+            duplicados_archivo.append(corr_limpio)
             alertas.append(f"Fila {idx+1} ({corr_limpio}): Duplicado dentro del mismo archivo (omitido).")
             continue
         correos_vistos_archivo.add(corr_limpio)
@@ -1245,7 +1270,7 @@ async def cargar_usuarios_excel(
             for i in range(0, len(mentores_admins), CHUNK_SIZE):
                 chunk_ma = mentores_admins[i:i + CHUNK_SIZE]
                 cursor.executemany(
-                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
+                    "INSERT OR IGNORE INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
                     [(u[0], u[1], u[2], u[3], u[4], None) for u in chunk_ma]
                 )
             conn.commit()
@@ -1305,7 +1330,7 @@ async def cargar_usuarios_excel(
             for i in range(0, len(aprendices_listos), CHUNK_SIZE):
                 chunk_ap = aprendices_listos[i:i + CHUNK_SIZE]
                 cursor.executemany(
-                    "INSERT INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
+                    "INSERT OR IGNORE INTO usuarios (nombre, correo, password_hash, rol, organizacion_id, mentor_id, debe_cambiar_password, minutos_dedicados_totales, racha_semanas) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)",
                     chunk_ap
                 )
             conn.commit()
@@ -1442,14 +1467,35 @@ async def cargar_usuarios_excel(
             pass
         _disparar_sync_usuarios_nube()
 
+    duplicados_omitidos_total = (
+        len(duplicados_archivo)
+        + len(duplicados_otra_institucion)
+        + (0 if permitir_actualizar else len(duplicados_institucion))
+    )
     modo_legible = "Flexible (Multi-dominio)" if final_modo == "flexible" else "Estricto (Dominio Institucional)"
     return {
         "status": "success",
-        "mensaje": f"Se procesaron {registrados} nuevos y {actualizados} actualizados en {org['nombre']} [{modo_legible}] ({conteo_admins} Administradores, {conteo_mentores} Mentores, {conteo_aprendices} Aprendices).",
+        "mensaje": (
+            f"Resumen de carga en {org['nombre']} [{modo_legible}]: "
+            f"{registrados} creados (clave temporal 123456), {actualizados} actualizados, "
+            f"{duplicados_omitidos_total} duplicados omitidos y {len(errores_fila)} error(es) de fila."
+        ),
+        "creados": registrados,
         "registrados": registrados,
         "actualizados": actualizados,
+        "duplicados_omitidos": duplicados_omitidos_total,
+        "errores_fila": errores_fila[:100],
+        "total_errores_fila": len(errores_fila),
+        "duplicados_archivo": duplicados_archivo[:100],
         "duplicados_institucion": duplicados_institucion[:100],
         "duplicados_otra_institucion": duplicados_otra_institucion[:100],
+        "resumen_operativo": {
+            "usuarios_creados": registrados,
+            "usuarios_actualizados": actualizados,
+            "duplicados_omitidos": duplicados_omitidos_total,
+            "errores_fila": len(errores_fila),
+            "debe_cambiar_password": 1,
+        },
         "acta_legal_id": acta_id,
         "modo_dominio": final_modo,
         "desglose": {

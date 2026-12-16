@@ -1484,8 +1484,8 @@ def subir_certificado_modulo_pdf(req: SubirCertificadoModuloReq):
 
 
 @router.get("/api/modulos/certificado/{cert_id}/descargar")
-def descargar_certificado_modulo_pdf(cert_id: int):
-    """Sirve el certificado PDF original almacenado en Azure SQL para vista o descarga por Mentor, Administrador o Aprendiz."""
+def descargar_certificado_modulo_pdf(cert_id: int, download: int = Query(default=0)):
+    """Sirve el certificado PDF original almacenado en Azure SQL para vista inline o descarga directa por Aprendiz, Mentor y Administrador Institucional Legal."""
     row = db.execute_query(
         "SELECT id, archivo_pdf_nombre, archivo_pdf_data FROM certificados_modulos WHERE id = ?",
         (cert_id,),
@@ -1505,10 +1505,14 @@ def descargar_certificado_modulo_pdf(cert_id: int):
     if not safe_name.lower().endswith(".pdf"):
         safe_name += ".pdf"
 
+    disposicion = "attachment" if int(download or 0) == 1 else "inline"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+        headers={
+            "Content-Disposition": f'{disposicion}; filename="{safe_name}"',
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+        },
     )
 
 

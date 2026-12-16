@@ -805,6 +805,11 @@ class ReplicadorAzure:
     def _normalizar(v):
         if isinstance(v, (bytes, bytearray)):
             return bytes(v)
+        if isinstance(v, bool):
+            return int(v)
+        if type(v).__name__ == "Decimal":
+            f = float(v)
+            return int(f) if f.is_integer() else f
         if isinstance(v, datetime):
             return v.strftime("%Y-%m-%d %H:%M:%S")
         if isinstance(v, float) and v.is_integer():

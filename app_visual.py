@@ -119,6 +119,12 @@ async def security_and_waf_middleware(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Server"] = "ConsultoriaEdTech/3.5"
 
+    # Sincronización forzada sin caché obsoleta para HTML, JS, CSS y API en Render y navegadores
+    if path in ("/", "/index.html") or path.startswith("/api/") or path.endswith((".js", ".css", ".html")):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+
     es_estatico = path.startswith("/static/") or path.endswith(
         (".css", ".js", ".png", ".jpg", ".jpeg", ".ico", ".svg", ".woff", ".woff2")
     )
@@ -199,7 +205,14 @@ if os.path.exists(STATIC_DIR):
 def servir_interfaz():
     index_path = os.path.join(STATIC_DIR, "index.html")
     if os.path.exists(index_path):
-        return FileResponse(index_path)
+        return FileResponse(
+            index_path,
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
     return {"status": "running", "mensaje": "Interfaz disponible en /static"}
 
 
@@ -207,7 +220,14 @@ def servir_interfaz():
 def servir_index_directo():
     index_path = os.path.join(STATIC_DIR, "index.html")
     if os.path.exists(index_path):
-        return FileResponse(index_path)
+        return FileResponse(
+            index_path,
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
     return {"status": "error", "mensaje": "No se encontró index.html"}
 
 

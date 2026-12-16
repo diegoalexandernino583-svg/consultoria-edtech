@@ -3518,9 +3518,15 @@ async function procesarCargaExcel(event) {
     if (!res.ok) throw new Error(data.detail || 'Error procesando el archivo Excel');
 
     const des = data.desglose || {};
-    mostrarToast(`✓ ${data.registrados || 0} nuevos y ${data.actualizados || 0} actualizados (${des.administradores || 0} Admins, ${des.mentores || 0} Mentores, ${des.aprendices || 0} Aprendices).`, 'exito');
+    const creados = data.creados ?? data.registrados ?? 0;
+    const dupOmit = data.duplicados_omitidos ?? 0;
+    const errFilas = data.total_errores_fila ?? (Array.isArray(data.errores_fila) ? data.errores_fila.length : 0);
+    mostrarToast(
+      `✓ Carga completada: ${creados} creados, ${data.actualizados || 0} actualizados, ${dupOmit} duplicados omitidos, ${errFilas} error(es) de fila (${des.administradores || 0} Admins, ${des.mentores || 0} Mentores, ${des.aprendices || 0} Aprendices).`,
+      'exito'
+    );
     if (data.duplicados_institucion && data.duplicados_institucion.length > 0 && actualizarExistentes === 'false') {
-      mostrarToast(`Aviso: ${data.duplicados_institucion.length} correo(s) ya existen en esta institución. Marca "Actualizar existentes" para reasignarlos.`, 'advertencia');
+      mostrarToast(`Aviso: ${data.duplicados_institucion.length} correo(s) ya existen en esta institución (omitidos). Marca "Actualizar existentes" para reasignarlos.`, 'advertencia');
     }
     
     if (data.alertas && data.alertas.length > 0) {
@@ -4705,10 +4711,15 @@ async function cargarCursosAprendiz() {
                         <p class="font-bold text-[#0F172A] dark:text-white truncate">📄 ${escapeHtml(cert.archivo_pdf_nombre || 'certificado.pdf')}</p>
                         <p class="text-[10px] text-slate-500 dark:text-slate-400">Subido: ${escapeHtml(cert.fecha_subida || '')}${esValidado && cert.validado_por_nombre ? ` · Validado por ${escapeHtml(cert.validado_por_nombre)}` : ''}</p>
                       </div>
-                      <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
-                        <i data-lucide="download" class="w-3 h-3"></i>
-                        <span>Ver PDF</span>
-                      </a>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1">
+                          <i data-lucide="eye" class="w-3 h-3"></i>
+                          <span>Ver PDF</span>
+                        </a>
+                        <a href="${API_BASE}/api/modulos/certificado/${cert.id}/descargar?download=1" download class="btn-admin-blanco px-2 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1" title="Descargar PDF">
+                          <i data-lucide="download" class="w-3 h-3"></i>
+                        </a>
+                      </div>
                     </div>
                   ` : `<p class="text-[11px] text-slate-500 dark:text-slate-400">Sube tu certificado de finalización en formato <strong>PDF (.pdf)</strong> para registrar el avance de este módulo.</p>`}
                   <div class="flex items-center justify-between gap-2 pt-0.5">
@@ -11554,8 +11565,12 @@ async function abrirExpedienteUsuario(usuarioId) {
                 <div class="flex items-center gap-1.5 shrink-0">
                   ${mod.id ? `
                     <a href="${API_BASE}/api/modulos/certificado/${mod.id}/descargar" target="_blank" rel="noopener noreferrer" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 transition-all">
+                      <i data-lucide="eye" class="w-3 h-3"></i>
+                      <span>Ver PDF</span>
+                    </a>
+                    <a href="${API_BASE}/api/modulos/certificado/${mod.id}/descargar?download=1" download class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 transition-all">
                       <i data-lucide="download" class="w-3 h-3"></i>
-                      <span>Ver / Descargar PDF</span>
+                      <span>Descargar</span>
                     </a>
                     ${(!esVal && puedeValidarExp) ? `
                       <button type="button" onclick="validarCertificadoModuloUI(${mod.id}, ${usuarioId}, 'expediente')" class="btn-admin-blanco px-2.5 py-1 rounded-lg bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#0284C7] border border-[#CBD5E1] hover:border-[#0284C7] dark:bg-[#0D0E12] dark:hover:bg-[#061A33] dark:text-white dark:border-[#1E2028] dark:hover:border-[#0EA5E9] text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer">
