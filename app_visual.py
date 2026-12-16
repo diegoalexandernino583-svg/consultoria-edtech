@@ -43,7 +43,7 @@ app = FastAPI(
     version="3.0.0",
 )
 
-# Configuración de CORS compatible con credenciales (especificación Fetch/W3C)
+# Configuración de CORS compatible con credenciales (Render + Local + Dominio Propio opcional CUSTOM_DOMAIN_URL)
 ALLOWED_ORIGINS = [
     "https://consultoria-edtech.onrender.com",
     "https://consultoria-edtech-web.onrender.com",
@@ -53,10 +53,32 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:8080",
     "http://localhost:8080",
 ]
-_extra_origins = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
-for _orig in _extra_origins:
-    if _orig not in ALLOWED_ORIGINS:
-        ALLOWED_ORIGINS.append(_orig)
+
+def _registrar_origen_personalizado(url_raw: str):
+    u = (url_raw or "").strip().rstrip("/")
+    if not u:
+        return
+    if not u.startswith(("http://", "https://")):
+        u = f"https://{u}"
+    if u not in ALLOWED_ORIGINS:
+        ALLOWED_ORIGINS.append(u)
+    # Incluir automáticamente variante con/sin www. para el dominio propio
+    if u.startswith("https://www."):
+        apex = "https://" + u[len("https://www."):]
+        if apex not in ALLOWED_ORIGINS:
+            ALLOWED_ORIGINS.append(apex)
+    elif u.startswith("https://"):
+        host = u[len("https://"):]
+        if host.count(".") == 1 and not host.startswith("www."):
+            www_u = f"https://www.{host}"
+            if www_u not in ALLOWED_ORIGINS:
+                ALLOWED_ORIGINS.append(www_u)
+
+for _custom_dom in os.getenv("CUSTOM_DOMAIN_URL", "").split(","):
+    _registrar_origen_personalizado(_custom_dom)
+
+for _orig in os.getenv("CORS_ALLOWED_ORIGINS", "").split(","):
+    _registrar_origen_personalizado(_orig)
 
 app.add_middleware(
     CORSMiddleware,

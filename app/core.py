@@ -3661,7 +3661,8 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo_texto: str, cuerpo
             msg['Bcc'] = CORREO_APP
         msg['Reply-To'] = CORREO_APP
         msg['Date'] = formatdate(localtime=True)
-        msg['Message-ID'] = make_msgid(domain='gmail.com')
+        dom_msgid = CORREO_APP.split("@")[-1].strip() if "@" in CORREO_APP else "consultoriaedtech.com"
+        msg['Message-ID'] = make_msgid(domain=dom_msgid)
         msg['X-Mailer'] = 'Consultoria EdTech 2FA'
         
         if cuerpo_html:
