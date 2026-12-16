@@ -601,6 +601,9 @@ function cerrarSesion() {
       }).catch(() => {});
     } catch (e) {}
   }
+  if (typeof desconectarTiempoReal === 'function') {
+    desconectarTiempoReal();
+  }
   currentUser = null;
   allOrganizations = [];
   if (typeof analiticaOrgActual !== 'undefined') analiticaOrgActual = null;
@@ -612,6 +615,7 @@ function cerrarSesion() {
   sessionStorage.removeItem('bodega_desbloqueada');
   localStorage.removeItem('edtech_usuario');
   sessionStorage.removeItem('edtech_usuario');
+  localStorage.removeItem('auth_token');
   // Preservar el tema activo ('dark' o 'light') al cerrar sesión para que el Login conserve la elección del usuario
   const temaActivoSalida = (
     document.documentElement.getAttribute('data-theme') === 'dark' ||
@@ -16369,29 +16373,42 @@ let wsConexionTiempoReal = null;
 let sseConexionTiempoReal = null;
 let reconexionTimerTiempoReal = null;
 
-function conectarTiempoReal(tenantId, token) {
-  if (!tenantId) {
-    tenantId = (currentUser && (currentUser.organizacion_id || currentUser.tenant_id)) || 1;
-  }
-  if (!token) {
-    token = (currentUser && currentUser.token) || localStorage.getItem('auth_token') || '';
-  }
+let _cerrandoTiempoRealIntencional = false;
+let _sseErroresConsecutivos = 0;
 
-  // Cerrar conexiones previas limpiamente
+function desconectarTiempoReal() {
+  _cerrandoTiempoRealIntencional = true;
   if (wsConexionTiempoReal) {
-    try { wsConexionTiempoReal.close(); } catch (e) {}
+    try { wsConexionTiempoReal.onclose = null; wsConexionTiempoReal.onerror = null; wsConexionTiempoReal.close(); } catch (_) {}
     wsConexionTiempoReal = null;
   }
   if (sseConexionTiempoReal) {
-    try { sseConexionTiempoReal.close(); } catch (e) {}
+    try { sseConexionTiempoReal.onerror = null; sseConexionTiempoReal.close(); } catch (_) {}
     sseConexionTiempoReal = null;
   }
   if (reconexionTimerTiempoReal) {
     clearTimeout(reconexionTimerTiempoReal);
+    reconexionTimerTiempoReal = null;
+  }
+}
+window.desconectarTiempoReal = desconectarTiempoReal;
+
+function conectarTiempoReal(tenantId, token) {
+  if (!currentUser || !currentUser.id) return;
+  if (!tenantId) {
+    tenantId = (currentUser && (currentUser.organizacion_id || currentUser.tenant_id)) || 1;
+  }
+  if (!token) {
+    token = (currentUser && (currentUser.token || currentUser.access_token)) || localStorage.getItem('auth_token') || '';
+  }
+  // Exigir JWT real firmado (3 segmentos) para evitar rechazos 401/1008 o avisos en consola
+  if (!token || typeof token !== 'string' || token.split('.').length !== 3) {
+    return;
   }
 
-  const badge = document.getElementById('badge-tiempo-real-saas');
-  const lblStatus = document.getElementById('lbl-status-tiempo-real');
+  desconectarTiempoReal();
+  _cerrandoTiempoRealIntencional = false;
+  _sseErroresConsecutivos = 0;
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/api/realtime/ws/${tenantId}?token=${encodeURIComponent(token)}`;
@@ -16400,78 +16417,82 @@ function conectarTiempoReal(tenantId, token) {
     wsConexionTiempoReal = new WebSocket(wsUrl);
 
     wsConexionTiempoReal.onopen = function () {
-      console.log(`>> [REALTIME] Conexión WebSocket establecida con Tenant ${tenantId}`);
+      _sseErroresConsecutivos = 0;
     };
 
     wsConexionTiempoReal.onmessage = function (event) {
       try {
         const msg = JSON.parse(event.data);
         procesarEventoTiempoReal(msg);
-      } catch (e) {
-        console.warn('>> [REALTIME] Error parseando mensaje WS:', e);
+      } catch (_) {}
+    };
+
+    wsConexionTiempoReal.onerror = function () {
+      if (!_cerrandoTiempoRealIntencional && currentUser && !sseConexionTiempoReal) {
+        iniciarFallbackSSE(tenantId, token);
       }
     };
 
-    wsConexionTiempoReal.onerror = function (err) {
-      console.warn('>> [REALTIME] WebSocket no disponible o interrumpido. Activando fallback SSE...', err);
-      iniciarFallbackSSE(tenantId, token);
-    };
-
     wsConexionTiempoReal.onclose = function () {
-      console.log('>> [REALTIME] WebSocket cerrado. Reintentando reconexión en 5s...');
-      reconexionTimerTiempoReal = setTimeout(() => {
-        conectarTiempoReal(tenantId, token);
-      }, 5000);
+      if (!_cerrandoTiempoRealIntencional && currentUser && !sseConexionTiempoReal) {
+        iniciarFallbackSSE(tenantId, token);
+      }
     };
-  } catch (errWs) {
-    console.warn('>> [REALTIME] Error inicializando WebSocket:', errWs);
-    iniciarFallbackSSE(tenantId, token);
+  } catch (_) {
+    if (!_cerrandoTiempoRealIntencional && currentUser) {
+      iniciarFallbackSSE(tenantId, token);
+    }
   }
 }
 
 function iniciarFallbackSSE(tenantId, token) {
-  if (typeof EventSource === 'undefined') return;
+  if (_cerrandoTiempoRealIntencional || !currentUser || typeof EventSource === 'undefined') return;
+  if (!token || typeof token !== 'string' || token.split('.').length !== 3) return;
+  if (sseConexionTiempoReal) {
+    try { sseConexionTiempoReal.close(); } catch (_) {}
+    sseConexionTiempoReal = null;
+  }
   const sseUrl = `/api/realtime/sse/${tenantId}?token=${encodeURIComponent(token)}`;
-  const badge = document.getElementById('badge-tiempo-real-saas');
-  const lblStatus = document.getElementById('lbl-status-tiempo-real');
 
   try {
     sseConexionTiempoReal = new EventSource(sseUrl);
 
     sseConexionTiempoReal.onopen = function () {
-      console.log(`>> [REALTIME] Fallback Server-Sent Events (SSE) activo para Tenant ${tenantId}`);
+      _sseErroresConsecutivos = 0;
     };
 
     sseConexionTiempoReal.addEventListener('LOGISTICA_ACTUALIZADA', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.addEventListener('NOTA_CALIFICADA', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.addEventListener('USUARIO_REGISTRADO', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.addEventListener('USUARIO_ELIMINADO', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.addEventListener('USUARIO_MODIFICADO', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.addEventListener('AUDIT_LOG_NUEVO', function (e) {
-      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (err) {}
+      try { procesarEventoTiempoReal(JSON.parse(e.data)); } catch (_) {}
     });
 
     sseConexionTiempoReal.onerror = function () {
-      if (lblStatus) lblStatus.textContent = 'Reconectando...';
+      _sseErroresConsecutivos += 1;
+      if (_cerrandoTiempoRealIntencional || !currentUser || _sseErroresConsecutivos >= 2) {
+        try { if (sseConexionTiempoReal) sseConexionTiempoReal.close(); } catch (_) {}
+        sseConexionTiempoReal = null;
+      }
     };
-  } catch (errSse) {
-    console.warn('>> [REALTIME] Error inicializando SSE:', errSse);
-  }
+  } catch (_) {}
 }
 
 function procesarEventoTiempoReal(evento) {

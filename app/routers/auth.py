@@ -338,11 +338,19 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
 def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], correo_limpio: str, es_superadmin: bool, es_bodega: bool) -> Dict[str, Any]:
     if es_bodega:
         uid_bodega = (user.get("id") if user else None) or 1454
+        nom_bodega = (user.get("nombre") if user else None) or "Diego Alexander Niño"
+        token_bodega = crear_token_acceso(
+            usuario_id=uid_bodega,
+            correo="diego.alexander.nino.583@hotmail.com",
+            rol="BODEGA_LEGAL",
+            tenant_id=None,
+            nombre=nom_bodega,
+        )
         return {
             "status": "success",
             "message": "Acceso concedido con éxito",
-            "access_token": "token_bodega_legal_fijo",
-            "token": "token_bodega_legal_fijo",
+            "access_token": token_bodega,
+            "token": token_bodega,
             "token_type": "bearer",
             "rol": "bodega_legal",
             "role": "bodega_legal",
@@ -352,7 +360,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
             "debe_cambiar_password": 0,
             "usuario": {
                 "id": uid_bodega,
-                "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño",
+                "nombre": nom_bodega,
                 "correo": "diego.alexander.nino.583@hotmail.com",
                 "rol": "Administrador Institucional Legal",
                 "role": "bodega_legal",
@@ -361,8 +369,8 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
                 "acceso_boveda_legal": True,
                 "debe_cambiar_password": 0,
                 "institucion": "Administrador Institucional Legal",
-                "token": "token_bodega_legal_fijo",
-                "access_token": "token_bodega_legal_fijo",
+                "token": token_bodega,
+                "access_token": token_bodega,
                 "token_type": "bearer",
                 "organizacion": {
                     "id": None,
@@ -374,11 +382,19 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
 
     if es_superadmin:
         uid_super = (user.get("id") if user else None) or 1
+        nom_super = (user.get("nombre") if user else None) or "Diego Alexander Niño Niño"
+        token_super = crear_token_acceso(
+            usuario_id=uid_super,
+            correo="alexander.nino.583@gmail.com",
+            rol="Super Administrador",
+            tenant_id=None,
+            nombre=nom_super,
+        )
         return {
             "status": "success",
             "message": "Acceso concedido con éxito",
-            "access_token": "token_superadmin_fijo",
-            "token": "token_superadmin_fijo",
+            "access_token": token_super,
+            "token": token_super,
             "token_type": "bearer",
             "rol": "superadmin",
             "role": "superadmin",
@@ -388,7 +404,7 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
             "debe_cambiar_password": 0,
             "usuario": {
                 "id": uid_super,
-                "nombre": (user.get("nombre") if user else None) or "Diego Alexander Niño Niño",
+                "nombre": nom_super,
                 "correo": "alexander.nino.583@gmail.com",
                 "rol": "Super Administrador",
                 "role": "superadmin",
@@ -397,8 +413,8 @@ def _construir_respuesta_sesion_definitiva(user: Optional[Dict[str, Any]], corre
                 "acceso_boveda_legal": False,
                 "debe_cambiar_password": 0,
                 "institucion": "Gobernanza Global Multi-Tenant",
-                "token": "token_superadmin_fijo",
-                "access_token": "token_superadmin_fijo",
+                "token": token_super,
+                "access_token": token_super,
                 "token_type": "bearer",
                 "organizacion": {
                     "id": None,
@@ -728,8 +744,17 @@ async def reenviar_codigo_2fa_login(background_tasks: BackgroundTasks, data: Any
 def validar_sesion(usuario_id: int = Query(...)):
     """Verifica en milisegundos si el rol o la organización cambiaron en la BD y sincroniza la sesión"""
     if usuario_id in (1, 2686, 2687, 2688):
+        tok_s = crear_token_acceso(
+            usuario_id=usuario_id,
+            correo="alexander.nino.583@gmail.com",
+            rol="Super Administrador",
+            tenant_id=None,
+            nombre="Diego Alexander Niño Niño",
+        )
         return {
             "status": "success",
+            "token": tok_s,
+            "access_token": tok_s,
             "usuario": {
                 "id": usuario_id,
                 "nombre": "Diego Alexander Niño Niño",
@@ -739,14 +764,26 @@ def validar_sesion(usuario_id: int = Query(...)):
                 "rol_display": "Super Administrador",
                 "rol_normalizado": "superadmin",
                 "acceso_boveda_legal": False,
+                "debe_cambiar_password": 0,
+                "token": tok_s,
+                "access_token": tok_s,
                 "institucion": "Gobernanza Global Multi-Tenant",
                 "organizacion": {"id": None, "nombre": "Gobernanza Global Multi-Tenant", "logo_url": None}
             },
             "version_servidor": VERSION_CAMBIOS.get("global", 1)
         }
     if usuario_id in (1454, 2, 2549, 2689, 2690):
+        tok_b = crear_token_acceso(
+            usuario_id=usuario_id,
+            correo="diego.alexander.nino.583@hotmail.com",
+            rol="BODEGA_LEGAL",
+            tenant_id=None,
+            nombre="Diego Alexander Niño",
+        )
         return {
             "status": "success",
+            "token": tok_b,
+            "access_token": tok_b,
             "usuario": {
                 "id": usuario_id,
                 "nombre": "Diego Alexander Niño",
@@ -756,6 +793,9 @@ def validar_sesion(usuario_id: int = Query(...)):
                 "rol_display": "Administrador Institucional Legal",
                 "rol_normalizado": "bodega_legal",
                 "acceso_boveda_legal": True,
+                "debe_cambiar_password": 0,
+                "token": tok_b,
+                "access_token": tok_b,
                 "institucion": "Administrador Institucional Legal",
                 "organizacion": {"id": None, "nombre": "Administrador Institucional Legal", "logo_url": None}
             },

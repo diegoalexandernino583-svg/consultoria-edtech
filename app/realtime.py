@@ -17,6 +17,7 @@ from app.core import db
 from app.security import (
     RolEnum,
     decodificar_token,
+    normalizar_rol,
     obtener_usuario_actual,
     requerir_roles,
     requerir_tenant_activo,
@@ -181,7 +182,7 @@ async def websocket_tenant_endpoint(websocket: WebSocket, tenant_id: str, token:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    rol_usuario = usuario_info.get("rol", "")
+    rol_usuario = normalizar_rol(usuario_info.get("rol", ""))
     token_tenant = str(usuario_info.get("tenant_id") or usuario_info.get("organizacion_id") or "")
 
     # Blindaje Cross-Tenant: El usuario no puede conectarse al canal de otro colegio
@@ -228,7 +229,7 @@ async def sse_tenant_stream(
         raise HTTPException(status_code=401, detail="Token requerido para flujo SSE.")
 
     usuario_info = decodificar_token(token_str)
-    rol_usuario = usuario_info.get("rol", "")
+    rol_usuario = normalizar_rol(usuario_info.get("rol", ""))
     token_tenant = str(usuario_info.get("tenant_id") or usuario_info.get("organizacion_id") or "")
 
     if rol_usuario != RolEnum.SUPERADMIN.value and token_tenant != str(tenant_id):
