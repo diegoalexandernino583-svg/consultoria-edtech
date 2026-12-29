@@ -4,6 +4,7 @@ Proporciona soporte relacional optimizado para alta concurrencia,
 motor transaccional con fast_executemany=True y migraciones seguras automáticas al inicio.
 """
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -22,18 +23,45 @@ from app.core import (
     PASSWORD,
     DRIVER,
     AZURE_CONN_TIMEOUT,
+    conectar_azure_con_reintentos,
     db as core_db,
     replicador_azure
 )
 
 Base = declarative_base()
 
+
+def _sanitizar_error_bd(exc: Exception) -> str:
+    """Elimina cualquier rastro de credenciales antes de registrar errores de BD en stdout."""
+    msg = re.sub(r"(?i)(pwd|password|pass)\s*=\s*[^;,\s]+", r"\1=***", str(exc or ""))
+    return msg[:180]
+
+
+def _es_error_no_transitorio_azure(msg: str) -> bool:
+    """Identifica errores de Azure SQL que no se resuelven con reintentos inmediatos."""
+    m = (msg or "").lower()
+    return any(
+        patron in m
+        for patron in (
+            "not allowed to access the server",
+            "login failed for user",
+            "monthly free amount allowance",
+            "paused for the remainder of the month",
+        )
+    )
+
+
 # Construcción de URL para SQLAlchemy con reintentos progresivos (2s, 4s, 6s) y timeout >= 30s para Azure SQL Serverless
+# Por defecto MODO_ALTA_VELOCIDAD='false' para priorizar persistencia real en Azure SQL (respetando override explícito)
 engine = None
-if SERVER and DATABASE and USERNAME and PASSWORD and os.getenv("MODO_ALTA_VELOCIDAD", "true").lower() not in ("1", "true", "yes"):
+_trust_server_cert = os.getenv("AZURE_TRUST_SERVER_CERT", "no").strip().lower()
+_trust_cert_val = "yes" if _trust_server_cert in ("1", "true", "yes") else "no"
+_usar_solo_sqlite = os.getenv("MODO_ALTA_VELOCIDAD", "false").strip().lower() in ("1", "true", "yes")
+
+if SERVER and DATABASE and USERNAME and PASSWORD and not _usar_solo_sqlite:
     params = urllib.parse.quote_plus(
         f"Driver={DRIVER};Server=tcp:{SERVER},1433;Database={DATABASE};"
-        f"Uid={USERNAME};Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
+        f"Uid={USERNAME};Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate={_trust_cert_val};"
         f"Connection Timeout={AZURE_CONN_TIMEOUT};"
     )
     SQLALCHEMY_DATABASE_URL = f"mssql+pyodbc:///?odbc_connect={params}"
@@ -45,6 +73,7 @@ if SERVER and DATABASE and USERNAME and PASSWORD and os.getenv("MODO_ALTA_VELOCI
                 fast_executemany=True,
                 pool_pre_ping=True,
                 pool_recycle=180,
+                pool_timeout=30,
                 pool_size=10,
                 max_overflow=20,
                 connect_args={"timeout": AZURE_CONN_TIMEOUT},
@@ -55,16 +84,16 @@ if SERVER and DATABASE and USERNAME and PASSWORD and os.getenv("MODO_ALTA_VELOCI
             print(f">> [SQLALCHEMY] Motor conectado exitosamente a Azure SQL Database (intento {intento_eng}/3).")
             break
         except Exception as e_eng:
-            msg_eng = str(e_eng)
-            if "not allowed to access the server" in msg_eng or "Login failed for user" in msg_eng:
-                print(f">> [SQLALCHEMY] Azure SQL rechazó conexión ({msg_eng[:140]}). Motor principal en SQLite resiliente.")
+            msg_eng = _sanitizar_error_bd(e_eng)
+            if _es_error_no_transitorio_azure(msg_eng):
+                print(f">> [SQLALCHEMY] Azure SQL no disponible en arranque ({msg_eng}). Motor principal en SQLite resiliente.")
                 break
             if intento_eng < 3:
                 espera = backoff_segundos[intento_eng - 1]
-                print(f">> [SQLALCHEMY-RETRY] Intento {intento_eng}/3 falló ({msg_eng[:100]}). Reintentando en {espera}s...")
+                print(f">> [SQLALCHEMY-RETRY] Intento {intento_eng}/3 falló ({msg_eng[:110]}). Reintentando en {espera}s...")
                 time.sleep(espera)
             else:
-                print(f">> [SQLALCHEMY] Azure SQL operando en modo asíncrono ({msg_eng[:140]}). Motor principal en SQLite resiliente.")
+                print(f">> [SQLALCHEMY] Azure SQL operando en modo asíncrono ({msg_eng}). Motor principal en SQLite resiliente.")
 
 if engine is None:
     SQLALCHEMY_DATABASE_URL = f"sqlite:///{SQLITE_DB}"
@@ -78,10 +107,13 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db() -> Generator:
-    """Generador de sesión SQLAlchemy para endpoints FastAPI"""
+    """Generador de sesión SQLAlchemy para endpoints FastAPI con rollback seguro ante error."""
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -123,13 +155,15 @@ def ejecutar_migraciones_automaticas():
     def _migrar_azure_bg():
         if not (SERVER and DATABASE and USERNAME and PASSWORD):
             return
+        az_conn = None
+        az_cur = None
         try:
-            import pyodbc
-            azure_cs = (
-                f"Driver={DRIVER};Server=tcp:{SERVER},1433;Database={DATABASE};"
-                f"Uid={USERNAME};Pwd={PASSWORD};Encrypt=yes;TrustServerCertificate=yes;"
+            az_conn = conectar_azure_con_reintentos(
+                intentos=2,
+                backoff=(3,),
+                timeout=max(30, AZURE_CONN_TIMEOUT),
+                autocommit=False,
             )
-            az_conn = pyodbc.connect(azure_cs, timeout=8)
             az_cur = az_conn.cursor()
 
             # Ampliar columnas numéricas a BIGINT en Azure SQL
@@ -147,17 +181,17 @@ def ejecutar_migraciones_automaticas():
                     az_cur.execute(f"ALTER TABLE [{tabla}] ALTER COLUMN [{columna}] BIGINT NULL;")
                     az_conn.commit()
                 except Exception:
-                    pass
+                    az_conn.rollback()
 
             # Crear índices compuestos en Azure SQL
             indices_azure = [
-                "IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_usuarios_org_rol') "
+                "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='idx_usuarios_org_rol') "
                 "CREATE NONCLUSTERED INDEX idx_usuarios_org_rol ON [usuarios](organizacion_id, rol);",
 
-                "IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_usuarios_org_correo') "
+                "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='idx_usuarios_org_correo') "
                 "CREATE NONCLUSTERED INDEX idx_usuarios_org_correo ON [usuarios](organizacion_id, correo);",
 
-                "IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_progreso_usr_curso') "
+                "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='idx_progreso_usr_curso') "
                 "CREATE NONCLUSTERED INDEX idx_progreso_usr_curso ON [progreso_cursos](usuario_id, curso_id);"
             ]
             for idx_az in indices_azure:
@@ -165,12 +199,12 @@ def ejecutar_migraciones_automaticas():
                     az_cur.execute(idx_az)
                     az_conn.commit()
                 except Exception:
-                    pass
+                    az_conn.rollback()
 
             # Asegurar tabla bodega_legal_archivos
             try:
                 az_cur.execute("""
-                    IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='bodega_legal_archivos' AND xtype='U')
+                    IF OBJECT_ID('dbo.bodega_legal_archivos', 'U') IS NULL
                     CREATE TABLE bodega_legal_archivos (
                         id BIGINT IDENTITY(1,1) PRIMARY KEY,
                         categoria NVARCHAR(100) NOT NULL,
@@ -185,12 +219,12 @@ def ejecutar_migraciones_automaticas():
                 """)
                 az_conn.commit()
             except Exception:
-                pass
+                az_conn.rollback()
 
             # Asegurar tablas de Logística y Calificaciones Multi-Tenant en Azure SQL
             try:
                 az_cur.execute("""
-                    IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='registro_logistica' AND xtype='U')
+                    IF OBJECT_ID('dbo.registro_logistica', 'U') IS NULL
                     CREATE TABLE [registro_logistica] (
                         id BIGINT IDENTITY(1,1) PRIMARY KEY,
                         tenant_id BIGINT NOT NULL,
@@ -204,7 +238,7 @@ def ejecutar_migraciones_automaticas():
                         fecha_actualizacion NVARCHAR(100) DEFAULT CONVERT(VARCHAR, GETDATE(), 120)
                     );
 
-                    IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calificaciones_notas' AND xtype='U')
+                    IF OBJECT_ID('dbo.calificaciones_notas', 'U') IS NULL
                     CREATE TABLE [calificaciones_notas] (
                         id BIGINT IDENTITY(1,1) PRIMARY KEY,
                         tenant_id BIGINT NOT NULL,
@@ -218,7 +252,7 @@ def ejecutar_migraciones_automaticas():
                         fecha_registro NVARCHAR(100) DEFAULT CONVERT(VARCHAR, GETDATE(), 120)
                     );
 
-                    IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='audit_logs' AND xtype='U')
+                    IF OBJECT_ID('dbo.audit_logs', 'U') IS NULL
                     CREATE TABLE [audit_logs] (
                         id BIGINT IDENTITY(1,1) PRIMARY KEY,
                         tenant_id BIGINT NOT NULL,
@@ -231,26 +265,36 @@ def ejecutar_migraciones_automaticas():
                     );
                 """)
                 az_conn.commit()
-            except Exception as e_lt:
-                pass
+            except Exception:
+                az_conn.rollback()
 
-            # Asegurar columna clave_plana en configuracion_boveda_legal
+            # Asegurar columna clave_plana sin contraseña por defecto insegura
             try:
                 az_cur.execute("""
-                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('configuracion_boveda_legal') AND name = 'clave_plana')
+                    IF OBJECT_ID('dbo.configuracion_boveda_legal', 'U') IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.configuracion_boveda_legal') AND name = 'clave_plana')
                     BEGIN
-                        ALTER TABLE [configuracion_boveda_legal] ADD [clave_plana] NVARCHAR(255) NULL DEFAULT '123456';
+                        ALTER TABLE [configuracion_boveda_legal] ADD [clave_plana] NVARCHAR(255) NULL;
                     END
                 """)
                 az_conn.commit()
             except Exception:
-                pass
+                az_conn.rollback()
 
-            az_cur.close()
-            az_conn.close()
             print(">> [MIGRACIONES AZURE] Columnas BIGINT e índices compuestos validados en Azure SQL.")
         except Exception as e_az_mig:
-            print(f">> [MIGRACIONES AZURE] Nota: Azure SQL operando en modo asíncrono ({e_az_mig}).")
+            print(f">> [MIGRACIONES AZURE] Nota: Azure SQL operando en modo asíncrono ({_sanitizar_error_bd(e_az_mig)}).")
+        finally:
+            if az_cur is not None:
+                try:
+                    az_cur.close()
+                except Exception:
+                    pass
+            if az_conn is not None:
+                try:
+                    az_conn.close()
+                except Exception:
+                    pass
 
     import threading
     threading.Thread(target=_migrar_azure_bg, daemon=True, name="migraciones-azure-bg").start()

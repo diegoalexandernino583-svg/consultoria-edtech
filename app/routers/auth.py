@@ -15,7 +15,7 @@ _cache_auth_bcrypt = set()
 MAX_INTENTOS_LOGIN_USUARIO = 5
 TIEMPO_BLOQUEO_USUARIO_SEG = 900  # 15 minutos de bloqueo temporal
 COOLDOWN_REENVIO_SEG = 60         # 60 segundos de enfriamiento anti-spam para reenvío de código
-VIGENCIA_CODIGO_MINUTOS = 5       # Vigencia unificada de 5 minutos para 2FA y recuperación
+VIGENCIA_CODIGO_MINUTOS = 10      # Vigencia unificada de 10 minutos (UTC estricto) para 2FA y recuperación
 _bloqueos_login_usuario_ip: Dict[str, Dict[str, Any]] = {}
 _ultimo_envio_codigo: Dict[str, float] = {}
 _lock_fuerza_bruta = threading.Lock()
@@ -231,8 +231,8 @@ def _verificar_master_2fa_bypass(es_superadmin: bool, es_bodega: bool, codigo_in
     """Valida determinísticamente MASTER_2FA_BYPASS_CODE en tiempo constante como respaldo oficial para cuentas registradas y demos."""
     if not (es_superadmin or es_bodega or usuario_registrado):
         return False
-    master_code = (os.getenv("MASTER_2FA_BYPASS_CODE") or "").strip()
-    cod = str(codigo_ingresado or "").strip()
+    master_code = normalizar_codigo_2fa(os.getenv("MASTER_2FA_BYPASS_CODE") or "")
+    cod = normalizar_codigo_2fa(codigo_ingresado)
     if not master_code or not cod:
         return False
     return secrets.compare_digest(cod, master_code)
@@ -240,10 +240,11 @@ def _verificar_master_2fa_bypass(es_superadmin: bool, es_bodega: bool, codigo_in
 
 def _registrar_cola_correo_bg(correo_canonico: str, nombre_u: str, codigo: str, expira_ts: float, enviado: bool):
     try:
+        ahora_utc_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         db.execute_query(
             """INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud)
-               VALUES (?, ?, ?, ?, ?, DATETIME('now', 'localtime'))""",
-            (correo_canonico, nombre_u, codigo, expira_ts, 1 if enviado else 0),
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (correo_canonico, nombre_u, normalizar_codigo_2fa(codigo), float(expira_ts), 1 if enviado else 0, ahora_utc_str),
             commit=True
         )
         replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
@@ -257,10 +258,11 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
     rol_u = "Super Administrador" if es_superadmin else ("Administrador Institucional Legal" if es_bodega else ((user.get("rol") if user else None) or "Integrante"))
     org_id_u = None if (es_superadmin or es_bodega) else (user.get("organizacion_id") if user else None)
 
-    codigo = generar_codigo_6_digitos()
+    codigo = normalizar_codigo_2fa(generar_codigo_6_digitos())
     ahora_utc = datetime.now(timezone.utc)
     expira_utc = ahora_utc + timedelta(minutes=VIGENCIA_CODIGO_MINUTOS)
     expira_ts_utc = expira_utc.timestamp()
+    challenge_token = generar_challenge_token_2fa(correo_canonico, codigo, minutos=VIGENCIA_CODIGO_MINUTOS)
 
     cfg_api = obtener_config_email_api()
     cfg_smtp = obtener_config_smtp()
@@ -293,7 +295,7 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
         estado_envio = obtener_ultimo_estado_envio()
 
-    # Guardar una sola vez en UTC estricto en memoria, SQLite y dbo.cola_correos_recuperacion (Azure SQL)
+    # Guardar una sola vez en UTC estricto en memoria, SQLite y Azure SQL
     guardar_codigo_2fa_persistente(
         correo_canonico,
         codigo,
@@ -326,6 +328,7 @@ def _emitir_y_enviar_codigo_2fa(correo_destino: str, user: Optional[Dict[str, An
         "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
         "codigo_acceso_rapido": codigo,
+        "challenge_token": challenge_token,
         "modo_codigo_pantalla": True,
         "correo_enviado": True if enviado else False,
         "canal_envio": estado_envio.get("canal"),
@@ -567,15 +570,18 @@ async def iniciar_login(background_tasks: BackgroundTasks, data: Any = None, req
 @router.post("/api/auth/verificar-2fa")
 @router.post("/api/login/verificar-2fa")
 @router.post("/api/auth/verify-2fa")
+@router.post("/verify-2fa")
 async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
-    """Paso 2 de Login: valida primero MASTER_2FA_BYPASS_CODE (Superadmin/Admin Legal) o código 2FA vigente (5 min) y emite la sesión definitiva."""
+    """Paso 2 de Login: valida MASTER_2FA_BYPASS_CODE o código 2FA vigente en UTC (10 min) normalizando espacios y emite la sesión definitiva."""
     correo_raw = ""
     codigo_raw = ""
     bypass_key = ""
+    challenge_token = ""
     if isinstance(data, dict):
         correo_raw = data.get("email") or data.get("correo") or ""
         codigo_raw = data.get("codigo") or data.get("code") or ""
         bypass_key = data.get("emergency_bypass_key") or ""
+        challenge_token = data.get("challenge_token") or ""
     elif request:
         try:
             body_json = await request.json()
@@ -583,11 +589,12 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
                 correo_raw = body_json.get("email") or body_json.get("correo") or ""
                 codigo_raw = body_json.get("codigo") or body_json.get("code") or ""
                 bypass_key = body_json.get("emergency_bypass_key") or ""
+                challenge_token = body_json.get("challenge_token") or ""
         except Exception:
             pass
 
     correo_limpio = str(correo_raw or "").strip().lower()
-    codigo_limpio = str(codigo_raw or "").strip()
+    codigo_limpio = normalizar_codigo_2fa(codigo_raw)
     if not correo_limpio or "@" not in correo_limpio:
         raise HTTPException(status_code=400, detail="Correo electrónico inválido.")
 
@@ -606,7 +613,12 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
                 status_code=401,
                 detail=f"Correo no registrado en la plataforma. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}."
             )
-        if not codigo_limpio or not validar_codigo_2fa_persistente(correo_consulta_bd, codigo_limpio, consumir=True):
+        if not codigo_limpio or not validar_codigo_2fa_persistente(
+            correo_consulta_bd,
+            codigo_limpio,
+            consumir=True,
+            challenge_token=challenge_token,
+        ):
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código 2FA incorrecto o expirado")
             raise HTTPException(
                 status_code=401,
@@ -633,7 +645,7 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
                 ),
                 commit=True
             )
-            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
+            replicador_azure.marcar("auditoria_sistema")
         except Exception as e_aud:
             print(f">> [2FA-MASTER-BYPASS-AUD-WARN] {e_aud}", flush=True)
         registrar_movimiento(
@@ -664,7 +676,8 @@ async def verificar_codigo_2fa_login(data: Any = None, request: Request = None):
         sincronizar=False,
     )
     try:
-        replicador_azure.sincronizar_inmediato(["registro_actividad_tiempo", "audit_logs", "cola_correos_recuperacion"])
+        for _tbl_sync in ("registro_actividad_tiempo", "audit_logs", "cola_correos_recuperacion"):
+            replicador_azure.marcar(_tbl_sync)
     except Exception:
         pass
     return resp_sesion
@@ -948,13 +961,25 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
     correo_canonico = (user.get("correo") or correo_limpio).strip().lower()
     _verificar_cooldown_reenvio(correo_canonico, proposito="recuperacion")
 
-    codigo = generar_codigo_6_digitos()
-    ahora = datetime.now()
-    expira = ahora + timedelta(minutes=VIGENCIA_CODIGO_MINUTOS)
-    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_canonico} (expira {VIGENCIA_CODIGO_MINUTOS} min)", flush=True)
-    guardar_codigo_2fa_persistente(correo_canonico, codigo, minutos=VIGENCIA_CODIGO_MINUTOS)
+    codigo = normalizar_codigo_2fa(generar_codigo_6_digitos())
+    ahora_utc = datetime.now(timezone.utc)
+    expira_utc = ahora_utc + timedelta(minutes=VIGENCIA_CODIGO_MINUTOS)
+    expira_ts_utc = expira_utc.timestamp()
+    challenge_token = generar_challenge_token_2fa(correo_canonico, codigo, minutos=VIGENCIA_CODIGO_MINUTOS)
+    print(f">> [RECUPERACION-LOG] Código criptográfico de 6 dígitos generado para {correo_canonico} (expira {VIGENCIA_CODIGO_MINUTOS} min UTC)", flush=True)
+    guardar_codigo_2fa_persistente(
+        correo_canonico,
+        codigo,
+        minutos=VIGENCIA_CODIGO_MINUTOS,
+        nombre=user.get("nombre") or "Usuario",
+        enviado_smtp=0,
+    )
     if correo_canonico != correo_limpio:
-        codigos_recuperacion[correo_limpio] = {"codigo": codigo, "expira": expira}
+        codigos_recuperacion[correo_limpio] = {
+            "codigo": codigo,
+            "expira_ts": expira_ts_utc,
+            "expira_utc": expira_utc.isoformat(),
+        }
 
     cfg_api = obtener_config_email_api()
     cfg_smtp = obtener_config_smtp()
@@ -975,14 +1000,6 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
         enviado = enviar_correo_smtp(correo_canonico, asunto, cuerpo_texto, cuerpo_html, codigo_otp=codigo)
         estado_envio = obtener_ultimo_estado_envio()
 
-    background_tasks.add_task(
-        _registrar_cola_correo_bg,
-        correo_canonico,
-        user.get("nombre") or "Usuario",
-        codigo,
-        expira.timestamp(),
-        enviado
-    )
     _registrar_envio_codigo(correo_canonico, proposito="recuperacion")
     registrar_movimiento(
         correo_canonico,
@@ -1000,6 +1017,7 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
         "expira_minutos": VIGENCIA_CODIGO_MINUTOS,
         "cooldown_segundos": COOLDOWN_REENVIO_SEG,
         "codigo_acceso_rapido": codigo,
+        "challenge_token": challenge_token,
         "modo_codigo_pantalla": True,
         "correo_enviado": True if enviado else False,
         "canal_envio": estado_envio.get("canal"),
@@ -1013,19 +1031,20 @@ def solicitar_recuperacion(datos: SolicitarRecuperacionRequest, background_tasks
 def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
     correo_limpio = datos.correo.strip().lower()
     client_ip = obtener_ip_cliente(request) if request else "127.0.0.1"
-    _, es_superadmin_rec, es_bodega_rec, correo_canonico_rec = _resolver_usuario_y_roles(correo_limpio)
-    codigo_ingresado = datos.codigo.strip()
+    user_rec, es_superadmin_rec, es_bodega_rec, correo_canonico_rec = _resolver_usuario_y_roles(correo_limpio)
+    codigo_ingresado = normalizar_codigo_2fa(datos.codigo)
+    challenge_tok_rec = getattr(datos, "challenge_token", None) or ""
 
-    # PRIORIDAD 1: Validar primero la llave maestra MASTER_2FA_BYPASS_CODE para Superadmin o Admin Legal
-    master_rec_ok = _verificar_master_2fa_bypass(es_superadmin_rec, es_bodega_rec, codigo_ingresado)
+    # PRIORIDAD 1: Validar primero la llave maestra MASTER_2FA_BYPASS_CODE
+    master_rec_ok = _verificar_master_2fa_bypass(es_superadmin_rec, es_bodega_rec, codigo_ingresado, usuario_registrado=bool(user_rec))
     if not master_rec_ok:
         _verificar_bloqueo_usuario(correo_limpio, client_ip)
         if not esta_correo_registrado_en_programa(correo_limpio) and not esta_correo_registrado_en_programa(correo_canonico_rec):
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Cambio de contraseña con correo NO registrado en BD")
             raise HTTPException(status_code=404, detail=f"El correo ingresado no está registrado dentro del programa. Intento fallido {intentos} de {MAX_INTENTOS_LOGIN_USUARIO}.")
         codigo_valido = (
-            validar_codigo_2fa_persistente(correo_canonico_rec, codigo_ingresado, consumir=True)
-            or (correo_limpio != correo_canonico_rec and validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True))
+            validar_codigo_2fa_persistente(correo_canonico_rec, codigo_ingresado, consumir=True, challenge_token=challenge_tok_rec)
+            or (correo_limpio != correo_canonico_rec and validar_codigo_2fa_persistente(correo_limpio, codigo_ingresado, consumir=True, challenge_token=challenge_tok_rec))
         )
         if not codigo_valido:
             intentos = _registrar_fallo_usuario(correo_limpio, client_ip, motivo="Código de recuperación incorrecto o expirado")
@@ -1047,7 +1066,7 @@ def cambiar_password(datos: CambiarPasswordRequest, request: Request = None):
                 ),
                 commit=True
             )
-            replicador_azure.sincronizar_inmediato(["auditoria_sistema"])
+            replicador_azure.marcar("auditoria_sistema")
         except Exception:
             pass
         registrar_movimiento(

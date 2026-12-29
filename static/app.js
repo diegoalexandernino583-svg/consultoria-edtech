@@ -2423,10 +2423,16 @@ let pending2FAEmail = null;
 let recoveryEmail = '';
 let currentCodigoAuxiliarRecuperar = '';
 let currentCodigoRapido2FA = '';
+let current2FAChallengeToken = '';
+let currentRecuperarChallengeToken = '';
 const _timersCooldownReenvio = {};
 
+function normalizarCodigoOTP(valor) {
+  return String(valor || '').replace(/\s+/g, '').trim();
+}
+
 function mostrarCodigoRapidoEnUI(tipo, codigo) {
-  const cod = String(codigo || '').trim();
+  const cod = normalizarCodigoOTP(codigo);
   if (tipo === '2fa') {
     currentCodigoRapido2FA = cod;
   } else {
@@ -2545,9 +2551,10 @@ async function solicitarCodigoRecuperacion(event) {
 
     correoEnRecuperacion = json.correo || email;
     recoveryEmail = correoEnRecuperacion;
+    currentRecuperarChallengeToken = json.challenge_token || '';
     const codRapidoRec = json.codigo_acceso_rapido || json.codigo_auxiliar || '';
     mostrarCodigoRapidoEnUI('recuperar', codRapidoRec);
-    mostrarToast(`Código de recuperación listo para ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
+    mostrarToast(`Código de recuperación listo para ${correoEnRecuperacion}. Válido por ${json.expira_minutos || 10} minutos.`, 'exito');
 
     document.getElementById('form-recuperar-paso1').classList.add('hidden');
     document.getElementById('form-recuperar-paso2').classList.remove('hidden');
@@ -2574,6 +2581,7 @@ function volverARecuperarPaso1(event) {
   correoEnRecuperacion = '';
   recoveryEmail = '';
   currentCodigoAuxiliarRecuperar = '';
+  currentRecuperarChallengeToken = '';
   const otpRec = document.getElementById('recuperar-codigo-otp');
   const pwd1 = document.getElementById('recuperar-nueva-pwd');
   const pwd2 = document.getElementById('recuperar-confirm-pwd');
@@ -2600,6 +2608,8 @@ function volverAlLoginLimpio(event) {
   recoveryEmail = '';
   currentCodigoAuxiliarRecuperar = '';
   currentCodigoRapido2FA = '';
+  current2FAChallengeToken = '';
+  currentRecuperarChallengeToken = '';
   mostrarCodigoRapidoEnUI('2fa', '');
   mostrarCodigoRapidoEnUI('recuperar', '');
 
@@ -2677,21 +2687,15 @@ async function reenviarCodigoRecuperacion() {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || 'Error al reenviar código');
+    if (json.challenge_token) currentRecuperarChallengeToken = json.challenge_token;
+    const codRapidoRec = json.codigo_acceso_rapido || json.codigo_auxiliar || '';
+    if (codRapidoRec) mostrarCodigoRapidoEnUI('recuperar', codRapidoRec);
     const alertaErrRec = document.getElementById('alerta-error-envio-recuperar');
-    if (json.correo_enviado === false) {
-      const detalleErr = json.smtp_error || json.mensaje || 'El proveedor de correo rechazó el envío.';
-      mostrarToast(`⚠️ El envío externo de correo falló (${detalleErr}). Si cuentas con código maestro de respaldo, puedes ingresarlo.`, 'advertencia');
-      if (alertaErrRec) {
-        alertaErrRec.textContent = `⚠️ El envío externo de correo falló: ${detalleErr}. Si cuentas con código maestro de respaldo, puedes ingresarlo.`;
-        alertaErrRec.classList.remove('hidden');
-      }
-    } else {
-      if (alertaErrRec) {
-        alertaErrRec.textContent = '';
-        alertaErrRec.classList.add('hidden');
-      }
-      mostrarToast(`Código de recuperación de contraseña enviado a ${correoEnRecuperacion}. Válido por 5 minutos.`, 'exito');
+    if (alertaErrRec) {
+      alertaErrRec.textContent = '';
+      alertaErrRec.classList.add('hidden');
     }
+    mostrarToast(`Código de recuperación listo para ${correoEnRecuperacion}. Válido por ${json.expira_minutos || 10} minutos.`, 'exito');
     iniciarCooldownReenvio('btn-reenviar-recuperacion', json.cooldown_segundos || 60, 'lbl-recuperar-countdown-texto');
   } catch (err) {
     mostrarToast(err.message, 'error');
@@ -2700,7 +2704,7 @@ async function reenviarCodigoRecuperacion() {
 
 async function ejecutarCambioPassword(event) {
   event.preventDefault();
-  const codigo = document.getElementById('recuperar-codigo-otp').value.trim();
+  const codigo = normalizarCodigoOTP(document.getElementById('recuperar-codigo-otp').value);
   const pwd1 = document.getElementById('recuperar-nueva-pwd').value;
   const pwd2 = document.getElementById('recuperar-confirm-pwd').value;
 
@@ -2730,7 +2734,8 @@ async function ejecutarCambioPassword(event) {
       body: JSON.stringify({
         correo: correoEnRecuperacion,
         codigo: codigo,
-        nueva_password: pwd1
+        nueva_password: pwd1,
+        challenge_token: currentRecuperarChallengeToken || ''
       })
     });
     const json = await res.json();
@@ -2888,6 +2893,7 @@ async function iniciarLoginConCredenciales(correo, password) {
     if (data.requiere_2fa) {
       current2FAEmail = data.correo || correo.toLowerCase();
       pending2FAEmail = current2FAEmail;
+      current2FAChallengeToken = data.challenge_token || '';
       const f1 = document.getElementById('form-login-step1');
       const f2 = document.getElementById('form-login-step2');
       const lbl = document.getElementById('lbl-2fa-email-destino');
@@ -2900,7 +2906,7 @@ async function iniciarLoginConCredenciales(correo, password) {
         otp.value = '';
         otp.focus();
       }
-      mostrarToast(`Código de seguridad 2FA listo para ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
+      mostrarToast(`Código de seguridad 2FA listo para ${current2FAEmail}. Válido por ${data.expira_minutos || 10} minutos.`, 'exito');
       refrescarIconos();
       return;
     }
@@ -2922,7 +2928,8 @@ async function iniciarLoginConCredenciales(correo, password) {
 async function procesarLoginPaso2(event) {
   event.preventDefault();
   const otpInput = document.getElementById('login-codigo-otp');
-  const codigo = otpInput ? otpInput.value.trim() : '';
+  const codigo = normalizarCodigoOTP(otpInput ? otpInput.value : '');
+  if (otpInput) otpInput.value = codigo;
   if (!current2FAEmail) return cancelar2FA();
   if (codigo.length !== 6) {
     return mostrarToast('Ingresa el código numérico de 6 dígitos enviado a tu correo.', 'advertencia');
@@ -2941,7 +2948,11 @@ async function procesarLoginPaso2(event) {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ correo: current2FAEmail, codigo })
+        body: JSON.stringify({
+          correo: current2FAEmail,
+          codigo,
+          challenge_token: current2FAChallengeToken || ''
+        })
       },
       {
         intentos: 3,
@@ -2990,6 +3001,9 @@ async function reenviarCodigo2FA() {
     );
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'No se pudo reenviar el código.');
+    if (data.challenge_token) {
+      current2FAChallengeToken = data.challenge_token;
+    }
     if (data.codigo_acceso_rapido) {
       mostrarCodigoRapidoEnUI('2fa', data.codigo_acceso_rapido);
     }
@@ -2998,7 +3012,7 @@ async function reenviarCodigo2FA() {
       alertaErr2fa.textContent = '';
       alertaErr2fa.classList.add('hidden');
     }
-    mostrarToast(`Nuevo código de seguridad 2FA listo para ${current2FAEmail}. Válido por 5 minutos.`, 'exito');
+    mostrarToast(`Nuevo código de seguridad 2FA listo para ${current2FAEmail}. Válido por ${data.expira_minutos || 10} minutos.`, 'exito');
     iniciarCooldownReenvio('btn-reenviar-2fa', data.cooldown_segundos || 60, 'lbl-2fa-countdown-texto');
   } catch (err) {
     mostrarToast(err.message, 'error');

@@ -35,7 +35,9 @@ import time
 
 import queue
 
+import base64
 import hashlib
+import hmac
 
 import urllib.request
 
@@ -146,8 +148,14 @@ def conectar_azure_con_reintentos(
         except Exception as e_conn:
             ultimo_err = e_conn
             msg_e = str(e_conn)
-            # Si es un bloqueo explícito de firewall o credenciales inválidas (18456), no esperar en vano
-            if "not allowed to access the server" in msg_e or "Login failed for user" in msg_e:
+            # Si es un bloqueo explícito de firewall, credenciales inválidas (18456) o BD pausada por cuota mensual, no esperar en vano
+            msg_lower = msg_e.lower()
+            if (
+                "not allowed to access the server" in msg_lower
+                or "login failed for user" in msg_lower
+                or "monthly free amount allowance" in msg_lower
+                or "paused for the remainder of the month" in msg_lower
+            ):
                 raise
             if intento < total_int:
                 espera = backoff[min(intento - 1, len(backoff) - 1)] if backoff else 2 * intento
@@ -266,6 +274,72 @@ codigos_2fa_activos: Dict[str, Dict[str, Any]] = {}
 
 codigos_recuperacion: Dict[str, Dict[str, Any]] = {}
 
+_challenge_2fa_consumidos: Dict[str, float] = {}
+_lock_challenge_2fa = threading.Lock()
+
+
+def normalizar_codigo_2fa(codigo: Any) -> str:
+    """Elimina espacios ocultos/internos y convierte a str limpio para comparar códigos 2FA."""
+    return re.sub(r"\s+", "", str(codigo or "").replace(" ", "")).strip()
+
+
+def _clave_firma_2fa() -> bytes:
+    secret = (os.getenv("JWT_SECRET_KEY") or "CONSULTORIA_EDTECH_SECRET_2026_PROD_KEY").strip()
+    return secret.encode("utf-8")
+
+
+def generar_challenge_token_2fa(correo: str, codigo: str, minutos: int = 10) -> str:
+    """Genera un token HMAC-SHA256 firmado en UTC estricto para validar el código 2FA entre múltiples instancias Render."""
+    correo_l = (correo or "").strip().lower()
+    cod_norm = normalizar_codigo_2fa(codigo)
+    exp_ts = int((datetime.now(timezone.utc) + timedelta(minutes=max(1, int(minutos or 10)))).timestamp())
+    jti = secrets.token_hex(8)
+    digest = hashlib.sha256(f"{correo_l}:{cod_norm}:{jti}".encode("utf-8")).hexdigest()
+    payload = json.dumps({"c": correo_l, "h": digest, "exp": exp_ts, "jti": jti}, separators=(",", ":")).encode("utf-8")
+    payload_b64 = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+    sig = hmac.new(_clave_firma_2fa(), payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{payload_b64}.{sig}"
+
+
+def validar_challenge_token_2fa(correo: str, codigo: str, challenge_token: Optional[str], consumir: bool = True) -> bool:
+    """Valida el token HMAC-SHA256 del reto 2FA en UTC estricto (inmune a balanceo multi-instancia y pausas de Azure SQL)."""
+    if not challenge_token or "." not in str(challenge_token):
+        return False
+    try:
+        payload_b64, sig_recv = str(challenge_token).strip().split(".", 1)
+        sig_calc = hmac.new(_clave_firma_2fa(), payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not secrets.compare_digest(sig_recv, sig_calc):
+            return False
+        padding = "=" * (-len(payload_b64) % 4)
+        data = json.loads(base64.urlsafe_b64decode((payload_b64 + padding).encode("ascii")).decode("utf-8"))
+        ahora_utc_ts = datetime.now(timezone.utc).timestamp()
+        exp_ts = float(data.get("exp") or 0)
+        if exp_ts < ahora_utc_ts:
+            return False
+        correo_tok = str(data.get("c") or "").strip().lower()
+        alias_req = _obtener_alias_correo(correo)
+        if correo_tok not in alias_req:
+            return False
+        jti = str(data.get("jti") or "")
+        with _lock_challenge_2fa:
+            # Limpiar jti expirados del set local
+            expirados = [k for k, v in _challenge_2fa_consumidos.items() if v < ahora_utc_ts]
+            for k in expirados:
+                _challenge_2fa_consumidos.pop(k, None)
+            if jti and jti in _challenge_2fa_consumidos:
+                return False
+        cod_norm = normalizar_codigo_2fa(codigo)
+        expected_h = hashlib.sha256(f"{correo_tok}:{cod_norm}:{jti}".encode("utf-8")).hexdigest()
+        if not secrets.compare_digest(str(data.get("h") or ""), expected_h):
+            return False
+        if consumir and jti:
+            with _lock_challenge_2fa:
+                _challenge_2fa_consumidos[jti] = exp_ts
+        return True
+    except Exception as e_tok:
+        print(f">> [2FA-CHALLENGE-WARN] Error validando challenge_token: {e_tok}", flush=True)
+        return False
+
 
 def generar_codigo_6_digitos() -> str:
     """Genera un código numérico criptográficamente seguro de 6 dígitos usando secrets."""
@@ -282,8 +356,16 @@ def _obtener_alias_correo(correo: str) -> set:
     return alias
 
 
+def _conectar_azure_rapido_2fa(timeout_seg: int = 5):
+    """Conexión directa y rápida a Azure SQL para operaciones 2FA sin bloquear el login si la BD está pausada."""
+    if not (SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR):
+        return None
+    conn_str_fast = re.sub(r"Connection Timeout=\d+", f"Connection Timeout={timeout_seg}", AZURE_CONN_STR)
+    return pyodbc.connect(conn_str_fast, timeout=timeout_seg, autocommit=True)
+
+
 def invalidar_codigo_2fa_persistente(correo: str):
-    """Invalida cualquier código 2FA / recuperación anterior en memoria, SQLite y dbo.cola_correos_recuperacion (UTC)."""
+    """Invalida cualquier código 2FA / recuperación anterior en memoria, SQLite y Azure SQL (UTC)."""
     alias = _obtener_alias_correo(correo)
     for c_eq in alias:
         codigos_recuperacion.pop(c_eq, None)
@@ -299,39 +381,53 @@ def invalidar_codigo_2fa_persistente(correo: str):
         conn.close()
     except Exception as e_inv:
         print(f">> [2FA-DB] Aviso invalidando códigos previos para {correo}: {e_inv}", flush=True)
-    # Invalidar también en Azure SQL para consistencia multi-instancia en Render
+    # Invalidar también en Azure SQL (conexión rápida para no bloquear si está pausada)
     if SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR:
         try:
-            c_az = conectar_azure_con_reintentos(intentos=1, backoff=(), timeout=30, autocommit=True)
-            try:
-                cur_az = c_az.cursor()
-                for c_eq in alias:
-                    cur_az.execute(
-                        "UPDATE [dbo].[cola_correos_recuperacion] SET [expira_ts] = 0 WHERE LOWER(LTRIM(RTRIM([correo]))) = ?",
-                        (c_eq,),
-                    )
-                cur_az.close()
-            finally:
-                c_az.close()
+            c_az = _conectar_azure_rapido_2fa(timeout_seg=5)
+            if c_az is not None:
+                try:
+                    cur_az = c_az.cursor()
+                    for c_eq in alias:
+                        try:
+                            cur_az.execute(
+                                "UPDATE [dbo].[cola_correos_recuperacion] SET [expira_ts] = 0 WHERE LOWER(LTRIM(RTRIM([correo]))) = ?",
+                                (c_eq,),
+                            )
+                        except Exception:
+                            pass
+                        try:
+                            cur_az.execute(
+                                "IF OBJECT_ID('dbo.codigos_2fa', 'U') IS NOT NULL "
+                                "UPDATE [dbo].[codigos_2fa] SET [expira_ts] = 0 WHERE LOWER(LTRIM(RTRIM([correo]))) = ?",
+                                (c_eq,),
+                            )
+                        except Exception:
+                            pass
+                    cur_az.close()
+                finally:
+                    c_az.close()
         except Exception:
             pass
 
 
-def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5, nombre: str = "Usuario", enviado_smtp: int = 1):
-    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (UTC estricto) en SQLite y Azure SQL."""
+def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 10, nombre: str = "Usuario", enviado_smtp: int = 1):
+    """Invalida códigos previos y guarda el nuevo código 2FA/recuperación (UTC estricto) en memoria, SQLite y Azure SQL."""
     correo_l = (correo or "").strip().lower()
     ahora_utc = datetime.now(timezone.utc)
-    expira_utc = ahora_utc + timedelta(minutes=minutos)
+    expira_utc = ahora_utc + timedelta(minutes=max(1, int(minutos or 10)))
     expira_ts_val = expira_utc.timestamp()
-    cod_str = str(codigo).strip()
+    cod_str = normalizar_codigo_2fa(codigo)
     invalidar_codigo_2fa_persistente(correo_l)
     registro_mem = {
         "codigo": cod_str,
         "expira_ts": expira_ts_val,
         "expira_utc": expira_utc.isoformat(),
     }
-    codigos_recuperacion[correo_l] = registro_mem
-    codigos_2fa_activos[correo_l] = registro_mem
+    for c_eq in _obtener_alias_correo(correo_l):
+        codigos_recuperacion[c_eq] = registro_mem
+        codigos_2fa_activos[c_eq] = registro_mem
+    fecha_utc_str = ahora_utc.strftime("%Y-%m-%d %H:%M:%S")
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         conn.execute("""
@@ -342,27 +438,53 @@ def guardar_codigo_2fa_persistente(correo: str, codigo: str, minutos: int = 5, n
                 codigo TEXT NOT NULL,
                 expira_ts REAL NOT NULL,
                 enviado_smtp INTEGER DEFAULT 0,
-                fecha_solicitud TEXT DEFAULT (DATETIME('now', 'localtime'))
+                fecha_solicitud TEXT DEFAULT (DATETIME('now'))
             )
         """)
         conn.execute(
             "INSERT INTO cola_correos_recuperacion (correo, nombre, codigo, expira_ts, enviado_smtp, fecha_solicitud) VALUES (?, ?, ?, ?, ?, ?)",
-            (correo_l, str(nombre or "Usuario")[:120], cod_str, expira_ts_val, int(enviado_smtp), ahora_utc.strftime("%Y-%m-%d %H:%M:%S"))
+            (correo_l, str(nombre or "Usuario")[:120], cod_str, expira_ts_val, int(enviado_smtp), fecha_utc_str)
         )
         conn.commit()
         conn.close()
-        try:
-            replicador_azure.sincronizar_inmediato(["cola_correos_recuperacion"])
-        except Exception:
-            pass
     except Exception as e_p:
-        print(f">> [RECUPERACION-DB] Aviso guardando código persistente para {correo_l}: {e_p}", flush=True)
+        print(f">> [RECUPERACION-DB] Aviso guardando código persistente SQLite para {correo_l}: {e_p}", flush=True)
+
+    # Escritura directa inmediata en Azure SQL (UTC epoch float) para visibilidad instantánea entre instancias
+    if SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR:
+        try:
+            c_az = _conectar_azure_rapido_2fa(timeout_seg=6)
+            if c_az is not None:
+                try:
+                    cur_az = c_az.cursor()
+                    cur_az.execute(
+                        "INSERT INTO [dbo].[cola_correos_recuperacion] ([correo], [nombre], [codigo], [expira_ts], [enviado_smtp], [fecha_solicitud]) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (correo_l, str(nombre or "Usuario")[:120], cod_str, float(expira_ts_val), int(enviado_smtp), fecha_utc_str),
+                    )
+                    try:
+                        cur_az.execute(
+                            "IF OBJECT_ID('dbo.codigos_2fa', 'U') IS NOT NULL "
+                            "INSERT INTO [dbo].[codigos_2fa] ([correo], [codigo], [expira_ts], [fecha_creacion]) VALUES (?, ?, ?, ?)",
+                            (correo_l, cod_str, float(expira_ts_val), fecha_utc_str),
+                        )
+                    except Exception:
+                        pass
+                    cur_az.close()
+                finally:
+                    c_az.close()
+        except Exception as e_az_ins:
+            print(f">> [2FA-AZURE-WRITE] Aviso escribiendo 2FA directo en Azure SQL: {str(e_az_ins)[:140]}", flush=True)
+            try:
+                replicador_azure.marcar("cola_correos_recuperacion")
+            except Exception:
+                pass
 
 
-def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True) -> bool:
-    """Valida el código vigente en UTC estricto contra memoria, SQLite local y Azure SQL (resiliente a multi-instancia y cold starts)."""
+def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = True, challenge_token: Optional[str] = None) -> bool:
+    """Valida el código vigente en UTC estricto contra memoria, SQLite, Azure SQL y challenge_token HMAC firmado."""
     correo_l = (correo or "").strip().lower()
-    cod_l = str(codigo or "").strip()
+    cod_l = normalizar_codigo_2fa(codigo)
     if not correo_l or not cod_l:
         return False
     alias_equivalentes = _obtener_alias_correo(correo_l)
@@ -372,57 +494,94 @@ def validar_codigo_2fa_persistente(correo: str, codigo: str, consumir: bool = Tr
     for c_eq in alias_equivalentes:
         for cache_dic in (codigos_2fa_activos, codigos_recuperacion):
             info = cache_dic.get(c_eq)
-            if isinstance(info, dict) and str(info.get("codigo", "")).strip() == cod_l:
+            if isinstance(info, dict) and normalizar_codigo_2fa(info.get("codigo", "")) == cod_l:
                 exp_ts = info.get("expira_ts")
+                if exp_ts is None and isinstance(info.get("expira"), datetime):
+                    dt_exp = info["expira"]
+                    if dt_exp.tzinfo is None:
+                        dt_exp = dt_exp.replace(tzinfo=timezone.utc)
+                    exp_ts = dt_exp.timestamp()
                 if exp_ts is not None and float(exp_ts) >= ahora_utc_ts:
                     if consumir:
                         invalidar_codigo_2fa_persistente(correo_l)
+                        if challenge_token:
+                            validar_challenge_token_2fa(correo_l, cod_l, challenge_token, consumir=True)
                     return True
 
-    # 2. Validar contra el registro más reciente (no expirado en UTC) de dbo.cola_correos_recuperacion en SQLite local
+    # 2. Validar contra los registros recientes (no expirados en UTC) de cola_correos_recuperacion en SQLite local
     try:
         conn = sqlite3.connect(SQLITE_DB, timeout=5)
         for c_eq in alias_equivalentes:
             cur2 = conn.execute(
-                "SELECT id, codigo, expira_ts FROM cola_correos_recuperacion WHERE LOWER(TRIM(correo)) = ? ORDER BY id DESC LIMIT 1",
+                "SELECT id, codigo, expira_ts FROM cola_correos_recuperacion WHERE LOWER(TRIM(correo)) = ? ORDER BY id DESC LIMIT 5",
                 (c_eq,)
             )
-            f2 = cur2.fetchone()
-            if f2 and str(f2[1]).strip() == cod_l and float(f2[2]) >= ahora_utc_ts:
-                conn.close()
-                if consumir:
-                    invalidar_codigo_2fa_persistente(correo_l)
-                return True
+            for f2 in cur2.fetchall():
+                if normalizar_codigo_2fa(f2[1]) == cod_l and float(f2[2] or 0) >= ahora_utc_ts:
+                    conn.close()
+                    if consumir:
+                        invalidar_codigo_2fa_persistente(correo_l)
+                        if challenge_token:
+                            validar_challenge_token_2fa(correo_l, cod_l, challenge_token, consumir=True)
+                    return True
         conn.close()
     except Exception:
         pass
 
-    # 3. Fallback directo a Azure SQL (resuelve escenarios multi-worker en Render o reinicio en frío entre paso 1 y paso 2)
+    # 3. Fallback directo a Azure SQL (resuelve escenarios multi-worker en Render o reinicio en frío)
     if SERVER and DATABASE and USERNAME and PASSWORD and AZURE_CONN_STR:
         try:
-            c_az = conectar_azure_con_reintentos(intentos=2, backoff=(2,), timeout=30, autocommit=True)
-            try:
-                cur_az = c_az.cursor()
-                for c_eq in alias_equivalentes:
-                    cur_az.execute(
-                        "SELECT TOP 1 [id], [codigo], [expira_ts] FROM [dbo].[cola_correos_recuperacion] WHERE LOWER(LTRIM(RTRIM([correo]))) = ? ORDER BY [id] DESC",
-                        (c_eq,),
-                    )
-                    row_az = cur_az.fetchone()
-                    if row_az and str(row_az[1]).strip() == cod_l and float(row_az[2] or 0) >= ahora_utc_ts:
-                        cur_az.close()
-                        c_az.close()
-                        if consumir:
-                            invalidar_codigo_2fa_persistente(correo_l)
-                        return True
-                cur_az.close()
-            finally:
+            c_az = _conectar_azure_rapido_2fa(timeout_seg=6)
+            if c_az is not None:
                 try:
-                    c_az.close()
-                except Exception:
-                    pass
+                    cur_az = c_az.cursor()
+                    for c_eq in alias_equivalentes:
+                        cur_az.execute(
+                            "SELECT TOP 5 [id], [codigo], [expira_ts] FROM [dbo].[cola_correos_recuperacion] WHERE LOWER(LTRIM(RTRIM([correo]))) = ? ORDER BY [id] DESC",
+                            (c_eq,),
+                        )
+                        for row_az in cur_az.fetchall():
+                            if normalizar_codigo_2fa(row_az[1]) == cod_l and float(row_az[2] or 0) >= ahora_utc_ts:
+                                cur_az.close()
+                                c_az.close()
+                                if consumir:
+                                    invalidar_codigo_2fa_persistente(correo_l)
+                                    if challenge_token:
+                                        validar_challenge_token_2fa(correo_l, cod_l, challenge_token, consumir=True)
+                                return True
+                        try:
+                            cur_az.execute(
+                                "IF OBJECT_ID('dbo.codigos_2fa', 'U') IS NOT NULL "
+                                "SELECT TOP 5 [codigo], [expira_ts] FROM [dbo].[codigos_2fa] WHERE LOWER(LTRIM(RTRIM([correo]))) = ? ORDER BY [expira_ts] DESC",
+                                (c_eq,),
+                            )
+                            if cur_az.description:
+                                for row_2fa in cur_az.fetchall():
+                                    if normalizar_codigo_2fa(row_2fa[0]) == cod_l and float(row_2fa[1] or 0) >= ahora_utc_ts:
+                                        cur_az.close()
+                                        c_az.close()
+                                        if consumir:
+                                            invalidar_codigo_2fa_persistente(correo_l)
+                                            if challenge_token:
+                                                validar_challenge_token_2fa(correo_l, cod_l, challenge_token, consumir=True)
+                                        return True
+                        except Exception:
+                            pass
+                    cur_az.close()
+                finally:
+                    try:
+                        c_az.close()
+                    except Exception:
+                        pass
         except Exception as e_az2fa:
-            print(f">> [2FA-AZURE-FALLBACK] Aviso consultando Azure SQL: {e_az2fa}", flush=True)
+            print(f">> [2FA-AZURE-FALLBACK] Aviso consultando Azure SQL: {str(e_az2fa)[:140]}", flush=True)
+
+    # 4. Validación criptográfica HMAC en UTC estricto (garantiza continuidad entre múltiples instancias Render)
+    if challenge_token and validar_challenge_token_2fa(correo_l, cod_l, challenge_token, consumir=consumir):
+        if consumir:
+            invalidar_codigo_2fa_persistente(correo_l)
+        return True
+
     return False
 
 _cache_auth_bcrypt: set = set()
@@ -4245,6 +4404,7 @@ class CambiarPasswordRequest(BaseModel):
     correo: str
     codigo: str
     nueva_password: str
+    challenge_token: Optional[str] = None
 
 class RegistroUsuarioRequest(BaseModel):
     nombre: str

@@ -4,12 +4,14 @@ Responsable únicamente de la inicialización de la app, configuración de CORS/
 registro de APIRouters modulares y montaje de archivos estáticos.
 """
 import os
+import re
+import secrets
 import time
 import webbrowser
 import threading
 from urllib.parse import unquote
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -83,9 +85,9 @@ for _orig in os.getenv("CORS_ALLOWED_ORIGINS", "").split(","):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=r"^https://([a-z0-9-]+\.)?onrender\.com$|^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=r"^https://consultoria-edtech([a-z0-9-]*)\.onrender\.com$|^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"],
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
 )
@@ -97,8 +99,30 @@ app.add_middleware(
 )
 
 
+def _sanitizar_mensaje_error(msg: str) -> str:
+    """Elimina posibles credenciales o secretos antes de registrar en logs."""
+    texto = str(msg or "")
+    texto = re.sub(r"(?i)(pwd|password|pass|secret|api_key|token)\s*=\s*[^;,\s]+", r"\1=***", texto)
+    return texto[:300]
+
+
+def _clasificar_error_azure_publico(exc: Exception) -> str:
+    """Devuelve un diagnóstico seguro sin exponer trazas ni cadenas ODBC internas."""
+    msg = str(exc or "").lower()
+    if "monthly free amount allowance" in msg or "paused for the remainder of the month" in msg:
+        return "Azure SQL pausado por límite mensual gratuito"
+    if "not allowed to access the server" in msg or "40615" in msg:
+        return "Conexión bloqueada por regla de firewall de Azure SQL"
+    if "login failed for user" in msg or "18456" in msg:
+        return "Error de autenticación en Azure SQL"
+    if "timeout" in msg or "hyt00" in msg or "40613" in msg:
+        return "Timeout o activación en frío de Azure SQL Serverless"
+    return "Sin conexión directa a Azure SQL (respaldo local activo)"
+
+
+@app.exception_handler(HTTPException)
 @app.exception_handler(core.HTTPException)
-async def custom_http_exception_handler(request: Request, exc: core.HTTPException):
+async def custom_http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -111,13 +135,15 @@ async def custom_http_exception_handler(request: Request, exc: core.HTTPExceptio
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    print(f">> [ERROR GLOBAL API] {request.method} {request.url.path}: {exc}")
+    error_id = secrets.token_hex(4)
+    print(f">> [ERROR GLOBAL API] ref={error_id} {request.method} {request.url.path}: {type(exc).__name__}: {_sanitizar_mensaje_error(exc)}")
     return JSONResponse(
         status_code=500,
         content={
             "status": "error",
-            "detail": f"Error interno del servidor: {str(exc)}",
-            "mensaje": f"Error interno del servidor: {str(exc)}",
+            "error_id": error_id,
+            "detail": f"Error interno del servidor (ref: {error_id}).",
+            "mensaje": f"Error interno del servidor (ref: {error_id}).",
         },
     )
 
@@ -137,9 +163,7 @@ async def security_and_waf_middleware(request: Request, call_next):
 
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Server"] = "ConsultoriaEdTech/3.5"
 
     # Sincronización forzada sin caché obsoleta para HTML, JS, CSS y API en Render y navegadores
     if path in ("/", "/index.html") or path.startswith("/api/") or path.endswith((".js", ".css", ".html")):
@@ -151,44 +175,61 @@ async def security_and_waf_middleware(request: Request, call_next):
         (".css", ".js", ".png", ".jpg", ".jpeg", ".ico", ".svg", ".woff", ".woff2")
     )
     if not es_estatico and not path.startswith("/api/tiempo-real/pulso"):
-        user_agent = request.headers.get("User-Agent", "")
-        registrar_log_acceso(client_ip, request.method, path, response.status_code, duracion_ms, user_agent)
+        try:
+            user_agent = request.headers.get("User-Agent", "")
+            registrar_log_acceso(client_ip, request.method, path, response.status_code, duracion_ms, user_agent)
+        except Exception:
+            pass
 
     return response
 
 
+_health_azure_cache = {"ts": 0.0, "ok": False, "msg": "Pendiente de verificación", "ms": None}
+_health_azure_lock = threading.Lock()
+HEALTH_AZURE_CACHE_TTL = 15.0
+
+
 @app.get("/health", tags=["Salud & Conectividad"])
 @app.get("/api/health", tags=["Salud & Conectividad"])
-def health_check():
-    """Verificación rápida de disponibilidad del servicio y conexión activa con Azure SQL Database."""
+def health_check(deep: bool = False):
+    """Verificación rápida no bloqueante de disponibilidad del servicio y conexión con Azure SQL."""
     t0 = time.time()
     azure_ok = False
     azure_msg = "Credenciales de Azure SQL no configuradas en variables de entorno"
     azure_ms = None
 
-    if core.SERVER and core.DATABASE and core.USERNAME and core.PASSWORD:
-        t_az = time.time()
-        try:
-            c_test = core.conectar_azure_con_reintentos(
-                intentos=2,
-                backoff=(2,),
-                timeout=max(30, core.AZURE_CONN_TIMEOUT),
-                autocommit=True,
-            )
+    if core.SERVER and core.DATABASE and core.USERNAME and core.PASSWORD and core.AZURE_CONN_STR:
+        ahora = time.time()
+        usar_cache = False
+        with _health_azure_lock:
+            if not deep and (ahora - _health_azure_cache["ts"]) < HEALTH_AZURE_CACHE_TTL and _health_azure_cache["ts"] > 0:
+                azure_ok = _health_azure_cache["ok"]
+                azure_msg = _health_azure_cache["msg"]
+                azure_ms = _health_azure_cache["ms"]
+                usar_cache = True
+
+        if not usar_cache:
+            t_az = time.time()
+            probe_timeout = 15 if deep else 5
             try:
-                cur_test = c_test.cursor()
-                cur_test.execute("SELECT 1")
-                cur_test.fetchone()
-                cur_test.close()
-            finally:
-                c_test.close()
-            azure_ok = True
-            azure_msg = "Conexión activa verificada en Azure SQL (SELECT 1)"
-            azure_ms = round((time.time() - t_az) * 1000, 1)
-        except Exception as e_az:
-            azure_ok = False
-            azure_msg = f"Sin conexión directa a Azure SQL ({str(e_az)[:140]})"
-            azure_ms = round((time.time() - t_az) * 1000, 1)
+                conn_str_fast = re.sub(r"Connection Timeout=\d+", f"Connection Timeout={probe_timeout}", core.AZURE_CONN_STR)
+                c_test = core.pyodbc.connect(conn_str_fast, timeout=probe_timeout, autocommit=True)
+                try:
+                    cur_test = c_test.cursor()
+                    cur_test.execute("SELECT 1")
+                    cur_test.fetchone()
+                    cur_test.close()
+                finally:
+                    c_test.close()
+                azure_ok = True
+                azure_msg = "Conexión activa verificada en Azure SQL (SELECT 1)"
+                azure_ms = round((time.time() - t_az) * 1000, 1)
+            except Exception as e_az:
+                azure_ok = False
+                azure_msg = _clasificar_error_azure_publico(e_az)
+                azure_ms = round((time.time() - t_az) * 1000, 1)
+            with _health_azure_lock:
+                _health_azure_cache.update({"ts": time.time(), "ok": azure_ok, "msg": azure_msg, "ms": azure_ms})
 
     local_ok = False
     try:
@@ -198,7 +239,7 @@ def health_check():
         local_ok = False
 
     return {
-        "status": "ok",
+        "status": "ok" if (azure_ok or local_ok) else "degraded",
         "service": "Consultoria Education Technology API",
         "azure_sql": {
             "connected": azure_ok,

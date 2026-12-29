@@ -14,43 +14,57 @@ def ping_keepalive():
     return {"status": "ok", "service": "consultoria-edtech", "alive": True}
 
 
+def _enmascarar_correo(correo: str) -> str:
+    """Enmascara direcciones de correo en respuestas públicas de diagnóstico."""
+    c = (correo or "").strip()
+    if "@" not in c:
+        return "No configurado"
+    usuario, dominio = c.split("@", 1)
+    prefijo = usuario[:2] if len(usuario) >= 2 else usuario[:1]
+    return f"{prefijo}***@{dominio}"
+
+
+def _sanitizar_detalle_azure_estado(raw_err: Optional[str]) -> str:
+    """Resume el estado de error de Azure SQL sin filtrar cadenas ODBC ni trazas internas."""
+    msg = str(raw_err or "").lower()
+    if not msg:
+        return "Operando en respaldo local"
+    if "monthly free amount allowance" in msg or "paused for the remainder of the month" in msg:
+        return "Azure SQL pausado por límite mensual gratuito"
+    if "not allowed to access the server" in msg or "40615" in msg:
+        return "Acceso pendiente en firewall de Azure SQL"
+    if "login failed for user" in msg or "18456" in msg:
+        return "Error de autenticación en Azure SQL"
+    if "timeout" in msg or "hyt00" in msg or "40613" in msg:
+        return "Timeout o activación en frío de Azure SQL Serverless"
+    return "Sin conexión directa a Azure SQL (respaldo local activo)"
+
+
 @router.get("/api/version")
 def version_diagnostico():
-    """Reporta versión, usuarios precargados y estado del replicador y puente HTTPS 443"""
-    usuarios_db = db.execute_query("SELECT id, correo, rol FROM usuarios", fetchall=True) or []
+    """Reporta versión y estado operativo seguro (sin exponer correos de usuarios ni huellas de contraseñas)."""
     cfg_smtp = obtener_config_smtp()
     clave_smtp = cfg_smtp["password"]
     return {
         "version": "v3.5-seguridad-smtp-env",
-        "total_usuarios": len(usuarios_db),
-        "usuarios": [u["correo"] for u in usuarios_db],
         "filtro_correos_exclusivo_programa": True,
-        "correo_remitente": cfg_smtp["email"],
-        "smtp_server": cfg_smtp["server"],
-        "smtp_port": cfg_smtp["port"],
-        "smtp_listo": bool(clave_smtp),
-        "clave_huella": f"{clave_smtp[:3]}...{clave_smtp[-2:]} (longitud: {len(clave_smtp)})" if len(clave_smtp) >= 5 else ("CONFIGURADA" if clave_smtp else "NO_CONFIGURADA"),
-        "tunel_relay_activo": TUNNEL_RELAY_URL or detectar_url_tunel_activa(),
-        "ultimo_error_smtp": globals().get("ultimo_error_smtp", ""),
-        "azure_conectado": db.use_azure,
-        "ultimo_error_azure": db.last_error
+        "smtp_listo": bool(cfg_smtp["email"] and clave_smtp),
+        "azure_conectado": bool(db.use_azure),
     }
 
 
 def _verificar_acceso_test_smtp(request: Request, secret: Optional[str] = None):
-    """Protege /api/security/test-smtp mediante secreto interno o Bearer token de SuperAdmin/Admin."""
+    """Protege /api/security/test-smtp mediante secreto interno o Bearer JWT de SuperAdmin/Admin."""
     secreto_env = (os.getenv("SECURITY_TEST_SECRET") or RELAY_SECRET).strip()
     header_secret = (request.headers.get("X-Security-Secret") or "").strip()
-    if secret and secret.strip() == secreto_env:
+    if secret and secreto_env and secrets.compare_digest(secret.strip(), secreto_env):
         return True
-    if header_secret and header_secret == secreto_env:
+    if header_secret and secreto_env and secrets.compare_digest(header_secret, secreto_env):
         return True
 
     auth_header = (request.headers.get("Authorization") or "").strip()
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
-        if token == "token_superadmin_fijo":
-            return True
         try:
             from app.security import decodificar_token, normalizar_rol
             payload = decodificar_token(token)
@@ -179,29 +193,39 @@ def api_smtp_relay(req: SmtpRelayReq):
 
 @router.get("/api/estado-servidor")
 def obtener_estado_servidor():
-    """Reporta el modo de base de datos, URLs de red local, enlace público de Internet y estado general"""
-    ip_lan = obtener_ip_local()
+    """Reporta el modo de base de datos, URLs activas y estado general sin filtrar credenciales ni trazas internas."""
+    en_render = bool(os.getenv("RENDER"))
+    ip_lan = "cloud" if en_render else obtener_ip_local()
     puerto = PUERTO_ACTUAL
     url_tunel = detectar_url_tunel_activa()
-    url_http = url_tunel.replace("https://", "http://") if url_tunel else f"http://{ip_lan}:{puerto}"
-    url_https = url_tunel if url_tunel else f"http://{ip_lan}:{puerto}"
+    url_publica_render = (os.getenv("RENDER_EXTERNAL_URL") or "https://consultoria-edtech.onrender.com").rstrip("/")
+    if en_render:
+        url_http = url_publica_render
+        url_https = url_publica_render
+        url_local = url_publica_render
+        url_red = url_publica_render
+    else:
+        url_http = url_tunel.replace("https://", "http://") if url_tunel else f"http://{ip_lan}:{puerto}"
+        url_https = url_tunel if url_tunel else f"http://{ip_lan}:{puerto}"
+        url_local = f"http://localhost:{puerto}"
+        url_red = f"http://{ip_lan}:{puerto}"
 
     cfg_smtp = obtener_config_smtp()
     return {
         "status": "online",
         "modo_bd": "Azure SQL" if db.use_azure else "Local SQLite (Ultra-Rápido · 0 Tráfico)",
-        "servidor_azure": SERVER or "No especificado",
+        "servidor_azure": "Configurado (Azure SQL)" if SERVER else "No especificado",
         "base_datos": DATABASE or "No especificada",
         "smtp_configurado": bool(cfg_smtp["email"] and cfg_smtp["password"]),
-        "correo_emisor": cfg_smtp["email"] or "No configurado",
-        "detalle_azure": db.last_error if not db.use_azure else "Conectado y operativo",
+        "correo_emisor": _enmascarar_correo(cfg_smtp["email"]),
+        "detalle_azure": "Conectado y operativo" if db.use_azure else _sanitizar_detalle_azure_estado(db.last_error),
         "ip_local": ip_lan,
         "puerto": puerto,
-        "url_local": f"http://localhost:{puerto}",
-        "url_red": f"http://{ip_lan}:{puerto}",
-        "url_internet": url_http,
+        "url_local": url_local,
+        "url_red": url_red,
+        "url_internet": url_https if en_render else url_http,
         "url_internet_http": url_http,
-        "url_internet_https": url_https
+        "url_internet_https": url_https,
     }
 
 
@@ -217,12 +241,18 @@ def api_limpiar_base_datos(req: LimpiarBaseDatosReq):
             "base_optimizada": True
         }
         
-        # 1. Limpieza de usuarios de prueba (manteniendo siempre al Super Administrador)
+        # 1. Limpieza de usuarios de prueba (manteniendo siempre al Super Administrador de forma insensible a mayúsculas/espacios)
         if req.tipo in ("todo", "usuarios_prueba"):
-            total_antes = db.execute_query("SELECT COUNT(*) as cnt FROM usuarios WHERE rol != 'Super Administrador'", fetchone=True)
+            total_antes = db.execute_query(
+                "SELECT COUNT(*) as cnt FROM usuarios WHERE LOWER(TRIM(COALESCE(rol, ''))) != 'super administrador'",
+                fetchone=True,
+            )
             cnt = total_antes.get("cnt", 0) if total_antes else 0
-            
-            db.execute_query("DELETE FROM usuarios WHERE rol != 'Super Administrador'", commit=True)
+
+            db.execute_query(
+                "DELETE FROM usuarios WHERE LOWER(TRIM(COALESCE(rol, ''))) != 'super administrador'",
+                commit=True,
+            )
             db.execute_query("DELETE FROM progreso_cursos", commit=True)
             resultado["usuarios_eliminados"] = cnt
             resultado["progresos_limpiados"] = True
